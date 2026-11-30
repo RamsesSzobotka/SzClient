@@ -1,0 +1,248 @@
+# Backlog de issues — SzClient
+
+Issues del MVP derivadas del PRD, la arquitectura y la especificación de UI. Estado: **propuesta**
+para revisión. Los identificadores `SZ-xx` son internos; al crear las issues en GitHub se conserva
+el título y se enlaza el issue real.
+
+Orden de ejecución recomendado = orden de dependencias. Cada issue sigue el flujo
+`issue → rama → commits → PR a main`.
+
+Criterios comunes a todas: commits y textos de interfaz en español, código con las capas
+definidas en `docs/architecture.md`, tests nuevos para la lógica no trivial, fila en
+`docs/Ai-Development-log.md` y documentación actualizada cuando la issue toque estructura.
+
+---
+
+## Fase 0 — Cimientos
+
+### SZ-01 · Configuración del entorno
+**Objetivo:** dejar el repositorio ejecutable de punta a punta.
+**Alcance:** inicializar el backend con `uv` (`pyproject.toml`, `uv.lock`, `Main.py` con aplicación
+FastAPI y endpoint de salud) y el frontend con Vite + React + TypeScript + Tailwind, con la
+estructura `src/{api,features,components,layouts,hooks,lib,types}`; copiar los tokens a
+`src/index.css`; crear `.env.example` de ambos lados; `config.ts` con `VITE_API_URL`.
+**Criterios:** `uv run` levanta la API y responde el health check; `npm run dev` levanta la
+aplicación; la URL del backend se cambia solo en `.env`; los tokens se leen desde variables CSS.
+**Depende de:** —
+
+### SZ-02 · Configuración centralizada del backend
+**Objetivo:** una sola fuente de configuración para el backend.
+**Alcance:** `core/config/` con `config.json` público (accesos de tools, MCP y proveedores), carga de
+`.env` con Pydantic Settings, creación automática de directorios de datos, lista de exclusiones de
+indexación y `.env.example` con las claves.
+**Criterios:** cambiar una clave en `.env` altera el comportamiento sin tocar código; ningún secreto
+aparece en `config.json`; las exclusiones cubren `.git`, `node_modules`, `.venv`, binarios y
+secretos (`*.pem`, `*.key`, `.env*`).
+**Depende de:** SZ-01
+
+### SZ-03 · Esquema de datos y migraciones
+**Objetivo:** modelo de persistencia del MVP.
+**Alcance:** Alembic con tablas de chats, mensajes (incluido `thinking` y estado de interrupción),
+workspaces, estado del workspace activo, cambios con diff, agentes, configuración de agentes,
+ejecuciones y solicitudes de autorización.
+**Criterios:** `alembic upgrade head` crea el esquema en vacío; existe una migración de prueba que
+se revierte; los índices necesarios para consultas por chat y workspace están definidos.
+**Depende de:** SZ-01
+
+---
+
+## Fase 1 — Backend
+
+### SZ-04 · Workspaces y rutas seguras
+**Objetivo:** registrar proyectos y garantizar que no se escape de su raíz.
+**Alcance:** CRUD de workspaces (crear, abrir, listar, seleccionar, reconectar si se movió la
+carpeta, eliminar solo el registro), árbol de archivos, y un servicio de rutas que resuelva rutas
+absolutas, resuelva symlinks y rechace cualquier destino fuera de la raíz.
+**Criterios:** `..`, rutas absolutas y symlinks salientes se rechazan con error explícito; borrar un
+workspace no borra archivos; el workspace activo es único y persistente.
+**Depende de:** SZ-02, SZ-03
+
+### SZ-05 · Proveedores de modelos
+**Objetivo:** hablar con Ollama local y con proveedores cloud.
+**Alcance:** interfaz común de proveedor (listar modelos, `num_ctx`, chat con streaming,
+embeddings); implementación de Ollama vía HTTP; base para proveedores cloud; credenciales solo en
+el backend.
+**Criterios:** la lista de modelos distingue local y cloud; el streaming entrega tokens y thinking
+separados; ningún secreto llega al frontend.
+**Depende de:** SZ-02
+
+### SZ-06 · Streaming SSE del chat
+**Objetivo:** contrato de eventos entre backend y frontend.
+**Alcance:** endpoint de chat que responde `text/event-stream` con los eventos `thinking`, `token`,
+`tool`, `aprobacion`, `uso`, `aviso`, `fin` y `error`; cancelación por abort del cliente con
+persistencia del turno parcial.
+**Criterios:** los eventos llegan en el orden documentado; abortar el stream no deja el mensaje en
+estado inconsistente; el turno interrumpido queda marcado.
+**Depende de:** SZ-03, SZ-05
+
+### SZ-07 · Chats e historial
+**Objetivo:** conversaciones persistentes.
+**Alcance:** crear, listar, renombrar y borrar chats; guardar mensajes con rol, contenido, thinking
+y modelo; asociar chat con workspace; cálculo de uso de contexto; regenerar respuesta con el mismo
+u otro modelo.
+**Criterios:** el historial sobrevive a un reinicio; el uso de contexto coincide con tokens/`num_ctx`;
+regenerar no duplica el mensaje anterior.
+**Depende de:** SZ-03, SZ-06
+
+### SZ-08 · Herramientas sobre el workspace
+**Objetivo:** operar con los archivos del proyecto de forma segura y trazable.
+**Alcance:** listar, leer, escribir, editar, borrar, crear carpeta y buscar (por nombre y por
+contenido); cada cambio se registra con acción, ruta y diff unificado; escritura atómica.
+**Criterios:** toda ruta se valida contra la raíz del workspace; toda escritura queda registrada en
+el historial de cambios con su diff; buscar por contenido funciona sobre el conjunto de archivos
+permitidos.
+**Depende de:** SZ-04
+
+### SZ-09 · Comandos con aprobación humana
+**Objetivo:** ejecutar comandos solo con permiso explícito.
+**Alcance:** herramienta de ejecución limitada a la raíz del workspace; solicitud de aprobación con
+comando y directorio; aprobar o denegar; la aprobación vale solo para ese comando exacto; registro
+trazable de la decisión.
+**Criterios:** sin aprobación el comando no se ejecuta; un comando distinto genera una nueva
+solicitud; la denegación devuelve un motivo al agente; todo queda en el historial de ejecuciones.
+**Depende de:** SZ-04, SZ-06
+
+### SZ-10 · Agentes
+**Objetivo:** crear y administrar agentes especializados.
+**Alcance:** CRUD de agentes con id, nombre, descripción, especialidad, system prompt, herramientas
+permitidas, fecha y estado; creación a partir de una descripción en lenguaje natural (el modelo
+propone la configuración y el usuario la confirma antes de guardarse).
+**Criterios:** la descripción en lenguaje natural genera una configuración completa y editable; las
+herramientas permitidas se validan contra las registradas; el CRUD funciona desde la API.
+**Depende de:** SZ-03, SZ-05
+
+### SZ-11 · Orquestación Plan y Build
+**Objetivo:** ejecutar tareas con agentes y registrar cada ejecución.
+**Alcance:** agentes principales Plan (solo lectura) y Build (escritura y comandos con aprobación);
+loop de delegación a subagentes con límite de rondas; sin comunicación directa entre subagentes; los
+agentes specialized no delegan; registro de cada ejecución con agente, estado, duración y resultado.
+**Criterios:** Plan no puede escribir ni ejecutar; Build sí, con aprobación en los comandos; los
+subagentes no se invocan entre sí; toda ejecución es consultable.
+**Depende de:** SZ-08, SZ-09, SZ-10
+
+### SZ-12 · MCP: definición y persistencia
+**Objetivo:** que los servidores MCP se definan en un solo archivo, a mano o desde la aplicación.
+**Alcance:** sección `mcp` en `core/config/config.json` con el formato `mcp.servers.<nombre>`
+(`type: "local" | "remote"`, `command`, `cwd`, `environment`, `url`, `headers`, `disabled`,
+`timeout`) y las sustituciones `{env:NOMBRE}` para secretos; validación de esquema; lectura con
+detección de cambios externos (hash y fecha) y escritura atómica; API para listar, crear, editar y
+eliminar servidores; pestaña MCP en el modal de configuración que llama a esa API.
+**Criterios:** una definición escrita a mano y una creada desde la UI conviven en el mismo JSON;
+un JSON inválido se rechaza sin sobrescribir el archivo; la API nunca devuelve el valor de un
+secreto; el backend recarga solo cuando el archivo cambia.
+**Depende de:** SZ-02
+
+### SZ-24 · MCP: conexión real y herramientas para los agentes
+**Objetivo:** conectarse a los servidores MCP y exponer sus herramientas al agente.
+**Alcance:** cliente MCP con transporte stdio para servidores `local` y Streamable HTTP para
+`remote`; ciclo de vida de conexión (conectar, listar catálogo, desconectar, reconectar al cambiar
+la configuración); registro de las herramientas con el nombre `<servidor>_<herramienta>`; estados
+`connected`, `connecting`, `disabled` y `error` visibles en el API y en el panel de contexto;
+respeto del perfil de permisos por agente.
+**Criterios:** un servidor `local` arranca y ofrece herramientas invocables por el agente; uno
+`remote` conecta por HTTP y expone su catálogo; un servidor deshabilitado no se conecta; si un
+servidor cae, sus herramientas se retiran del catálogo y se informa el error; las herramientas MCP
+de un agente que no las tiene permitidas no están disponibles.
+**Depende de:** SZ-12, SZ-11
+
+### SZ-13 · RAG con ChromaDB
+**Objetivo:** buscar en los documentos del workspace.
+**Alcance:** indexación incremental con manifiesto de `mtime` y tamaño (se reindexa solo lo que
+cambió); extracción de texto de PDF, DOCX y HTML; búsqueda por similitud combinada con memoria
+global y por modelo.
+**Criterios:** reindexar un proyecto sin cambios no vuelve a embeber; los secretos y directorios
+excluidos nunca se indexan; la búsqueda devuelve fragmentos con su origen.
+**Depende de:** SZ-04, SZ-05
+
+---
+
+## Fase 2 — Frontend
+
+### SZ-14 · Base del frontend y AppShell
+**Objetivo:** estructura navegable con la identidad visual definida.
+**Alcance:** tokens en `src/index.css` mapeados a Tailwind; `AppShell` con sidebar, cabecera y toggle
+de contexto; rutas `/chat`, `/workspaces`, `/agents`, `/models`; `client.ts` con `VITE_API_URL`;
+cliente HTTP tipado con errores normalizados.
+**Criterios:** la app abre en español, tema oscuro y acento menta; el sidebar colapsa a 68px y el
+estado se conserva; no hay URLs hardcodeadas.
+**Depende de:** SZ-01
+
+### SZ-15 · Chat
+**Objetivo:** la pantalla principal conversacional.
+**Alcance:** lista de mensajes con Markdown real; bloque Pensando con flecha `▶`/`▼`; burbujas de
+carga animadas; composer en dos filas (modelo a la izquierda, uso de contexto a la derecha); envío y
+parada; regenerar respuesta; toasts y estados de carga, vacío y error.
+**Criterios:** el Markdown del modelo se renderiza con sus estructura, listas, tablas y código; el
+HTML del modelo nunca se inyecta; el porcentaje de contexto se actualiza con el evento `uso`;
+`Enter` envía y `Shift+Enter` añade línea.
+**Depende de:** SZ-06, SZ-07, SZ-14
+
+### SZ-16 · Panel de contexto y diffs
+**Objetivo:** visualizar el estado del proyecto.
+**Alcance:** secciones Proyecto, Archivos cambiados, MCP/Herramientas y Subagentes; tarjetas con
+`+n −n` que abren el modal de diff; selector de proyecto y acciones del proyecto.
+**Criterios:** el panel se retrae y expande; las secciones vacías muestran un mensaje; el diff se
+abre en modal con el contenido real del cambio.
+**Depende de:** SZ-08, SZ-12, SZ-14
+
+### SZ-17 · Aprobación de comandos en la interfaz
+**Objetivo:** resolver la autorización desde el chat.
+**Alcance:** tarjeta sobre el composer con comando, directorio, nota de alcance y botones Aprobar y
+Denegar; llega por el evento `aprobacion`; confirmación por toast al resolver.
+**Criterios:** la tarjeta no bloquea la pantalla ni cubre el resto de la interfaz; el comando se ve
+completo y es seleccionable; tras decidir, la tarjeta desaparece.
+**Depende de:** SZ-09, SZ-15
+
+### SZ-18 · Configuración y workspaces
+**Objetivo:** pantallas de administración del proyecto.
+**Alcance:** modal de configuración fijo de dos paneles (General, Modelos y proveedores, MCP); selector
+de carpeta del sistema; acciones de abrir carpeta y reconectar workspace; pantalla de workspaces.
+**Criterios:** agregar una sección de configuración es agregar una entrada; las credenciales se
+guardan en el backend y no se exponen; el selector permite elegir carpeta existente o crear una
+nueva.
+**Depende de:** SZ-04, SZ-05, SZ-14
+
+### SZ-19 · Pantallas de agentes y modelos
+**Objetivo:** administrar agentes y elegir modelo.
+**Alcance:** listado y editor de agentes; creación por descripción en lenguaje natural con
+confirmación antes de guardar; selector de modelos agrupados en local y cloud; pantalla de modelos.
+**Criterios:** la configuración propuesta por el modelo es editable antes de guardarse; el modelo
+seleccionado en el composer se mantiene al cambiar de chat.
+**Depende de:** SZ-10, SZ-14
+
+---
+
+## Fase 3 — Calidad y cierre
+
+### SZ-20 · Tests del backend
+**Objetivo:** suite pytest que cubra lo crítico.
+**Alcance:** tests de API, workspaces y rutas seguras, herramientas, aprobación de comandos,
+historial, streaming y cliente de modelos; reutilizar la lista de casos del proyecto anterior como
+base.
+**Criterios:** existe un test para cada invariante de seguridad (escape de ruta, comando sin
+aprobación, permisos por agente); la suite corre con `uv run pytest` en verde.
+**Depende de:** SZ-11, SZ-13
+
+### SZ-21 · Tests del frontend
+**Objetivo:** cubrir la interfaz crítica.
+**Alcance:** definir primero el runner (Vitest + Testing Library o equivalente) y escribir tests de
+componentes con lógica: composer, bloque Pensando, panel de contexto, modal de configuración y
+tarjeta de aprobación.
+**Criterios:** el runner está decidido y documentado; los estados de carga, error y vacío están
+cubiertos.
+**Depende de:** SZ-15, SZ-16, SZ-17 — requiere decidir el runner.
+
+### SZ-22 · Calidad continua
+**Objetivo:** que nada roto llegue a `main`.
+**Alcance:** GitHub Actions con lint (ruff), typecheck (mypy o pyright, tsc), tests y build del
+frontend.
+**Criterios:** el pipeline corre en cada PR a `main` y falla ante lint, tipos o tests rotos.
+**Depende de:** SZ-20, SZ-21
+
+### SZ-23 · Documentación del MVP
+**Objetivo:** que el proyecto quede explicado y navegable.
+**Alcance:** `docs/` general actualizado, `backend/docs/` y `frontend/docs/` con lo específico, READMEs
+al día con comandos reales, y `docs/Ai-Development-log.md` completo.
+**Criterios:** no hay documentación cruzada entre niveles; los comandos de los READMEs son los que
+realmente funcionan; `architecture.md` refleja la estructura final.
+**Depende de:** SZ-22
