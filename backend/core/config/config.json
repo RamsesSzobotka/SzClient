@@ -1,0 +1,20 @@
+{
+  "mcp": {
+    "timeout": {
+      "startup": 30000,
+      "catalog": 30000,
+      "execution": 600000
+    },
+    "servers": {}
+  },
+  "agents": {
+    "plan": {
+      "tools": ["list_files", "read_file", "search_files", "search_in_files"],
+      "mcp": []
+    },
+    "build": {
+      "tools": ["*"],
+      "mcp": []
+    }
+  }
+}

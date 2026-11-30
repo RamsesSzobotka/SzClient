@@ -21,3 +21,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Definir el backlog de issues del MVP | MiniMax-M3.1-Flash | Iniciar el flujo issue → rama → commits → PR a main | 2026-11-30 | pendiente |
 | Registrar los entregables del profesor y el plan de entrega | MiniMax-M3.1-Flash | Verificar cobertura de la entrega y tener seguimiento del avance | 2026-11-30 | pendiente |
 | Mover el análisis del proyecto anterior al directorio de documentación | MiniMax-M3.1-Flash | El documento sirve de referencia y no debe quedar en la raíz | 2026-11-30 | pendiente |
+| Definir la configuración de servidores MCP en el backend | MiniMax-M3.1-Flash | La guía exige integrar MCP de verdad, con definición manual o desde la aplicación | 2026-11-30 | pendiente |
