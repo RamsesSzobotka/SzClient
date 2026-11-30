@@ -20,3 +20,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Documentar tecnologías, comandos y flujo de trabajo en los README | MiniMax-M3.1-Flash | Referencia rápida por lado del proyecto y entrada general del repositorio | 2026-11-30 | pendiente |
 | Definir el backlog de issues del MVP | MiniMax-M3.1-Flash | Iniciar el flujo issue → rama → commits → PR a main | 2026-11-30 | pendiente |
 | Registrar los entregables del profesor y el plan de entrega | MiniMax-M3.1-Flash | Verificar cobertura de la entrega y tener seguimiento del avance | 2026-11-30 | pendiente |
+| Mover el análisis del proyecto anterior al directorio de documentación | MiniMax-M3.1-Flash | El documento sirve de referencia y no debe quedar en la raíz | 2026-11-30 | pendiente |
