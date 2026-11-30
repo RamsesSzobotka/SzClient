@@ -16,3 +16,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Excluir secretos, entornos y artefactos del repositorio | MiniMax-M3.1-Flash | Evitar versionar `.env`, entornos virtuales y compilados | 2026-11-30 | pendiente |
 | Documentar arquitectura, capas, streaming SSE y configuración centralizada | MiniMax-M3.1-Flash | Alinear el documento de arquitectura con la estructura real y las decisiones tomadas | 2026-11-30 | pendiente |
 | Crear la especificación visual de la interfaz con mockups | MiniMax-M3.1-Flash | Reutilizar el diseño de la versión anterior con reglas propias de SzClient | 2026-11-30 | pendiente |
+| Agregar skills operativas del proyecto por área | MiniMax-M3.1-Flash | Codificar convenciones, backend, frontend, git, testing, documentación y UI/UX | 2026-11-30 | pendiente |
