@@ -1,0 +1,417 @@
+# Especificación de interfaz — SzClient
+
+Documento de diseño del frontend. Define la estructura visual, los tokens y los componentes que se
+implementarán en `frontend/src`. Referencia reutilizada de una versión anterior del proyecto y
+adaptada a las reglas de SzClient.
+
+- **Marca:** SzAI, glifo `✦`
+- **Idioma:** español en toda la interfaz
+- **Tema:** oscuro único, sin modo claro
+- **Plataforma:** aplicación de escritorio. Ventana mínima **1024×700**. Sin adaptaciones móviles
+- **Stack:** Vite + React + TypeScript + Tailwind
+
+---
+
+## 1. Principios
+
+1. Superficies planas separadas por bordes de 1px translúcidos.
+2. Un único acento menta. El color no comunica jerarquía; el tamaño y el peso sí.
+3. Densidad media-alta: la información importante a la vista, sin decoración.
+4. Nada de gradientes decorativos, sombras de color ni animaciones de carga tipo spinner.
+5. La interfaz muestra estado y envía acciones. No decide reglas de negocio.
+6. Bordes rectos en la interfaz (4–6px). Solo las burbujas de chat son ampliamente redondeadas.
+
+---
+
+## 2. Tokens
+
+Fuente única: variables CSS en `src/index.css`. Tailwind se mapea a ellas. Ningún componente
+escribe un color literal.
+
+### Superficies y texto
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--bg` | `#0d1015` | Fondo global |
+| `--surface` | `#151a22` | Sidebar, composer, modales |
+| `--surface-raised` | `#1c232e` | Controles, tarjetas, toasts |
+| `--surface-hover` | `#242d39` | Hover de superficies |
+| `--line` | `rgba(166,184,199,.14)` | Bordes de 1px |
+| `--text` | `#edf2f4` | Texto principal |
+| `--muted` | `#8f9baa` | Texto secundario |
+| `--accent` | `#8de1d0` | Acento menta |
+| `--accent-strong` | `#5bcbb7` | Estado activo |
+| `--user` | `#315e73` | Burbuja del usuario |
+| `--danger` | `#f08d8d` | Errores y acciones destructivas |
+| `--warn` | `#facc15` | Avisos |
+| `--warn-2` | `#eeb77d` | Aviso secundario |
+
+### Código y diffs
+
+| Token | Valor |
+|---|---|
+| `--pre-bg` / `--pre-text` | `#0b0e13` / `#e2e8f0` |
+| `--code-bg` / `--code-text` | `#27313d` / `#b9efe4` |
+| `--thinking-bg` | `#10151c` |
+| `--diff-add` | `#6ee7a8` |
+| `--diff-del` | `#f87171` |
+| `--diff-ctx` / `--diff-head` | `#7f8ea3` / `#64748b` |
+
+### Medidas
+
+| Token | Valor |
+|---|---|
+| `--gap` / `--gap-s` | 16px / 8px |
+| `--radio` / `--radio-s` | 6px / 4px |
+| `--radio-bubble` | 14px |
+| `--radio-composer` | 8px |
+| `--radio-modal` | 10px |
+| `--pad-panel` | 18px |
+| `--ancho-lectura` | 760px |
+| `--panel-contexto` | 264px |
+| `--ancho-composer` | 900px |
+
+Radios específicos: paneles y tarjetas 6px, controles e inputs 4px, composer 8px, modales 10px.
+**Solo las burbujas de chat** conservan 14px. Sin píldoras de 999px en ningún control de interfaz.
+
+---
+
+## 3. Tipografía
+
+| Rol | Fuente | Tamaño / peso |
+|---|---|---|
+| Base | Segoe UI Variable / Aptos / system-ui | 16px, 400 |
+| Marca `h1` | Georgia (serif) | 22px, `-.02em` |
+| Estado vacío `h2` | Georgia (serif) | `clamp(24px, 3vw, 32px)`, 500 |
+| Título de modal | Georgia (serif) | 24px, 500 |
+| Etiqueta de sección | sans | 10px, 700, mayúsculas, `.12em` |
+| Título de chat | sans | 13px, `--muted` |
+| Controles | sans | 12px, 400–650 |
+| Metadatos | sans | 11px |
+| Código | mono | `.9em` |
+
+Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.55`.
+
+---
+
+## 4. Layout y shell
+
+```
+┌──────────┬────────────────────────────────────┬──────────────┐
+│ sidebar  │ cabecera                           │ contexto     │
+│ 250–284  ├────────────────────────────────────┤ 264          │
+│          │ mensajes (único scroll)            │ (retraíble)  │
+│          ├────────────────────────────────────┤              │
+│          │ composer                           │              │
+└──────────┴────────────────────────────────────┴──────────────┘
+```
+
+- Grid: `minmax(250px, 284px) 1fr 264px`, altura `100vh`.
+- Sidebar colapsada: `68px`. Contexto oculto: `0px`. Ambas variantes se combinan.
+- Solo scrollea la lista de mensajes; el composer nunca sale de la ventana.
+- El panel de contexto existe en `/chat` y `/workspaces`. En `/agents` y `/models` el layout es de
+  dos columnas.
+- Única adaptación: bajo 1180px el chip de workspace se limita a 220px y el botón Contexto pierde
+  su texto. Por debajo de 1024px no se da soporte.
+
+`AppShell` es dueño de sidebar, cabecera y toggle de contexto. Ninguna página los reimplementa.
+
+---
+
+## 5. Componentes
+
+### 5.1 Sidebar
+
+- Marca `✦ SzAI` en `--accent`, margen derecho para el botón colapsar.
+- Botón colapsar absoluto arriba-derecha (28px).
+- **Nuevo chat**: ancho completo, 40px, radio 6px, fondo `rgba(141,225,208,.08)`, borde `.32`, texto
+  `--accent`, peso 650, `:active` escala .98.
+- Ítems de conversación: 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
+  `--surface-raised`, borde `--line`, texto `--text`, punto relleno con glow menta.
+- Borrar: 28px, visible solo en hover/focus del ítem. Nunca visible permanentemente.
+- **Configuración** fijo al pie.
+
+### 5.2 Cabecera
+
+Grid `1fr auto 1fr`, 56px, borde inferior. Izquierda: título de la página en 13px `--muted`.
+Centro: chip segmentado del workspace (dos botones separados por un borde de 1px). Derecha: botón
+**Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `--accent`.
+
+### 5.3 Mensajes
+
+- **Asistente:** sin caja, texto `#dce5e8` directo sobre `--bg`. Avatar 30px con `✦`.
+- **Usuario:** `row-reverse`, burbuja a la derecha, máximo 560px, radio 14px, fondo `--user`. Es el
+  único elemento con borde muy redondeado.
+- Metadatos 11px `--muted`. Copiar: 30px, oculto hasta hover/focus del mensaje.
+
+#### Markdown obligatorio
+
+Toda respuesta del asistente se renderiza como Markdown, para que los modelos muestren su respuesta
+con la estructura que corresponde:
+
+- Títulos `h1–h6`, negritas, cursivas, tachado, listas ordenadas y no ordenadas.
+- Enlaces, citas, separadores y tablas.
+- Código inline y bloques de código con scroll horizontal.
+
+Reglas:
+
+| Elemento | Estilo |
+|---|---|
+| `pre` | Fondo `--pre-bg`, texto `--pre-text`, radio 4px, padding 8–10px, scroll horizontal |
+| `code` inline | Mono `.9em`, fondo `--code-bg`, texto `--code-text`, radio 4px |
+| `blockquote` | Borde izquierdo de 3px `--accent-strong`, texto `--muted` |
+| Tablas | `border-collapse`, celdas con `--line`, `th` en `--surface-hover` |
+| `a` | `--accent`, abre en el navegador del sistema con `rel="noopener noreferrer"` |
+
+- HTML crudo deshabilitado: nunca `dangerouslySetInnerHTML`.
+- El código se muestra, no se ejecuta.
+- Librería propuesta: `react-markdown` + `remark-gfm`.
+
+#### Pensando (thinking)
+
+Arriba de la burbuja del asistente, una fila con la etiqueta **Pensando** a la izquierda y una
+flecha `▶` a la derecha. Toda la fila es el botón; no hay flecha suelta.
+
+- Colapsado: `Pensando ▶`, 12px `--muted`.
+- Al hacer clic: la flecha pasa a `▼` y se abre **dentro de la burbuja** un cuadro con el
+  razonamiento del modelo.
+- Al volver a hacer clic se cierra y la flecha regresa a `▶`. Es un interruptor de dos estados.
+- El cuadro usa una tipografía más técnica: mono 12px, fondo `--thinking-bg`, borde `--line`,
+  radio 4px, máximo 15em con scroll propio.
+- Mientras el modelo piensa y todavía no hay texto: **tres burbujas de chat animadas** dentro de la
+  burbuja, con retardos escalonados. No se usan puntos sueltos ni spinner.
+- `aria-expanded` en la fila y `aria-controls` al cuadro. `Esc` no lo cierra; solo el clic.
+
+### 5.4 Composer
+
+Máximo 900px, radio 8px, `--surface`, sombra suave. Al enfocar: borde menta
+`rgba(141,225,208,.48)` y anillo `0 0 0 3px rgba(141,225,208,.06)`.
+
+Dos filas dentro de la misma caja:
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Escribe tu mensaje…                                          │
+├──────────────────────────────────────────────────────────────┤
+│ Luna-Latest ▼                                23k (8%)   [➤]  │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Fila superior:** textarea sin borde, 52–200px de alto, placeholder `#687482`.
+- **Fila inferior:** selector de modelo a la izquierda, uso de contexto a la derecha y botón enviar
+  al final.
+- **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
+  sube el texto a `--text`; foco con anillo menta. El menú es `--surface-raised`, radio 4px, ítems
+  de 32px con hover `--surface-hover`.
+- **Uso de contexto:** mono 11px con el patrón `23k (8%)`. Color por nivel: bajo
+  `--accent-strong`, medio `--warn`, alto `--danger`.
+- **Botón enviar:** 36×36, radio 4px, menta. Mientras ejecuta se convierte en detener.
+- Ningún control usa forma de píldora. Los bordes redondeados amplios quedan reservados a las
+  burbujas de chat.
+
+### 5.5 Panel de contexto
+
+264px, borde izquierdo, scroll propio. Secciones en orden fijo:
+| Sección | Contenido |
+|---|---|
+| Proyecto | Nombre, ruta, estado |
+| Archivos cambiados | Tarjetas con archivo y `+n −n`; clic abre el diff |
+| MCP / Herramientas | Lista con punto; habilitado en `--accent-strong` |
+| Subagentes | Ejecuciones: agente, estado, duración |
+
+Los títulos van en 13px mayúsculas. Cada sección vacía muestra un texto corto en español, nunca un
+hueco. Agregar una sección = agregar una entrada a la lista, sin tocar el layout. Las tarjetas de
+archivo usan radio 4px.
+
+### 5.6 Tarjeta de aprobación de comando
+
+**No es un modal.** Se dibuja encima del composer, mismo ancho, sin backdrop, sin bloquear la
+pantalla. Fondo `--surface-raised`, borde `--line`, radio 6px.
+
+- Comando en mono, con salto de línea y seleccionable.
+- Directorio de trabajo en mono 11px `--muted`.
+- Nota: la aprobación aplica solo a ese comando exacto.
+- **Aprobar** primario menta; **Denegar** fantasma con hover `--danger`.
+- Al resolver desaparece y un toast confirma el resultado.
+
+### 5.7 Modal de configuración
+
+`<dialog>` nativo, tamaño fijo **760×560**, radio 10px, backdrop `rgba(3,6,9,.75)` con blur.
+Dos paneles internos:
+
+- Nav izquierda de 178px con los nombres de cada configuración; ítems de 32px con radio 4px.
+- Panel derecho con los configurables de la sección elegida, con scroll propio.
+- Sección activa: fondo `rgba(141,225,208,.09)`, borde `.22`, texto `--accent`.
+- Las secciones son datos. Agregar una es agregar una entrada; no cambia el layout.
+
+Secciones actuales:
+
+| Sección | Configurables |
+|---|---|
+| General | Tema (oscuro, fijo), idioma (español, fijo) |
+| Modelos y proveedores | Ollama local, proveedores cloud, credenciales (se guardan en el backend) |
+| MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
+
+### 5.7.1 Pestaña MCP
+
+Lista de servidores configurados con su estado (`connected`, `connecting`, `disabled`, `error`) y el
+número de herramientas que expone cada uno.
+
+- Cada fila: nombre, tipo (`local` o `remote`), resumen del comando o de la URL, estado y acciones.
+- **Añadir servidor**: formulario con nombre, tipo, y según el tipo el comando con sus argumentos o
+  la URL; variables de entorno y cabeceras se referencian como `{env:NOMBRE}`, nunca con el valor.
+- **Probar conexión**: botón que conecta el servidor y muestra el catálogo de herramientas o el
+  error concreto.
+- **Activar o desactivar** y **eliminar** el servidor.
+- Las acciones se ejecutan contra la API del backend; el backend escribe `core/config/config.json`.
+  La interfaz nunca edita el archivo.
+- Un servidor en `error` muestra el motivo en una línea bajo su nombre.
+
+`Esc` cierra y el foco vuelve al elemento que lo abrió. **No** configura agentes.
+
+### 5.8 Modal de diff
+
+480px de ancho, radio 10px: nombre del archivo en cabecera y diff unificado en mono 10.5px. `+` en
+`--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`, cabeceras `--diff-head`.
+
+### 5.9 Toasts, menú y avisos
+
+Toast abajo a la derecha, `--surface-raised`, radio 6px, sombra suave; error en `#4b252b` /
+`#ffd9d9`. Menú contextual de 140px mínimo, radio 6px, ítems de 32px con radio 4px. Los avisos usan
+los tokens de advertencia, nunca rojo.
+
+---
+
+## 6. Mockups objetivo
+
+### 6.1 Chat con panel de contexto
+
+```
+┌────────────────┬───────────────────────────────────────────┬─────────────────┐
+│ ✦ SzAI      ⊟  │ Historial      [ Proyecto ▾ | ▾ ] (Ctx)   │ CONTEXTO        │
+│                ├───────────────────────────────────────────┤ Proyecto        │
+│ + Nuevo chat   │  ✦  Respuesta en Markdown, sin caja       │ ┌─────────────┐ │
+│                │     • lista  **negrita**  `código`        │ │ SzClient    │ │
+│ Conversación 1 │                                          │ │ C:\...\Sz   │ │
+│ ● Conversación │ ┌───────────────────────────────────────┐ │ └─────────────┘ │
+│ Conversación 2 │ │ Pensando ▶                            │ │ Archivos (2)    │
+│ Conversación 3 │ │ al abrir: ▼ + caja mono del thinking  │ │ ┌─────────────┐ │
+│                │ └───────────────────────────────────────┘ │ │ api.ts +12  │ │
+│                │               ┌─────────────────────────┐ │ └─────────────┘ │
+│                │               │ Mensaje del usuario     │ │ MCP             │
+│                │               └─────────────────────────┘ │ ● ollama        │
+│                │ ┌ Aprobar comando ──────────────────────┐ │ ○ filesystem    │
+│                │ │ uv run alembic upgrade head           │ │ Subagentes      │
+│                │ │ en backend        [Denegar] [Aprobar] │ │                 │
+│                │ └───────────────────────────────────────┘ │                 │
+│                │ ┌───────────────────────────────────────┐ │                 │
+│                │ │ Escribe tu mensaje…                   │ │                 │
+│                │ ├───────────────────────────────────────┤ │                 │
+│ ⚙ Configuración│ │ Luna-Latest ▼            23k (8%) [➤] │ │                 │
+│                │ └───────────────────────────────────────┘ │                 │
+└────────────────┴───────────────────────────────────────────┴─────────────────┘
+```
+
+Mientras el modelo piensa sin texto todavía, la fila de contenido muestra tres burbujas animadas en
+lugar de las palabras.
+
+### 6.2 Workspaces
+
+```
+┌────────────────┬───────────────────────────────────────────┬─────────────────┐
+│ ✦ SzAI      ⊟  │ Workspaces      [ Proyecto ▾ | ▾ ] (Ctx) │ CONTEXTO        │
+│                ├───────────────────────────────────────────┤ Proyecto        │
+│ + Nuevo chat   │ ┌───────────────────────────────────────┐ │ ┌─────────────┐ │
+│                │ │ SzClient                  Abierto     │ │ │ SzClient    │ │
+│ Conversación 1 │ │ C:\Users\...\SzClient                 │ │ └─────────────┘ │
+│                │ └───────────────────────────────────────┘ │ Archivos        │
+│                │ ┌───────────────────────────────────────┐ │ (sin cambios)   │
+│                │ │ Otro proyecto             Cerrado     │ │                 │
+│                │ └───────────────────────────────────────┘ │ MCP             │
+│                │                                           │ ○ filesystem    │
+│ ⚙ Configuración│                                           │ Subagentes      │
+└────────────────┴───────────────────────────────────────────┴─────────────────┘
+```
+
+### 6.3 Modal de configuración
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ CONFIGURACIÓN                                       [ ✕ ]   │
+│ Ajustes de SzClient                                          │
+├───────────────┬──────────────────────────────────────────────┤
+│ General       │ Tema                                         │
+│ Modelos       │  ( ) Oscuro   ( ) Oscuro                     │
+│ MCP           │                                              │
+│               │ Idioma                                       │
+│               │  Español (fijo)                              │
+└───────────────┴──────────────────────────────────────────────┘
+```
+
+### 6.4 Modal de diff
+
+```
+┌──────────────────────────────────────────────────┐
+│ backend/services/agent_service.py         [ ✕ ]  │
+├──────────────────────────────────────────────────┤
+│ @@ -24,7 +24,9 @@                                │
+│  def create_agent(payload):                      │
+│ -    return repo.create(payload)                 │
+│ +    agent = repo.create(payload)                │
+│ +    return agent                                │
+└──────────────────────────────────────────────────┘
+```
+
+### 6.5 Estado vacío
+
+```
+                 ✦
+
+        Comienza una conversación
+
+   Escribe un mensaje o elige un workspace
+   para trabajar con tu proyecto.
+```
+
+---
+
+## 7. Estados y feedback
+
+| Estado | Regla |
+|---|---|
+| Cargando / pensando | Tres burbujas de chat animadas, nunca spinner ni skeleton. El razonamiento llega por el evento `thinking` |
+| Texto en streaming | Llega por el evento `token` y se renderiza como Markdown |
+| Vacío | Mensaje corto en español + acción sugerida |
+| Error | Texto del backend en español, en toast o dentro del bloque afectado |
+| Ejecutando | Botón enviar cambia a detener; el panel de contexto actualiza subagentes |
+| Aprobación pendiente | Tarjeta sobre el composer; el envío sigue disponible |
+
+---
+
+## 8. Accesibilidad y teclado
+
+- Botones de solo icono: `aria-label` + `title`.
+- Estados de despliegue: `aria-expanded`. Mensajes dinámicos: `role="status"` / `aria-live`.
+- Foco visible siempre: borde menta más anillo suave. Nunca `outline: none` sin sustituto.
+- Teclado: `Esc` cierra diálogos, `Enter` envía, `Shift+Enter` salto de línea.
+- `[hidden] { display: none !important; }` global.
+- Iconos SVG inline, trazo `currentColor`, `aria-hidden="true"`, estilo Lucide/Feather.
+
+---
+
+## 9. Movimiento
+
+- Mensajes nuevos y estado vacío: `aparece` (opacidad + 8px), .28s / .45s.
+- Hover: fondo, borde y color .2s. Flecha de Pensando .15s. Panel de contexto .18s.
+- Burbujas de carga: `burbuja` (subida de 3px + opacidad), 1s, retardos .15s y .3s en la segunda y
+  tercera.
+- Sin animaciones de carga con giro.
+
+---
+
+## 10. Pendientes
+
+- Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
+- Campos exactos de **Modelos y proveedores** y **MCP**.
+- Definir si el panel de contexto recuerda su estado entre sesiones.
+- Inicializar Vite y copiar los tokens a `src/index.css`.

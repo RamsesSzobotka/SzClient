@@ -1,0 +1,135 @@
+/* SzClient design tokens — single source of truth.
+   Copy into frontend/src/index.css. Components must use these variables,
+   never literal colors. Tailwind maps its theme to this set. */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0d1015;
+  --surface: #151a22;
+  --surface-raised: #1c232e;
+  --surface-hover: #242d39;
+
+  /* Lines and text */
+  --line: rgba(166, 184, 199, .14);
+  --text: #edf2f4;
+  --muted: #8f9baa;
+
+  /* Accent */
+  --accent: #8de1d0;
+  --accent-strong: #5bcbb7;
+
+  /* Semantic */
+  --user: #315e73;
+  --danger: #f08d8d;
+
+  /* Messages */
+  --assistant-text: #dce5e8;
+  --user-text: #f5fbfc;
+
+  /* Code and diffs */
+  --pre-bg: #0b0e13;
+  --pre-text: #e2e8f0;
+  --code-bg: #27313d;
+  --code-text: #b9efe4;
+  --thinking-bg: #10151c;
+  --diff-add: #6ee7a8;
+  --diff-del: #f87171;
+  --diff-ctx: #7f8ea3;
+  --diff-head: #64748b;
+
+  /* Feedback */
+  --warn: #facc15;
+  --warn-2: #eeb77d;
+  --warn-border: #7a4a12;
+  --warn-bg: rgba(250, 204, 21, .08);
+  --toast-error-bg: #4b252b;
+  --toast-error-text: #ffd9d9;
+
+  /* Misc */
+  --placeholder: #687482;
+  --scroll-thumb: #3b4b58;
+  --scroll-thumb-hover: #5b7480;
+  --loading-dot: #94a3b8;
+  --send-text: #10201f;
+  --send-hover: #a8eee0;
+
+  /* Spacing, radius, measures */
+  --gap: 16px;
+  --gap-s: 8px;
+  --radio: 6px;
+  --radio-s: 4px;
+  --radio-bubble: 14px;
+  --radio-composer: 8px;
+  --radio-modal: 10px;
+  --pad-panel: 18px;
+  --ancho-lectura: 760px;
+  --panel-contexto: 264px;
+  --ancho-composer: 900px;
+
+  /* Type */
+  --sans: "Segoe UI Variable", "Aptos", system-ui, sans-serif;
+  --serif: Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+}
+
+button,
+textarea,
+input,
+select {
+  font: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+@keyframes pulso {
+  0%, 100% { opacity: .25; }
+  50% { opacity: 1; }
+}
+
+@keyframes aparece {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Chat-style loading bubbles: three, with .15s and .3s delays */
+@keyframes burbuja {
+  0%, 100% { opacity: .3; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-3px); }
+}
