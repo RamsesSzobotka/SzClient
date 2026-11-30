@@ -13,12 +13,13 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 
 | Acción | Modelo | Razón | Fecha | Commit |
 |---|---|---|---|---|
-| Excluir secretos, entornos y artefactos del repositorio | MiniMax-M3.1-Flash | Evitar versionar `.env`, entornos virtuales y compilados | 2026-11-30 | pendiente |
-| Documentar arquitectura, capas, streaming SSE y configuración centralizada | MiniMax-M3.1-Flash | Alinear el documento de arquitectura con la estructura real y las decisiones tomadas | 2026-11-30 | pendiente |
-| Crear la especificación visual de la interfaz con mockups | MiniMax-M3.1-Flash | Reutilizar el diseño de la versión anterior con reglas propias de SzClient | 2026-11-30 | pendiente |
-| Agregar skills operativas del proyecto por área | MiniMax-M3.1-Flash | Codificar convenciones, backend, frontend, git, testing, documentación y UI/UX | 2026-11-30 | pendiente |
-| Documentar tecnologías, comandos y flujo de trabajo en los README | MiniMax-M3.1-Flash | Referencia rápida por lado del proyecto y entrada general del repositorio | 2026-11-30 | pendiente |
-| Definir el backlog de issues del MVP | MiniMax-M3.1-Flash | Iniciar el flujo issue → rama → commits → PR a main | 2026-11-30 | pendiente |
-| Registrar los entregables del profesor y el plan de entrega | MiniMax-M3.1-Flash | Verificar cobertura de la entrega y tener seguimiento del avance | 2026-11-30 | pendiente |
-| Mover el análisis del proyecto anterior al directorio de documentación | MiniMax-M3.1-Flash | El documento sirve de referencia y no debe quedar en la raíz | 2026-11-30 | pendiente |
-| Definir la configuración de servidores MCP en el backend | MiniMax-M3.1-Flash | La guía exige integrar MCP de verdad, con definición manual o desde la aplicación | 2026-11-30 | pendiente |
+| Excluir secretos, entornos y artefactos del repositorio | MiniMax-M3.1-Flash | Evitar versionar `.env`, entornos virtuales y compilados | 2026-11-30 | [f07a0fa](https://github.com/RamsesSzobotka/SzClient/commit/f07a0fa) |
+| Documentar arquitectura, capas, streaming SSE y configuración centralizada | MiniMax-M3.1-Flash | Alinear el documento de arquitectura con la estructura real y las decisiones tomadas | 2026-11-30 | [78e6fd9](https://github.com/RamsesSzobotka/SzClient/commit/78e6fd9) |
+| Crear la especificación visual de la interfaz con mockups | MiniMax-M3.1-Flash | Reutilizar el diseño de la versión anterior con reglas propias de SzClient | 2026-11-30 | [be25eee](https://github.com/RamsesSzobotka/SzClient/commit/be25eee) |
+| Agregar skills operativas del proyecto por área | MiniMax-M3.1-Flash | Codificar convenciones, backend, frontend, git, testing, documentación y UI/UX | 2026-11-30 | [599170a](https://github.com/RamsesSzobotka/SzClient/commit/599170a) |
+| Documentar tecnologías, comandos y flujo de trabajo en los README | MiniMax-M3.1-Flash | Referencia rápida por lado del proyecto y entrada general del repositorio | 2026-11-30 | [0f771ff](https://github.com/RamsesSzobotka/SzClient/commit/0f771ff) |
+| Definir el backlog de issues del MVP | MiniMax-M3.1-Flash | Iniciar el flujo issue → rama → commits → PR a main | 2026-11-30 | [c01b446](https://github.com/RamsesSzobotka/SzClient/commit/c01b446) |
+| Registrar los entregables del profesor y el plan de entrega | MiniMax-M3.1-Flash | Verificar cobertura de la entrega y tener seguimiento del avance | 2026-11-30 | [e05d939](https://github.com/RamsesSzobotka/SzClient/commit/e05d939) |
+| Mover el análisis del proyecto anterior al directorio de documentación | MiniMax-M3.1-Flash | El documento sirve de referencia y no debe quedar en la raíz | 2026-11-30 | [be34a5e](https://github.com/RamsesSzobotka/SzClient/commit/be34a5e) |
+| Definir la configuración de servidores MCP en el backend | MiniMax-M3.1-Flash | La guía exige integrar MCP de verdad, con definición manual o desde la aplicación | 2026-11-30 | [8bfbaf2](https://github.com/RamsesSzobotka/SzClient/commit/8bfbaf2) |
+| Registrar el enlace de cada commit en el AI Development Log | MiniMax-M3.1-Flash | Requisito de trazabilidad: cada commit queda enlazado desde el log | 2026-11-30 | pendiente |
