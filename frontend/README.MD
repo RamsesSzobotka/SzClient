@@ -1,0 +1,95 @@
+# SzClient — Frontend
+
+Interfaz de usuario en React. Es la capa visual: muestra el estado que entrega el backend y envía
+las acciones del usuario a su API. No contiene lógica de negocio ni accede a datos directamente.
+
+## Tecnologías
+
+| Área | Tecnología |
+|---|---|
+| Build | Vite |
+| Librería UI | React |
+| Lenguaje | TypeScript |
+| Estilos | Tailwind CSS |
+| Rutas | React Router |
+| Estado de servidor | TanStack Query |
+| Estado global | Zustand (solo si hace falta) |
+| Tipos de API | `openapi-typescript` desde `/openapi.json` |
+| Streaming | SSE (`text/event-stream`) con eventos `thinking`, `token`, `tool`, `aprobacion`, `uso`, `aviso`, `fin`, `error` |
+| Markdown | `react-markdown` + `remark-gfm` (HTML crudo deshabilitado) |
+
+## Estructura
+
+```
+src/
+├── api/          # client.ts + un módulo por recurso del backend
+├── features/     # chat, agents, workspaces, models
+├── components/   # UI genérica reutilizable
+├── layouts/      # AppShell: navegación + contenido
+├── hooks/        # hooks compartidos entre features
+├── lib/          # utilidades puras + config.ts (único lector de entorno)
+├── types/        # tipos generados desde el OpenAPI
+├── App.tsx
+└── main.tsx
+```
+
+Detalle de responsabilidades en [`docs/architecture.md`](../docs/architecture.md). Una feature no
+importa de otra; lo compartido sube a `components/`, `hooks/` o `lib/`.
+
+## Flujo de datos
+
+```
+Componente → hook (TanStack Query) → src/api/<recurso>.ts → client.ts → API del backend
+```
+
+Los componentes nunca llaman a `fetch` directamente. La URL del backend se configura con
+`VITE_API_URL`.
+
+## Configuración
+
+Un solo punto de lectura: `src/lib/config.ts`. Ningún otro archivo usa `import.meta.env` ni escribe
+una URL a mano.
+
+```ts
+// src/lib/config.ts
+export const config = {
+  apiUrl: import.meta.env.VITE_API_URL,
+} as const;
+```
+
+1. Copiar `.env.example` a `.env` y ajustar los valores.
+2. `.env` no se versiona; `.env.example` sí.
+3. Las variables `VITE_*` quedan visibles en el bundle: nunca poner secretos.
+
+
+## Rutas
+
+`/chat`, `/workspaces`, `/agents`, `/models`, `/settings`.
+
+## Reglas
+
+- Única fuente de datos: la API HTTP del backend. Sin base de datos, proveedores ni APIs externas.
+- Sin credenciales ni secretos en el cliente.
+- Las validaciones del cliente son apoyo de UX; el backend sigue siendo la autoridad.
+- Todo texto visible para el usuario final en español.
+- Aplicación de escritorio: ventana mínima 1024×700. Sin adaptaciones móviles ni patrones táctiles.
+- Tema oscuro único, acento menta. Tokens en `src/index.css` (ver `szclient-ui-ux`).
+- Toda llamada asíncrona contempla estado de carga, error y vacío.
+- No inventar campos: los tipos salen del OpenAPI del backend.
+
+## Comandos
+
+Sin `package.json` todavía, por lo que no hay comandos de instalación, desarrollo, build ni test.
+
+## Documentación
+
+- [`docs/PRD.MD`](../docs/PRD.MD) — requisitos del producto.
+- [`docs/architecture.md`](../docs/architecture.md) — arquitectura del proyecto.
+- [`docs/Ai-Development-log.md`](../docs/Ai-Development-log.md) — registro de cambios de IA.
+- `frontend/docs/` — documentación exclusiva del frontend.
+  - [`ui-spec.md`](./docs/ui-spec.md) — especificación visual, componentes y mockups objetivo.
+
+## Estado
+
+Arquitectura definida. Pendiente inicializar el proyecto (Vite + TypeScript + Tailwind) y la
+interfaz visual.
