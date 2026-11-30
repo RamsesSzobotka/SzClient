@@ -1,0 +1,16 @@
+# AI Development Log
+
+Registro de cambios realizados por agentes de IA en este repositorio.
+
+Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
+
+- `Acción`: verbo + objeto. `Modelo`: modelo que hizo el cambio. `Razón`: motivo del cambio.
+- `Fecha`: `YYYY-MM-DD`. `Commit`: enlace al commit con el cambio
+  (`https://github.com/RamsesSzobotka/SzClient/commit/<hash>`). Un commit no puede contener su propio
+  hash, por lo que la fila se completa en el commit siguiente (o en el mismo PR).
+- Una fila por cambio, agregada al final. No se reescriben filas antiguas.
+- Los commits identifican si los hizo una persona o un agente (ver `szclient-git-workflow`).
+
+| Acción | Modelo | Razón | Fecha | Commit |
+|---|---|---|---|---|
+| Excluir secretos, entornos y artefactos del repositorio | MiniMax-M3.1-Flash | Evitar versionar `.env`, entornos virtuales y compilados | 2026-11-30 | pendiente |

@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+
+# uv (uv.lock sí se versiona)
+
+# Bases de datos y almacenamiento local
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+core/db/storage/
+chroma/
+
+# Node / frontend
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.vite/
+coverage/
+
+# Tests y herramientas
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Editores
+.vscode/
+.idea/
+*.swp
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
