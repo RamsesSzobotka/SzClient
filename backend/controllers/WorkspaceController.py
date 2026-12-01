@@ -1,17 +1,27 @@
+from typing import Literal
+
 from sqlalchemy.orm import Session
 
 from core.db.models import Workspace
-from models.WorkspaceModel import WorkspaceResponse
+from models.WorkspaceModel import WorkspaceChangeResponse, WorkspaceResponse
 from services.WorkspaceService import (
     create_workspace,
+    create_workspace_directory,
     delete_workspace,
+    delete_workspace_file,
+    edit_workspace_file,
     get_active_workspace,
+    list_workspace_changes,
+    list_workspace_files,
     list_workspace_tree,
     list_workspaces,
     open_workspace,
+    read_workspace_file,
     reconnect_workspace,
+    search_workspace_files,
     select_active_workspace,
     workspace_is_available,
+    write_workspace_file,
 )
 
 
@@ -73,3 +83,60 @@ def get_tree(
     db: Session, workspace_id: str, relative_path: str
 ) -> list[dict[str, str]]:
     return list_workspace_tree(db, workspace_id, relative_path)
+
+
+def get_files(
+    db: Session, workspace_id: str, relative_path: str
+) -> list[dict[str, str]]:
+    return list_workspace_files(db, workspace_id, relative_path)
+
+
+def read_file(db: Session, workspace_id: str, relative_path: str) -> dict[str, str]:
+    return read_workspace_file(db, workspace_id, relative_path)
+
+
+def write_file(
+    db: Session, workspace_id: str, relative_path: str, content: str
+) -> dict[str, str]:
+    return write_workspace_file(db, workspace_id, relative_path, content)
+
+
+def edit_file(
+    db: Session,
+    workspace_id: str,
+    relative_path: str,
+    old_text: str,
+    new_text: str,
+) -> dict[str, str]:
+    return edit_workspace_file(
+        db, workspace_id, relative_path, old_text, new_text
+    )
+
+
+def delete_file(db: Session, workspace_id: str, relative_path: str) -> None:
+    delete_workspace_file(db, workspace_id, relative_path)
+
+
+def create_directory(
+    db: Session, workspace_id: str, relative_path: str
+) -> dict[str, str]:
+    return create_workspace_directory(db, workspace_id, relative_path)
+
+
+def search_files(
+    db: Session,
+    workspace_id: str,
+    query: str,
+    limit: int,
+    mode: Literal["name", "content", "both"],
+) -> dict[str, object]:
+    return search_workspace_files(db, workspace_id, query, limit, mode)
+
+
+def get_changes(
+    db: Session, workspace_id: str, limit: int
+) -> list[WorkspaceChangeResponse]:
+    return [
+        WorkspaceChangeResponse.model_validate(change)
+        for change in list_workspace_changes(db, workspace_id, limit)
+    ]
