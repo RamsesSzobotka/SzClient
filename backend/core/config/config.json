@@ -1,4 +1,10 @@
 {
+  "providers": {
+    "ollama": {
+      "base_url": "{env:OLLAMA_BASE_URL}",
+      "timeout": "{env:OLLAMA_TIMEOUT}"
+    }
+  },
   "mcp": {
     "timeout": {
       "startup": 30000,
@@ -16,5 +22,51 @@
       "tools": ["*"],
       "mcp": []
     }
+  },
+  "indexing": {
+    "exclude_directories": [
+      ".git",
+      "node_modules",
+      ".venv",
+      "venv",
+      "__pycache__",
+      "dist",
+      "build",
+      ".pytest_cache",
+      ".ruff_cache",
+      ".mypy_cache"
+    ],
+    "exclude_extensions": [
+      ".exe",
+      ".dll",
+      ".bin",
+      ".dat",
+      ".dylib",
+      ".iso",
+      ".so",
+      ".zip",
+      ".tar",
+      ".gz",
+      ".7z",
+      ".rar",
+      ".pdf",
+      ".docx",
+      ".xlsx",
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".gif",
+      ".bmp",
+      ".ico",
+      ".mp3",
+      ".mp4",
+      ".wav"
+    ],
+    "exclude_patterns": [
+      "*.pem",
+      "*.key",
+      ".env",
+      ".env*"
+    ]
   }
 }
