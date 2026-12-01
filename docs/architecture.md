@@ -161,6 +161,8 @@ Usuario → Feature (componente) → Hook / TanStack Query → src/api/<recurso>
 El chat y las ejecuciones de agentes se transmiten con **Server-Sent Events** (`text/event-stream`).
 La petición es un `POST` con cuerpo (chat, modelo, workspace), por lo que el cliente consume el
 stream con `fetch` + `ReadableStream` leyendo los frames `event:`/`data:`.
+El endpoint de chat es `POST /chats/{chat_id}/messages/stream`; requiere la sesión del usuario y
+persiste el mensaje del usuario junto con la respuesta parcial o completa del asistente.
 
 Tipos de evento (contrato backend ↔ frontend):
 
