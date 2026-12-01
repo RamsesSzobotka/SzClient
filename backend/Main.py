@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from core.config.settings import get_settings
 from routes.AuthRoutes import router as auth_router
+from routes.ChatRoutes import router as chat_router
 from routes.ModelRoutes import router as model_router
 from routes.WorkspaceRoutes import router as workspace_router
 
@@ -18,6 +19,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(chat_router)
 app.include_router(model_router)
 app.include_router(workspace_router)
 
