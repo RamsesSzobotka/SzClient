@@ -43,6 +43,17 @@ La configuración pública está en `core/config/config.json`; los secretos se m
 archivo y se pueden referenciar con `{env:NOMBRE}`. Al iniciar la aplicación se crean los
 directorios de datos, SQLite y Chroma configurados por variables de entorno.
 
+Las API keys de proveedores se guardan cifradas con Fernet. Antes de registrar proveedores,
+configurar `PROVIDER_ENCRYPTION_KEY` en `.env`; se puede generar con el comando indicado en
+`.env.example`. La clave debe mantenerse estable y protegida: sin ella no es posible descifrar las
+credenciales ya guardadas. Los proveedores externos y las preferencias de cliente pertenecen a cada
+usuario; Ollama local es compartido y no requiere API key.
+
+Los modelos se guardan por mensaje, no por chat, para que una conversación pueda alternar entre
+proveedores sin perder el contexto anterior. Las llamadas a herramientas quedan en los mensajes del
+chat y las solicitudes de autorización se relacionan con el chat y el identificador de llamada; no
+se mantiene una tabla separada de ejecuciones.
+
 ## Reglas
 
 - Flujo único: `routes → controllers → services → (core/db | providers)`.

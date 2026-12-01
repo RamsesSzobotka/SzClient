@@ -30,3 +30,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Dejar de versionar el archivo `.env` del backend | DeepSeek V4.1 Flash Free | Issue #1 (SZ-01): los secretos y entornos no se versionan | 2026-12-01 | [d06eb8e](https://github.com/RamsesSzobotka/SzClient/commit/d06eb8e) |
 | Centralizar la configuración del backend | GitHub Copilot | Issue #2 (SZ-02): Pydantic Settings, directorios locales, proveedores y exclusiones públicas | 2026-12-01 | [45f3c63](https://github.com/RamsesSzobotka/SzClient/commit/45f3c63) |
 | Conectar Ollama y la configuración pública al `.env` | GitHub Copilot | Corregir que los ajustes de Ollama se lean desde variables locales sin quemar valores en el JSON | 2026-12-01 | [0ac5f6c](https://github.com/RamsesSzobotka/SzClient/commit/0ac5f6c) |
+| Crear esquema relacional, migraciones y cifrado de API keys | Copilot SDK | Resolver SZ-03 con propiedad de datos por usuario/equipo | 2026-12-01 | Pendiente de commit |
