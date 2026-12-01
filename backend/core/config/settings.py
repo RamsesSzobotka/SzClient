@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     chroma_dir: Path = Path("./core/db/storage/chroma")
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_timeout: int = Field(default=120, ge=1)
+    session_cookie_secure: bool = False
+    session_max_age_seconds: int = Field(default=604800, ge=60)
     provider_encryption_key: SecretStr | None = None
 
     @property
