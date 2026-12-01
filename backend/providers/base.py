@@ -26,8 +26,10 @@ class ProviderMessage:
 
 @dataclass(frozen=True)
 class GenerationChunk:
-    kind: Literal["token", "thinking"]
+    kind: Literal["token", "thinking", "usage"]
     content: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
 
 
 class ProviderError(RuntimeError):

@@ -55,7 +55,9 @@ providers/
 
 Define `ProviderModel`, `ProviderMessage`, `GenerationChunk` y `ModelProvider`. Los proveedores
 implementan `list_models()`, `generate_stream()` y `embed()`. Los fragmentos de generación usan
-`kind="token"` o `kind="thinking"` para que el consumidor los entregue por separado.
+`kind="token"` o `kind="thinking"` para que el consumidor los entregue por separado. Cuando el
+proveedor devuelve contadores exactos, también emite `kind="usage"` con `prompt_tokens` y
+`completion_tokens`; no se estiman tokens a partir del texto.
 
 `num_ctx` es opcional: Ollama lo traduce a `options.num_ctx`; proveedores cloud compatibles rechazan
 el parámetro explícitamente porque no forma parte del protocolo OpenAI.

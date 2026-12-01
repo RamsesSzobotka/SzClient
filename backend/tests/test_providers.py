@@ -59,7 +59,7 @@ def test_ollama_streams_thinking_and_tokens_separately_with_num_ctx() -> None:
         events = [
             {"message": {"thinking": "reason"}},
             {"message": {"content": "answer"}},
-            {"done": True},
+            {"done": True, "prompt_eval_count": 8, "eval_count": 2},
         ]
         body = "".join(json.dumps(event) + "\n" for event in events)
         return httpx.Response(200, text=body)
@@ -85,7 +85,9 @@ def test_ollama_streams_thinking_and_tokens_separately_with_num_ctx() -> None:
     assert [(chunk.kind, chunk.content) for chunk in chunks] == [
         ("thinking", "reason"),
         ("token", "answer"),
+        ("usage", ""),
     ]
+    assert (chunks[-1].prompt_tokens, chunks[-1].completion_tokens) == (8, 2)
     assert json.loads(requests[0].content)["options"] == {"num_ctx": 4096}
     assert json.loads(requests[0].content)["think"] is True
 
@@ -99,6 +101,10 @@ def test_openai_compatible_stream_separates_reasoning_without_exposing_key() -> 
         payload = [
             {"choices": [{"delta": {"reasoning_content": "reason"}}]},
             {"choices": [{"delta": {"content": "answer"}}]},
+            {
+                "choices": [],
+                "usage": {"prompt_tokens": 9, "completion_tokens": 4},
+            },
         ]
         body = "".join(f"data: {json.dumps(item)}\n\n" for item in payload)
         body += "data: [DONE]\n\n"
@@ -125,7 +131,9 @@ def test_openai_compatible_stream_separates_reasoning_without_exposing_key() -> 
     assert [(chunk.kind, chunk.content) for chunk in chunks] == [
         ("thinking", "reason"),
         ("token", "answer"),
+        ("usage", ""),
     ]
+    assert (chunks[-1].prompt_tokens, chunks[-1].completion_tokens) == (9, 4)
     assert requests[0].headers["authorization"] == f"Bearer {api_key}"
     assert api_key not in repr(chunks)
 

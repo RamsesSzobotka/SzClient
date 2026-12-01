@@ -35,3 +35,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Implementar proveedores Ollama y OpenCode Zen | Copilot SDK | Resolver SZ-05 con catálogo local/cloud, streaming normalizado, embeddings y credenciales solo backend | 2026-12-01 | [2b69374](https://github.com/RamsesSzobotka/SzClient/commit/2b69374) |
 | Cifrar credenciales cloud por usuario en la tabla providers | Copilot SDK | Mantener las API keys fuera del `.env` y cargar solo las del usuario autenticado | 2026-12-01 | [2b69374](https://github.com/RamsesSzobotka/SzClient/commit/2b69374) |
 | Implementar streaming SSE del chat | Copilot SDK | Resolver SZ-06 con eventos ordenados, persistencia del turno y estado de interrupción | 2026-12-01 | [e53187a](https://github.com/RamsesSzobotka/SzClient/commit/e53187a) |
+| Implementar CRUD, historial y regeneración de chats | Copilot SDK | Resolver issue #7 de conversaciones persistentes | 2026-12-01 | Pendiente de commit |
