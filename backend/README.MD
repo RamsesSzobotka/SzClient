@@ -1,7 +1,7 @@
 # SzClient — Backend
 
 Servicio Python/FastAPI. Concentra la lógica de negocio, la persistencia, los proveedores de modelos
-y las herramientas de archivos y comandos. El frontend lo consume **solo** mediante su API HTTP.
+y las herramientas de archivos y comandos. Se consume **solo** mediante su API HTTP.
 
 ## Tecnologías
 
@@ -28,11 +28,17 @@ Punto de entrada actual: `Main.py`.
 ## Comandos
 
 ```bash
-uv sync                     # instalar dependencias desde el lockfile
-uv add <paquete>            # agregar dependencia
-uv run alembic upgrade head # aplicar migraciones
-uv run pytest               # ejecutar tests
+uv sync                                    # instalar dependencias desde el lockfile
+uv add <paquete>                           # agregar dependencia
+uv run uvicorn Main:app --reload           # arrancar el servidor en http://127.0.0.1:8000
+uv run alembic upgrade head                # aplicar migraciones
+uv run pytest                              # ejecutar tests
 ```
+
+Comprobación del servidor: `GET http://127.0.0.1:8000/health` responde `200` con
+`{"status": "ok"}`.
+
+Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.env` no se versiona.
 
 ## Reglas
 
@@ -52,5 +58,5 @@ uv run pytest               # ejecutar tests
 
 ## Estado
 
-Esqueleto inicial. Los archivos de `core/` y `Main.py` están vacíos; aún no hay aplicación
-ejecutable.
+Entorno inicial listo: dependencias resueltas con `uv`, aplicación FastAPI arrancable desde
+`Main.py` con `GET /health`. `core/` aún está vacío; la configuración centralizada llega en SZ-02.

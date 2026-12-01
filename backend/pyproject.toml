@@ -1,0 +1,19 @@
+[project]
+name = "szclient-backend"
+version = "0.1.0"
+description = "Backend de SzClient: API HTTP del servicio."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.27",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
