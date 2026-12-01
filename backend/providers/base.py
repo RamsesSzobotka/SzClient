@@ -1,0 +1,58 @@
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+
+ProviderType = Literal["local", "cloud"]
+
+
+@dataclass(frozen=True)
+class ProviderModel:
+    id: str
+    provider_id: str
+    provider_type: ProviderType
+    model: str
+    provider_name: str | None = None
+    context_length: int | None = None
+    capabilities: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class ProviderMessage:
+    role: str
+    content: str
+
+
+@dataclass(frozen=True)
+class GenerationChunk:
+    kind: Literal["token", "thinking"]
+    content: str
+
+
+class ProviderError(RuntimeError):
+    pass
+
+
+class ModelProvider(ABC):
+    provider_id: str
+    provider_type: ProviderType
+
+    @abstractmethod
+    async def list_models(self) -> list[ProviderModel]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def generate_stream(
+        self,
+        model: str,
+        messages: Sequence[ProviderMessage],
+        *,
+        num_ctx: int | None = None,
+        think: bool | None = None,
+    ) -> AsyncIterator[GenerationChunk]:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def embed(self, model: str, inputs: Sequence[str]) -> list[list[float]]:
+        raise NotImplementedError
