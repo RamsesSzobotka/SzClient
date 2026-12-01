@@ -74,7 +74,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `config/` | Configuraciones públicas del backend. **No** datos sensibles (esos van en `.env`). Incluye `config.json` con los accesos de los agentes (tools y servidores MCP) y la sección `mcp.servers` con la definición de cada servidor MCP. El formato y el ciclo de vida están en `backend/docs/mcp.md`. |
+| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene accesos públicos de agentes, proveedores, MCP y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
 | `db/` | Todo lo relacionado a persistencia: migraciones, conexiones, almacenamiento (SQLite, Chroma). |

@@ -39,6 +39,9 @@ Comprobación del servidor: `GET http://127.0.0.1:8000/health` responde `200` co
 `{"status": "ok"}`.
 
 Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.env` no se versiona.
+La configuración pública está en `core/config/config.json`; los secretos se mantienen fuera de ese
+archivo y se pueden referenciar con `{env:NOMBRE}`. Al iniciar la aplicación se crean los
+directorios de datos, SQLite y Chroma configurados por variables de entorno.
 
 ## Reglas
 
@@ -59,4 +62,5 @@ Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.en
 ## Estado
 
 Entorno inicial listo: dependencias resueltas con `uv`, aplicación FastAPI arrancable desde
-`Main.py` con `GET /health`. `core/` aún está vacío; la configuración centralizada llega en SZ-02.
+`Main.py` con `GET /health`. La configuración centralizada de backend está disponible en
+`core/config/`.
