@@ -1,8 +1,7 @@
 # Backlog de issues — SzClient
 
 Issues del MVP derivadas del PRD, la arquitectura y la especificación de UI. Estado: **propuesta**
-para revisión. Los identificadores `SZ-xx` son internos; al crear las issues en GitHub se conserva
-el título y se enlaza el issue real.
+para revisión. Los identificadores `SZ-xx` son internos; cada título enlaza a su issue real en GitHub.
 
 Orden de ejecución recomendado = orden de dependencias. Cada issue sigue el flujo
 `issue → rama → commits → PR a main`.
@@ -15,7 +14,7 @@ definidas en `docs/architecture.md`, tests nuevos para la lógica no trivial, fi
 
 ## Fase 0 — Cimientos
 
-### SZ-01 · Configuración del entorno
+### [SZ-01](https://github.com/RamsesSzobotka/SzClient/issues/1) · Configuración del entorno
 **Objetivo:** dejar el repositorio ejecutable de punta a punta.
 **Alcance:** inicializar el backend con `uv` (`pyproject.toml`, `uv.lock`, `Main.py` con aplicación
 FastAPI y endpoint de salud) y el frontend con Vite + React + TypeScript + Tailwind, con la
@@ -25,7 +24,7 @@ estructura `src/{api,features,components,layouts,hooks,lib,types}`; copiar los t
 aplicación; la URL del backend se cambia solo en `.env`; los tokens se leen desde variables CSS.
 **Depende de:** —
 
-### SZ-02 · Configuración centralizada del backend
+### [SZ-02](https://github.com/RamsesSzobotka/SzClient/issues/2) · Configuración centralizada del backend
 **Objetivo:** una sola fuente de configuración para el backend.
 **Alcance:** `core/config/` con `config.json` público (accesos de tools, MCP y proveedores), carga de
 `.env` con Pydantic Settings, creación automática de directorios de datos, lista de exclusiones de
@@ -35,7 +34,7 @@ aparece en `config.json`; las exclusiones cubren `.git`, `node_modules`, `.venv`
 secretos (`*.pem`, `*.key`, `.env*`).
 **Depende de:** SZ-01
 
-### SZ-03 · Esquema de datos y migraciones
+### [SZ-03](https://github.com/RamsesSzobotka/SzClient/issues/3) · Esquema de datos y migraciones
 **Objetivo:** modelo de persistencia del MVP.
 **Alcance:** Alembic con tablas de chats, mensajes (incluido `thinking` y estado de interrupción),
 workspaces, estado del workspace activo, cambios con diff, agentes, configuración de agentes,
@@ -48,7 +47,7 @@ se revierte; los índices necesarios para consultas por chat y workspace están 
 
 ## Fase 1 — Backend
 
-### SZ-04 · Workspaces y rutas seguras
+### [SZ-04](https://github.com/RamsesSzobotka/SzClient/issues/4) · Workspaces y rutas seguras
 **Objetivo:** registrar proyectos y garantizar que no se escape de su raíz.
 **Alcance:** CRUD de workspaces (crear, abrir, listar, seleccionar, reconectar si se movió la
 carpeta, eliminar solo el registro), árbol de archivos, y un servicio de rutas que resuelva rutas
@@ -57,7 +56,7 @@ absolutas, resuelva symlinks y rechace cualquier destino fuera de la raíz.
 workspace no borra archivos; el workspace activo es único y persistente.
 **Depende de:** SZ-02, SZ-03
 
-### SZ-05 · Proveedores de modelos
+### [SZ-05](https://github.com/RamsesSzobotka/SzClient/issues/5) · Proveedores de modelos
 **Objetivo:** hablar con Ollama local y con proveedores cloud.
 **Alcance:** interfaz común de proveedor (listar modelos, `num_ctx`, chat con streaming,
 embeddings); implementación de Ollama vía HTTP; base para proveedores cloud; credenciales solo en
@@ -66,7 +65,7 @@ el backend.
 separados; ningún secreto llega al frontend.
 **Depende de:** SZ-02
 
-### SZ-06 · Streaming SSE del chat
+### [SZ-06](https://github.com/RamsesSzobotka/SzClient/issues/6) · Streaming SSE del chat
 **Objetivo:** contrato de eventos entre backend y frontend.
 **Alcance:** endpoint de chat que responde `text/event-stream` con los eventos `thinking`, `token`,
 `tool`, `aprobacion`, `uso`, `aviso`, `fin` y `error`; cancelación por abort del cliente con
@@ -75,7 +74,7 @@ persistencia del turno parcial.
 estado inconsistente; el turno interrumpido queda marcado.
 **Depende de:** SZ-03, SZ-05
 
-### SZ-07 · Chats e historial
+### [SZ-07](https://github.com/RamsesSzobotka/SzClient/issues/7) · Chats e historial
 **Objetivo:** conversaciones persistentes.
 **Alcance:** crear, listar, renombrar y borrar chats; guardar mensajes con rol, contenido, thinking
 y modelo; asociar chat con workspace; cálculo de uso de contexto; regenerar respuesta con el mismo
@@ -84,7 +83,7 @@ u otro modelo.
 regenerar no duplica el mensaje anterior.
 **Depende de:** SZ-03, SZ-06
 
-### SZ-08 · Herramientas sobre el workspace
+### [SZ-08](https://github.com/RamsesSzobotka/SzClient/issues/8) · Herramientas sobre el workspace
 **Objetivo:** operar con los archivos del proyecto de forma segura y trazable.
 **Alcance:** listar, leer, escribir, editar, borrar, crear carpeta y buscar (por nombre y por
 contenido); cada cambio se registra con acción, ruta y diff unificado; escritura atómica.
@@ -93,7 +92,7 @@ el historial de cambios con su diff; buscar por contenido funciona sobre el conj
 permitidos.
 **Depende de:** SZ-04
 
-### SZ-09 · Comandos con aprobación humana
+### [SZ-09](https://github.com/RamsesSzobotka/SzClient/issues/9) · Comandos con aprobación humana
 **Objetivo:** ejecutar comandos solo con permiso explícito.
 **Alcance:** herramienta de ejecución limitada a la raíz del workspace; solicitud de aprobación con
 comando y directorio; aprobar o denegar; la aprobación vale solo para ese comando exacto; registro
@@ -102,7 +101,7 @@ trazable de la decisión.
 solicitud; la denegación devuelve un motivo al agente; todo queda en el historial de ejecuciones.
 **Depende de:** SZ-04, SZ-06
 
-### SZ-10 · Agentes
+### [SZ-10](https://github.com/RamsesSzobotka/SzClient/issues/10) · Agentes
 **Objetivo:** crear y administrar agentes especializados.
 **Alcance:** CRUD de agentes con id, nombre, descripción, especialidad, system prompt, herramientas
 permitidas, fecha y estado; creación a partir de una descripción en lenguaje natural (el modelo
@@ -111,7 +110,7 @@ propone la configuración y el usuario la confirma antes de guardarse).
 herramientas permitidas se validan contra las registradas; el CRUD funciona desde la API.
 **Depende de:** SZ-03, SZ-05
 
-### SZ-11 · Orquestación Plan y Build
+### [SZ-11](https://github.com/RamsesSzobotka/SzClient/issues/11) · Orquestación Plan y Build
 **Objetivo:** ejecutar tareas con agentes y registrar cada ejecución.
 **Alcance:** agentes principales Plan (solo lectura) y Build (escritura y comandos con aprobación);
 loop de delegación a subagentes con límite de rondas; sin comunicación directa entre subagentes; los
@@ -120,7 +119,7 @@ agentes specialized no delegan; registro de cada ejecución con agente, estado, 
 subagentes no se invocan entre sí; toda ejecución es consultable.
 **Depende de:** SZ-08, SZ-09, SZ-10
 
-### SZ-12 · MCP: definición y persistencia
+### [SZ-12](https://github.com/RamsesSzobotka/SzClient/issues/12) · MCP: definición y persistencia
 **Objetivo:** que los servidores MCP se definan en un solo archivo, a mano o desde la aplicación.
 **Alcance:** sección `mcp` en `core/config/config.json` con el formato `mcp.servers.<nombre>`
 (`type: "local" | "remote"`, `command`, `cwd`, `environment`, `url`, `headers`, `disabled`,
@@ -132,7 +131,7 @@ un JSON inválido se rechaza sin sobrescribir el archivo; la API nunca devuelve 
 secreto; el backend recarga solo cuando el archivo cambia.
 **Depende de:** SZ-02
 
-### SZ-24 · MCP: conexión real y herramientas para los agentes
+### [SZ-24](https://github.com/RamsesSzobotka/SzClient/issues/24) · MCP: conexión real y herramientas para los agentes
 **Objetivo:** conectarse a los servidores MCP y exponer sus herramientas al agente.
 **Alcance:** cliente MCP con transporte stdio para servidores `local` y Streamable HTTP para
 `remote`; ciclo de vida de conexión (conectar, listar catálogo, desconectar, reconectar al cambiar
@@ -145,7 +144,7 @@ servidor cae, sus herramientas se retiran del catálogo y se informa el error; l
 de un agente que no las tiene permitidas no están disponibles.
 **Depende de:** SZ-12, SZ-11
 
-### SZ-13 · RAG con ChromaDB
+### [SZ-13](https://github.com/RamsesSzobotka/SzClient/issues/13) · RAG con ChromaDB
 **Objetivo:** buscar en los documentos del workspace.
 **Alcance:** indexación incremental con manifiesto de `mtime` y tamaño (se reindexa solo lo que
 cambió); extracción de texto de PDF, DOCX y HTML; búsqueda por similitud combinada con memoria
@@ -158,7 +157,7 @@ excluidos nunca se indexan; la búsqueda devuelve fragmentos con su origen.
 
 ## Fase 2 — Frontend
 
-### SZ-14 · Base del frontend y AppShell
+### [SZ-14](https://github.com/RamsesSzobotka/SzClient/issues/14) · Base del frontend y AppShell
 **Objetivo:** estructura navegable con la identidad visual definida.
 **Alcance:** tokens en `src/index.css` mapeados a Tailwind; `AppShell` con sidebar, cabecera y toggle
 de contexto; rutas `/chat`, `/workspaces`, `/agents`, `/models`; `client.ts` con `VITE_API_URL`;
@@ -167,7 +166,7 @@ cliente HTTP tipado con errores normalizados.
 estado se conserva; no hay URLs hardcodeadas.
 **Depende de:** SZ-01
 
-### SZ-15 · Chat
+### [SZ-15](https://github.com/RamsesSzobotka/SzClient/issues/15) · Chat
 **Objetivo:** la pantalla principal conversacional.
 **Alcance:** lista de mensajes con Markdown real; bloque Pensando con flecha `▶`/`▼`; burbujas de
 carga animadas; composer en dos filas (modelo a la izquierda, uso de contexto a la derecha); envío y
@@ -177,7 +176,7 @@ HTML del modelo nunca se inyecta; el porcentaje de contexto se actualiza con el 
 `Enter` envía y `Shift+Enter` añade línea.
 **Depende de:** SZ-06, SZ-07, SZ-14
 
-### SZ-16 · Panel de contexto y diffs
+### [SZ-16](https://github.com/RamsesSzobotka/SzClient/issues/16) · Panel de contexto y diffs
 **Objetivo:** visualizar el estado del proyecto.
 **Alcance:** secciones Proyecto, Archivos cambiados, MCP/Herramientas y Subagentes; tarjetas con
 `+n −n` que abren el modal de diff; selector de proyecto y acciones del proyecto.
@@ -185,7 +184,7 @@ HTML del modelo nunca se inyecta; el porcentaje de contexto se actualiza con el 
 abre en modal con el contenido real del cambio.
 **Depende de:** SZ-08, SZ-12, SZ-14
 
-### SZ-17 · Aprobación de comandos en la interfaz
+### [SZ-17](https://github.com/RamsesSzobotka/SzClient/issues/17) · Aprobación de comandos en la interfaz
 **Objetivo:** resolver la autorización desde el chat.
 **Alcance:** tarjeta sobre el composer con comando, directorio, nota de alcance y botones Aprobar y
 Denegar; llega por el evento `aprobacion`; confirmación por toast al resolver.
@@ -193,7 +192,7 @@ Denegar; llega por el evento `aprobacion`; confirmación por toast al resolver.
 completo y es seleccionable; tras decidir, la tarjeta desaparece.
 **Depende de:** SZ-09, SZ-15
 
-### SZ-18 · Configuración y workspaces
+### [SZ-18](https://github.com/RamsesSzobotka/SzClient/issues/18) · Configuración y workspaces
 **Objetivo:** pantallas de administración del proyecto.
 **Alcance:** modal de configuración fijo de dos paneles (General, Modelos y proveedores, MCP); selector
 de carpeta del sistema; acciones de abrir carpeta y reconectar workspace; pantalla de workspaces.
@@ -202,7 +201,7 @@ guardan en el backend y no se exponen; el selector permite elegir carpeta existe
 nueva.
 **Depende de:** SZ-04, SZ-05, SZ-14
 
-### SZ-19 · Pantallas de agentes y modelos
+### [SZ-19](https://github.com/RamsesSzobotka/SzClient/issues/19) · Pantallas de agentes y modelos
 **Objetivo:** administrar agentes y elegir modelo.
 **Alcance:** listado y editor de agentes; creación por descripción en lenguaje natural con
 confirmación antes de guardar; selector de modelos agrupados en local y cloud; pantalla de modelos.
@@ -214,7 +213,7 @@ seleccionado en el composer se mantiene al cambiar de chat.
 
 ## Fase 3 — Calidad y cierre
 
-### SZ-20 · Tests del backend
+### [SZ-20](https://github.com/RamsesSzobotka/SzClient/issues/20) · Tests del backend
 **Objetivo:** suite pytest que cubra lo crítico.
 **Alcance:** tests de API, workspaces y rutas seguras, herramientas, aprobación de comandos,
 historial, streaming y cliente de modelos; reutilizar la lista de casos del proyecto anterior como
@@ -223,7 +222,7 @@ base.
 aprobación, permisos por agente); la suite corre con `uv run pytest` en verde.
 **Depende de:** SZ-11, SZ-13
 
-### SZ-21 · Tests del frontend
+### [SZ-21](https://github.com/RamsesSzobotka/SzClient/issues/21) · Tests del frontend
 **Objetivo:** cubrir la interfaz crítica.
 **Alcance:** definir primero el runner (Vitest + Testing Library o equivalente) y escribir tests de
 componentes con lógica: composer, bloque Pensando, panel de contexto, modal de configuración y
@@ -232,14 +231,14 @@ tarjeta de aprobación.
 cubiertos.
 **Depende de:** SZ-15, SZ-16, SZ-17 — requiere decidir el runner.
 
-### SZ-22 · Calidad continua
+### [SZ-22](https://github.com/RamsesSzobotka/SzClient/issues/22) · Calidad continua
 **Objetivo:** que nada roto llegue a `main`.
 **Alcance:** GitHub Actions con lint (ruff), typecheck (mypy o pyright, tsc), tests y build del
 frontend.
 **Criterios:** el pipeline corre en cada PR a `main` y falla ante lint, tipos o tests rotos.
 **Depende de:** SZ-20, SZ-21
 
-### SZ-23 · Documentación del MVP
+### [SZ-23](https://github.com/RamsesSzobotka/SzClient/issues/23) · Documentación del MVP
 **Objetivo:** que el proyecto quede explicado y navegable.
 **Alcance:** `docs/` general actualizado, `backend/docs/` y `frontend/docs/` con lo específico, READMEs
 al día con comandos reales, y `docs/Ai-Development-log.md` completo.
