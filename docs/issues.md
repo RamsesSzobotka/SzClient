@@ -50,12 +50,19 @@ se revierte; los índices necesarios para consultas por chat y workspace están 
 ## Fase 1 — Backend
 
 ### [SZ-04](https://github.com/RamsesSzobotka/SzClient/issues/4) · Workspaces y rutas seguras
-**Objetivo:** registrar proyectos y garantizar que no se escape de su raíz.
-**Alcance:** CRUD de workspaces (crear, abrir, listar, seleccionar, reconectar si se movió la
-carpeta, eliminar solo el registro), árbol de archivos, y un servicio de rutas que resuelva rutas
-absolutas, resuelva symlinks y rechace cualquier destino fuera de la raíz.
-**Criterios:** `..`, rutas absolutas y symlinks salientes se rechazan con error explícito; borrar un
-workspace no borra archivos; el workspace activo es único y persistente.
+**Objetivo:** permitir que cada usuario inicie sesión y trabaje con los workspaces compartidos de
+forma segura.
+**Alcance:** registro, login, logout y consulta del usuario autenticado; contraseñas almacenadas como
+hash; sesión revocable mediante cookie `HttpOnly` y tabla `user_sessions` (guardar solo el hash del
+token); proteger las rutas autenticadas. CRUD de workspaces compartidos (crear, abrir, listar,
+seleccionar, reconectar si se movió la carpeta, eliminar solo el registro), selección persistente
+global del workspace activo, árbol de archivos y servicio de rutas que rechace destinos fuera de la
+raíz tras resolver symlinks. Chats, preferencias y proveedores externos son por usuario; workspaces
+y agentes son del equipo.
+**Criterios:** credenciales nunca se guardan en claro ni se devuelven; login crea cookie `HttpOnly`,
+`SameSite=Lax` y `Secure` según configuración HTTPS; logout revoca la sesión y borra la cookie; las
+rutas protegidas responden 401 sin sesión; el workspace activo sigue siendo único y compartido;
+`..`, rutas absolutas y symlinks salientes se rechazan; borrar un workspace no elimina sus archivos.
 **Depende de:** SZ-02, SZ-03
 
 ### [SZ-05](https://github.com/RamsesSzobotka/SzClient/issues/5) · Proveedores de modelos
@@ -113,12 +120,16 @@ herramientas permitidas se validan contra las registradas; el CRUD funciona desd
 **Depende de:** SZ-03, SZ-05
 
 ### [SZ-11](https://github.com/RamsesSzobotka/SzClient/issues/11) · Orquestación Plan y Build
-**Objetivo:** ejecutar tareas con agentes y registrar cada ejecución.
+**Objetivo:** ejecutar tareas con agentes Plan y Build y consultar sus ejecuciones.
 **Alcance:** agentes principales Plan (solo lectura) y Build (escritura y comandos con aprobación);
-loop de delegación a subagentes con límite de rondas; sin comunicación directa entre subagentes; los
-agentes specialized no delegan; registro de cada ejecución con agente, estado, duración y resultado.
-**Criterios:** Plan no puede escribir ni ejecutar; Build sí, con aprobación en los comandos; los
-subagentes no se invocan entre sí; toda ejecución es consultable.
+loop de delegación a subagentes con límite de rondas; sin comunicación directa ni delegación
+recursiva. Añadir una tabla `agent_runs` con agente, chat, ejecución padre opcional para subagentes,
+estado, tarea, resultado/error e inicio/fin; la duración se deriva de las fechas. Las ejecuciones de
+comandos no tienen tabla propia: se registran como llamadas/resultados de herramientas en los
+mensajes del chat y sus autorizaciones.
+**Criterios:** Plan no puede escribir ni ejecutar; Build puede hacerlo con aprobación; cada ejecución
+de agente y su resultado es consultable por chat; subagentes se relacionan con su ejecución principal
+sin comunicarse entre sí; comandos sin aprobación no se ejecutan y quedan trazados en el chat.
 **Depende de:** SZ-08, SZ-09, SZ-10
 
 ### [SZ-12](https://github.com/RamsesSzobotka/SzClient/issues/12) · MCP: definición y persistencia

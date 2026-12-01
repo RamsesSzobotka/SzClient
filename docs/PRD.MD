@@ -331,11 +331,13 @@ La plataforma utilizará diferentes mecanismos de almacenamiento según el tipo 
 Se utilizará SQLite como base de datos principal para almacenar:
 
 - Usuarios y preferencias de cliente por usuario.
+- Sesiones de usuario revocables para login con cookie segura.
 - Workspaces.
 - Conversaciones.
 - Mensajes, incluyendo el proveedor y el modelo usados en cada respuesta.
 - Agentes.
 - Configuraciones de agentes.
+- Ejecuciones de agentes.
 - Solicitudes de autorización.
 - Proveedores y sus credenciales cifradas, asociadas a cada usuario; Ollama local es compartido.
 - Metadatos relacionados con los proyectos.
@@ -353,6 +355,11 @@ Los workspaces y agentes son compartidos por el equipo y no pertenecen a un usua
 configuraciones de cliente y los proveedores externos sí son por usuario. Las API keys se cifran en
 el backend con una clave Fernet configurada fuera de la base de datos; Ollama local no requiere
 credenciales y es el único proveedor compartido.
+
+El inicio de sesión usa registro e email/contraseña, contraseñas con hash y una cookie `HttpOnly`,
+`SameSite=Lax` y `Secure` en HTTPS. La sesión debe poder revocarse al cerrar sesión; solo se persiste
+un hash del token de sesión. Las ejecuciones de agentes se registran separadamente de las llamadas
+de herramientas: estas últimas pertenecen al historial del chat.
 
 ## 9.2. Sistema de archivos
 
