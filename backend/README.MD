@@ -62,4 +62,5 @@ directorios de datos, SQLite y Chroma configurados por variables de entorno.
 ## Estado
 
 Entorno inicial listo: dependencias resueltas con `uv`, aplicación FastAPI arrancable desde
-`Main.py` con `GET /health`. `core/` aún está vacío; la configuración centralizada llega en SZ-02.
+`Main.py` con `GET /health`. La configuración centralizada de backend está disponible en
+`core/config/`.
