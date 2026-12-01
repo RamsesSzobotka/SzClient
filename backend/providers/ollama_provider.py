@@ -129,6 +129,23 @@ class OllamaProvider(ModelProvider):
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
                             yield GenerationChunk(kind="token", content=content)
+                        if event.get("done") is True:
+                            prompt_tokens = event.get("prompt_eval_count")
+                            completion_tokens = event.get("eval_count")
+                            if (
+                                isinstance(prompt_tokens, int)
+                                and not isinstance(prompt_tokens, bool)
+                                and prompt_tokens >= 0
+                                and isinstance(completion_tokens, int)
+                                and not isinstance(completion_tokens, bool)
+                                and completion_tokens >= 0
+                            ):
+                                yield GenerationChunk(
+                                    kind="usage",
+                                    content="",
+                                    prompt_tokens=prompt_tokens,
+                                    completion_tokens=completion_tokens,
+                                )
         except httpx.HTTPStatusError as error:
             raise ProviderError(
                 f"Ollama respondió con HTTP {error.response.status_code} al generar texto."

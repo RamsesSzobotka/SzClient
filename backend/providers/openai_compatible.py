@@ -97,6 +97,7 @@ class OpenAICompatibleProvider(ModelProvider):
                 for message in messages
             ],
             "stream": True,
+            "stream_options": {"include_usage": True},
         }
         try:
             async with self._client() as client:
@@ -120,6 +121,24 @@ class OpenAICompatibleProvider(ModelProvider):
                             raise ProviderError(
                                 f"{self.provider_name} devolvió un evento de streaming inválido."
                             )
+                        usage = event.get("usage")
+                        if isinstance(usage, dict):
+                            prompt_tokens = usage.get("prompt_tokens")
+                            completion_tokens = usage.get("completion_tokens")
+                            if (
+                                isinstance(prompt_tokens, int)
+                                and not isinstance(prompt_tokens, bool)
+                                and prompt_tokens >= 0
+                                and isinstance(completion_tokens, int)
+                                and not isinstance(completion_tokens, bool)
+                                and completion_tokens >= 0
+                            ):
+                                yield GenerationChunk(
+                                    kind="usage",
+                                    content="",
+                                    prompt_tokens=prompt_tokens,
+                                    completion_tokens=completion_tokens,
+                                )
                         choices = event.get("choices", [])
                         if not choices:
                             continue

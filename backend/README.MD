@@ -68,7 +68,14 @@ al usuario autenticado. Cada proveedor guarda la URL y la API key cifrada en la 
 `.env` solo contiene la clave maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta
 identifica cada modelo con su proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
 El streaming de proveedores normaliza los fragmentos de texto y thinking por separado; el endpoint
-de chat/SSE pertenece al issue SZ-06.
+de chat/SSE mantiene cada turno en el historial persistente.
+
+La API autenticada `/chats` permite crear y listar conversaciones, actualizar su título y workspace,
+eliminar conversaciones y consultar `GET /chats/{id}/messages`. Cada mensaje conserva rol,
+contenido, thinking, estado y modelo. `POST /chats/{id}/messages/stream` guarda un turno nuevo;
+`POST /chats/{id}/messages/{message_id}/regenerate` regenera la última respuesta sin volver a crear
+el mensaje del usuario. El evento `uso` informa tokens y porcentaje solo cuando el proveedor entrega
+contadores reales; si el proveedor no los ofrece, esos valores quedan como `null`.
 
 Los modelos se guardan por mensaje, no por chat, para que una conversación pueda alternar entre
 proveedores sin perder el contexto anterior. Las llamadas a herramientas quedan en los mensajes del
