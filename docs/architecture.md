@@ -11,6 +11,8 @@ Este documento describe la arquitectura del proyecto SzClient. El backend usa **
 SzClient/
 ├── backend/                # Backend (Python)
 │   ├── Main.py             # Punto de entrada de la aplicación
+│   ├── pyproject.toml      # Dependencias y configuración de herramientas (uv)
+│   ├── tests/              # Tests del backend (pytest)
 │   ├── providers/          # Proveedores externos (ver README en providers/)
 │   ├── core/               # Núcleo central del backend
 │   │   ├── config/         # Configuraciones del backend (no sensibles)
@@ -243,6 +245,7 @@ const response = await fetch(`${config.apiUrl}/api/agents`);
 - [x] Definir estructura del frontend
 - [x] Crear `core/config/config.json`
 - [x] Crear `frontend/.env.example` (`VITE_API_URL`)
+- [x] Inicializar el backend (uv + FastAPI + health check)
 - [ ] Implementar esquema de base de datos inicial
 - [ ] Definir providers necesarios
-- [ ] Inicializar el proyecto frontend (Vite + TypeScript + Tailwind)
+- [x] Inicializar el proyecto frontend (Vite + TypeScript + Tailwind)

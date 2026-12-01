@@ -79,7 +79,15 @@ export const config = {
 
 ## Comandos
 
-Sin `package.json` todavía, por lo que no hay comandos de instalación, desarrollo, build ni test.
+```bash
+npm install     # instalar dependencias
+npm run dev     # servidor de desarrollo en http://127.0.0.1:5173
+npm run build   # compilar TypeScript y generar el build de producción
+npm run preview # servir el build generado
+npm run lint    # analizar el código con oxlint
+```
+
+Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 
 ## Documentación
 
@@ -91,5 +99,5 @@ Sin `package.json` todavía, por lo que no hay comandos de instalación, desarro
 
 ## Estado
 
-Arquitectura definida. Pendiente inicializar el proyecto (Vite + TypeScript + Tailwind) y la
-interfaz visual.
+Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Tokens de diseño y `config.ts`
+listos; pendiente la interfaz visual y el cliente HTTP de `src/api/`.

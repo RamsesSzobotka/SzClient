@@ -41,10 +41,36 @@ SzClient/
 Reglas operativas por área en `.opencode/skills/`: convenciones, backend, frontend, flujo de git,
 testing, documentación y UI/UX.
 
+## Puesta en marcha
+
+Backend (Python 3.12 + `uv`):
+
+```bash
+cd backend
+uv sync
+uv run uvicorn Main:app --reload   # http://127.0.0.1:8000
+uv run pytest -q
+```
+
+`GET /health` responde `200` con `{"status": "ok"}`. Copiar `backend/.env.example` a
+`backend/.env` antes de arrancar; `.env` no se versiona.
+
+Frontend (Node + Vite):
+
+```bash
+cd frontend
+npm install
+npm run dev                        # http://127.0.0.1:5173
+npm run build
+```
+
+Copiar `frontend/.env.example` a `frontend/.env` y ajustar `VITE_API_URL`.
+
 ## Estado
 
-En desarrollo. El backend y el frontend aún no están inicializados; la documentación, el backlog y
-las reglas de trabajo están completos.
+Entornos de backend y frontend inicializados. El backend expone `GET /health`; el frontend arranca
+con Vite, React, TypeScript y Tailwind. La lógica de negocio, las rutas y la interfaz visual están
+pendientes.
 
 ## Cómo trabajar en el repositorio
 
