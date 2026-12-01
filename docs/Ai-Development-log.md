@@ -24,3 +24,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Definir la configuración de servidores MCP en el backend | MiniMax-M3.1-Flash | La guía exige integrar MCP de verdad, con definición manual o desde la aplicación | 2026-11-30 | [8bfbaf2](https://github.com/RamsesSzobotka/SzClient/commit/8bfbaf2) |
 | Registrar el enlace de cada commit en el AI Development Log | MiniMax-M3.1-Flash | Requisito de trazabilidad: cada commit queda enlazado desde el log | 2026-11-30 | pendiente |
 | Documentar el outcome y el diagrama de arquitectura de alto nivel | MiniMax-M3.1-Flash | Solicitud del usuario: entregable de Outcome y arquitectura de alto nivel para el profesor | 2026-12-01 | pendiente |
+| Enlazar cada issue del backlog con su issue de GitHub | DeepSeek V4.1 Flash Free | Trazabilidad: cada SZ-xx apunta a su issue real | 2026-12-01 | [0de2380](https://github.com/RamsesSzobotka/SzClient/commit/0de2380) |
