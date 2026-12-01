@@ -2,7 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config.settings import get_settings
-from routes.UserRoutes import router as user_router
+from routes.AuthRoutes import router as auth_router
+from routes.WorkspaceRoutes import router as workspace_router
 
 settings = get_settings()
 
@@ -15,7 +16,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(user_router)
+app.include_router(auth_router)
+app.include_router(workspace_router)
 
 @app.get("/health")
 def health() -> dict[str, str]:

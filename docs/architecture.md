@@ -78,7 +78,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
 | `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
-| `security/` | Autenticación (JWT), encriptación, autorización/verificación de accesos. |
+| `security/` | Autenticación por cookie de sesión revocable (token aleatorio con hash persistido), encriptación y autorización/verificación de accesos. |
 
 ### Providers (`providers/`)
 
@@ -233,6 +233,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | Tabla | Propiedad y relaciones |
 |---|---|
 | `users` | Cuenta de inicio de sesión; almacena `password_hash`, nunca la contraseña en texto plano. |
+| `user_sessions` | Sesiones revocables por usuario; almacena únicamente el hash SHA-256 del token, vencimiento y fecha de revocación. |
 | `user_settings` | Configuración del cliente por usuario. |
 | `providers` | Proveedores externos pertenecen a un usuario; solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |

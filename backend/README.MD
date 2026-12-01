@@ -43,6 +43,20 @@ La configuración pública está en `core/config/config.json`; los secretos se m
 archivo y se pueden referenciar con `{env:NOMBRE}`. Al iniciar la aplicación se crean los
 directorios de datos, SQLite y Chroma configurados por variables de entorno.
 
+## Autenticación y workspaces
+
+Aplicar las migraciones con `uv run alembic upgrade head` antes del primer arranque. La API ofrece
+`POST /auth/register`, `POST /auth/login`, `POST /auth/logout` y `GET /auth/me`. Registro y login
+crean una cookie de sesión `HttpOnly`, `SameSite=Lax`; la base de datos conserva solo el hash del
+token. Configurar `SESSION_COOKIE_SECURE=true` cuando la API se sirve sobre HTTPS. La cookie expira
+según `SESSION_MAX_AGE_SECONDS` (7 días por defecto).
+
+Las rutas `/workspaces` requieren sesión. Permiten listar y registrar carpetas existentes, abrir y
+seleccionar el workspace global activo, reconectar una carpeta movida, consultar el contenido
+inmediato de una carpeta mediante `GET /workspaces/{id}/tree?path=...` y eliminar el registro sin
+borrar los archivos. `path` en el árbol debe ser relativo; se rechazan `..`, rutas absolutas y
+symlinks que resuelvan fuera de la raíz del workspace.
+
 Las API keys de proveedores se guardan cifradas con Fernet. Antes de registrar proveedores,
 configurar `PROVIDER_ENCRYPTION_KEY` en `.env`; se puede generar con el comando indicado en
 `.env.example`. La clave debe mantenerse estable y protegida: sin ella no es posible descifrar las

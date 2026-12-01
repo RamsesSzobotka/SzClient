@@ -25,6 +25,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
     table_names = set(inspector.get_table_names())
     assert {
         "users",
+        "user_sessions",
         "user_settings",
         "providers",
         "workspaces",
@@ -40,6 +41,9 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
         "ix_chats_user_updated",
         "ix_chats_workspace_updated",
     }.issubset({index["name"] for index in inspector.get_indexes("chats")})
+    assert "ix_user_sessions_user_expires" in {
+        index["name"] for index in inspector.get_indexes("user_sessions")
+    }
 
     command.downgrade(config, "base")
     remaining_tables = set(inspect(engine).get_table_names())
