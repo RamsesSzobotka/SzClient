@@ -6,10 +6,10 @@ La carpeta `providers` contiene las implementaciones encargadas de establecer la
 
 Su responsabilidad es abstraer las diferencias entre las APIs de los proveedores para que el resto de la aplicación pueda utilizar los modelos mediante una interfaz común.
 
-Actualmente se contemplan dos tipos de proveedores:
+La interfaz ejecutable está definida en `base.py`. Se implementan:
 
 - **Locales:** modelos ejecutados mediante Ollama.
-- **Cloud:** modelos alojados en servicios externos, inicialmente OpenCode Zen.
+- **Cloud:** APIs compatibles con OpenAI, inicialmente OpenCode Zen.
 
 A futuro se podrán incorporar proveedores como OpenRouter, NVIDIA y OpenAI sin modificar la lógica principal del sistema.
 
@@ -53,17 +53,15 @@ providers/
 
 ### base.py
 
-Define la interfaz común que deben implementar los proveedores.
+Define `ProviderModel`, `ProviderMessage`, `GenerationChunk` y `ModelProvider`. Los proveedores
+implementan `list_models()`, `generate_stream()` y `embed()`. Los fragmentos de generación usan
+`kind="token"` o `kind="thinking"` para que el consumidor los entregue por separado.
 
-Establece los métodos que deben estar disponibles para que los Services puedan comunicarse con cualquier proveedor sin conocer su implementación interna.
-
-Por ejemplo:
-
-- generate(): generar una respuesta.
-- generate_stream(): generar una respuesta mediante streaming.
-- get_models(): consultar modelos disponibles.
-
-Los métodos pueden adaptarse según las capacidades reales de cada proveedor.
+`num_ctx` es opcional: Ollama lo traduce a `options.num_ctx`; proveedores cloud compatibles rechazan
+el parámetro explícitamente porque no forma parte del protocolo OpenAI.
+Ollama también acepta `think=True|False` para controlar el modo de razonamiento; si se omite, conserva
+el comportamiento configurado por el modelo. Cuando el proveedor emite ambos canales, se normalizan
+independientemente.
 
 ### ollama_provider.py
 
@@ -99,9 +97,12 @@ Responsabilidades:
 - Adaptar las respuestas al formato común.
 - Gestionar errores HTTP, autenticación y límites de solicitudes.
 
-La URL base de OpenCode Zen se configurará externamente:
+La URL base y la API key de cada proveedor cloud se guardan en la tabla `providers`. La API key se
+cifra con Fernet usando `PROVIDER_ENCRYPTION_KEY` de `backend/.env`; el valor descifrado solo vive
+en memoria durante la llamada al proveedor.
 
-`https://opencode.ai/zen/v1`
+Para OpenCode Zen, el registro usa `provider_type="opencode_zen"` y
+`base_url="https://opencode.ai/zen/v1"`. No se guarda una API key cloud en `.env`.
 
 No se deben asumir las mismas capacidades para todos los proveedores compatibles. Cada uno puede tener diferencias en tool calling, streaming y otros parámetros.
 
@@ -169,7 +170,10 @@ Cuando una funcionalidad no esté soportada por un proveedor, debe informarse me
 
 ## 6. Configuración y seguridad
 
-Las configuraciones de los proveedores deben mantenerse fuera de sus implementaciones.
+Las configuraciones de los proveedores deben mantenerse fuera de sus implementaciones. El registro
+crea Ollama desde `OLLAMA_BASE_URL` y carga proveedores cloud habilitados del usuario autenticado.
+`GET /models` devuelve identificadores cualificados por el ID del proveedor, incluye el nombre y
+distingue `provider_type` como `local` o `cloud`; requiere sesión y no devuelve credenciales.
 
 Ejemplos de configuración:
 
@@ -187,6 +191,9 @@ Las API Keys:
 - No deben aparecer en logs ni mensajes de error.
 
 Ollama no necesita una API Key para su instalación local habitual.
+
+Los errores HTTP incluyen el código de estado, nunca el cuerpo de respuesta del proveedor ni sus
+encabezados de autenticación.
 
 ## 7. Reglas de desarrollo
 

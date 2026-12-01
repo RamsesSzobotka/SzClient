@@ -1,0 +1,159 @@
+import json
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
+
+import httpx
+
+from providers.base import (
+    GenerationChunk,
+    ModelProvider,
+    ProviderError,
+    ProviderMessage,
+    ProviderModel,
+)
+
+
+class OllamaProvider(ModelProvider):
+    provider_id = "ollama"
+    provider_type = "local"
+
+    def __init__(
+        self,
+        base_url: str,
+        timeout: float = 120,
+        transport: httpx.AsyncBaseTransport | None = None,
+        provider_id: str | None = None,
+    ) -> None:
+        if provider_id is not None:
+            self.provider_id = provider_id
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.transport = transport
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=self.timeout,
+            transport=self.transport,
+        )
+
+    async def list_models(self) -> list[ProviderModel]:
+        try:
+            async with self._client() as client:
+                response = await client.get("/api/tags")
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"Ollama respondió con HTTP {error.response.status_code} al listar modelos."
+            ) from error
+        except (httpx.RequestError, ValueError) as error:
+            raise ProviderError("No se pudieron consultar los modelos de Ollama.") from error
+
+        if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+            raise ProviderError("Ollama devolvió un catálogo de modelos inválido.")
+        return [
+            ProviderModel(
+                id=f"{self.provider_id}:{model['name']}",
+                provider_id=self.provider_id,
+                provider_type=self.provider_type,
+                model=model["name"],
+                provider_name="Ollama",
+                capabilities=frozenset({"chat", "num_ctx", "embeddings"}),
+            )
+            for model in payload["models"]
+            if isinstance(model, dict) and isinstance(model.get("name"), str)
+        ]
+
+    async def get_context_length(self, model: str) -> int | None:
+        try:
+            async with self._client() as client:
+                response = await client.post("/api/show", json={"model": model})
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"Ollama respondió con HTTP {error.response.status_code} al consultar el modelo."
+            ) from error
+        except (httpx.RequestError, ValueError) as error:
+            raise ProviderError("No se pudo consultar la información del modelo de Ollama.") from error
+
+        model_info: Any = payload.get("model_info") if isinstance(payload, dict) else None
+        if not isinstance(model_info, dict):
+            raise ProviderError("Ollama devolvió información de modelo inválida.")
+        for key, value in model_info.items():
+            if key.endswith(".context_length") and isinstance(value, int):
+                return value
+        return None
+
+    async def generate_stream(
+        self,
+        model: str,
+        messages: Sequence[ProviderMessage],
+        *,
+        num_ctx: int | None = None,
+        think: bool | None = None,
+    ) -> AsyncIterator[GenerationChunk]:
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": [
+                {"role": message.role, "content": message.content}
+                for message in messages
+            ],
+            "stream": True,
+        }
+        if num_ctx is not None:
+            payload["options"] = {"num_ctx": num_ctx}
+        if think is not None:
+            payload["think"] = think
+
+        try:
+            async with self._client() as client:
+                async with client.stream("POST", "/api/chat", json=payload) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line:
+                            continue
+                        try:
+                            event = json.loads(line)
+                        except json.JSONDecodeError as error:
+                            raise ProviderError("Ollama devolvió un evento de streaming inválido.") from error
+                        if not isinstance(event, dict):
+                            raise ProviderError("Ollama devolvió un evento de streaming inválido.")
+                        message = event.get("message", {})
+                        if not isinstance(message, dict):
+                            raise ProviderError("Ollama devolvió un evento de streaming inválido.")
+                        thinking = message.get("thinking")
+                        content = message.get("content")
+                        if isinstance(thinking, str) and thinking:
+                            yield GenerationChunk(kind="thinking", content=thinking)
+                        if isinstance(content, str) and content:
+                            yield GenerationChunk(kind="token", content=content)
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"Ollama respondió con HTTP {error.response.status_code} al generar texto."
+            ) from error
+        except httpx.RequestError as error:
+            raise ProviderError("No se pudo completar la generación en Ollama.") from error
+
+    async def embed(self, model: str, inputs: Sequence[str]) -> list[list[float]]:
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    "/api/embed",
+                    json={"model": model, "input": list(inputs)},
+                )
+                response.raise_for_status()
+                embeddings = response.json()["embeddings"]
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"Ollama respondió con HTTP {error.response.status_code} al generar embeddings."
+            ) from error
+        except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
+            raise ProviderError("No se pudieron generar embeddings con Ollama.") from error
+
+        if not isinstance(embeddings, list) or any(
+            not isinstance(vector, list) for vector in embeddings
+        ):
+            raise ProviderError("Ollama devolvió embeddings con un formato inválido.")
+        return embeddings

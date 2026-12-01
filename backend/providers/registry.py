@@ -1,0 +1,81 @@
+from collections.abc import Sequence
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.config.settings import Settings, get_settings
+from core.db.models import Provider
+from core.security.encryption import decrypt_provider_api_key
+from providers.base import ModelProvider, ProviderError, ProviderModel
+from providers.ollama_provider import OllamaProvider
+from providers.openai_compatible import OpenAICompatibleProvider
+
+
+class ProviderRegistry:
+    def __init__(self, providers: Sequence[ModelProvider]) -> None:
+        self._providers = {provider.provider_id: provider for provider in providers}
+
+    def resolve(self, model_id: str) -> tuple[ModelProvider, str]:
+        provider_id, separator, model = model_id.partition(":")
+        if not separator or not model:
+            raise ProviderError("El identificador del modelo debe incluir proveedor y modelo.")
+        provider = self._providers.get(provider_id)
+        if provider is None:
+            raise ProviderError(f"El proveedor '{provider_id}' no está configurado.")
+        return provider, model
+
+    async def list_models(self) -> list[ProviderModel]:
+        models: list[ProviderModel] = []
+        for provider in self._providers.values():
+            models.extend(await provider.list_models())
+        return models
+
+
+def build_provider_registry(
+    db: Session,
+    user_id: int,
+    settings: Settings | None = None,
+) -> ProviderRegistry:
+    active_settings = settings or get_settings()
+    shared_ollama = db.scalar(
+        select(Provider).where(
+            Provider.provider_type == "ollama",
+            Provider.owner_user_id.is_(None),
+            Provider.enabled.is_(True),
+        )
+    )
+    providers: list[ModelProvider] = [
+        OllamaProvider(
+            active_settings.ollama_base_url,
+            timeout=active_settings.ollama_timeout,
+            provider_id=shared_ollama.id if shared_ollama is not None else "ollama",
+        )
+    ]
+    user_providers = db.scalars(
+        select(Provider).where(
+            Provider.owner_user_id == user_id,
+            Provider.enabled.is_(True),
+            Provider.provider_type != "ollama",
+        )
+    ).all()
+    for configured_provider in user_providers:
+        if not configured_provider.base_url or not configured_provider.api_key_encrypted:
+            raise ProviderError(
+                f"El proveedor {configured_provider.name} no tiene URL o credenciales configuradas."
+            )
+        try:
+            api_key = decrypt_provider_api_key(configured_provider.api_key_encrypted)
+        except (RuntimeError, ValueError) as error:
+            raise ProviderError(
+                f"No se pudieron leer las credenciales de {configured_provider.name}."
+            ) from error
+        providers.append(
+            OpenAICompatibleProvider(
+                configured_provider.id,
+                configured_provider.base_url,
+                api_key,
+                timeout=active_settings.ollama_timeout,
+                provider_name=configured_provider.name,
+            )
+        )
+    return ProviderRegistry(providers)

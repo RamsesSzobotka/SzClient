@@ -1,0 +1,184 @@
+import json
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
+
+import httpx
+
+from providers.base import (
+    GenerationChunk,
+    ModelProvider,
+    ProviderError,
+    ProviderMessage,
+    ProviderModel,
+)
+
+
+class OpenAICompatibleProvider(ModelProvider):
+    provider_type = "cloud"
+
+    def __init__(
+        self,
+        provider_id: str,
+        base_url: str,
+        api_key: str,
+        timeout: float = 120,
+        transport: httpx.AsyncBaseTransport | None = None,
+        provider_name: str | None = None,
+    ) -> None:
+        if not api_key:
+            raise ValueError("La API key del proveedor no puede estar vacía.")
+        self.provider_id = provider_id
+        self.provider_name = provider_name or provider_id
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.timeout = timeout
+        self.transport = transport
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=self.timeout,
+            transport=self.transport,
+            headers={"Authorization": f"Bearer {self.api_key}"},
+        )
+
+    async def list_models(self) -> list[ProviderModel]:
+        try:
+            async with self._client() as client:
+                response = await client.get("/models")
+                response.raise_for_status()
+                models = response.json()["data"]
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"El proveedor {self.provider_name} respondió con HTTP "
+                f"{error.response.status_code} al listar modelos."
+            ) from error
+        except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
+            raise ProviderError(
+                f"No se pudieron consultar los modelos de {self.provider_name}."
+            ) from error
+
+        if not isinstance(models, list):
+            raise ProviderError(f"{self.provider_name} devolvió un catálogo inválido.")
+        return [
+            ProviderModel(
+                id=f"{self.provider_id}:{model['id']}",
+                provider_id=self.provider_id,
+                provider_type=self.provider_type,
+                model=model["id"],
+                provider_name=self.provider_name,
+                capabilities=frozenset({"chat", "embeddings"}),
+            )
+            for model in models
+            if isinstance(model, dict) and isinstance(model.get("id"), str)
+        ]
+
+    async def generate_stream(
+        self,
+        model: str,
+        messages: Sequence[ProviderMessage],
+        *,
+        num_ctx: int | None = None,
+        think: bool | None = None,
+    ) -> AsyncIterator[GenerationChunk]:
+        if num_ctx is not None:
+            raise ProviderError(
+                f"El proveedor {self.provider_name} no admite configurar num_ctx."
+            )
+        if think is not None:
+            raise ProviderError(
+                f"El proveedor {self.provider_name} no admite configurar thinking."
+            )
+
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": message.role, "content": message.content}
+                for message in messages
+            ],
+            "stream": True,
+        }
+        try:
+            async with self._client() as client:
+                async with client.stream(
+                    "POST", "/chat/completions", json=payload
+                ) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if not data or data == "[DONE]":
+                            continue
+                        try:
+                            event = json.loads(data)
+                        except json.JSONDecodeError as error:
+                            raise ProviderError(
+                                f"{self.provider_name} devolvió un evento de streaming inválido."
+                            ) from error
+                        if not isinstance(event, dict):
+                            raise ProviderError(
+                                f"{self.provider_name} devolvió un evento de streaming inválido."
+                            )
+                        choices = event.get("choices", [])
+                        if not choices:
+                            continue
+                        if not isinstance(choices[0], dict):
+                            raise ProviderError(
+                                f"{self.provider_name} devolvió un evento de streaming inválido."
+                            )
+                        delta = choices[0].get("delta", {})
+                        if not isinstance(delta, dict):
+                            raise ProviderError(
+                                f"{self.provider_id} devolvió un evento de streaming inválido."
+                            )
+                        thinking = next(
+                            (
+                                delta[key]
+                                for key in ("reasoning_content", "thinking", "reasoning")
+                                if isinstance(delta.get(key), str) and delta[key]
+                            ),
+                            None,
+                        )
+                        content = delta.get("content")
+                        if isinstance(thinking, str) and thinking:
+                            yield GenerationChunk(kind="thinking", content=thinking)
+                        if isinstance(content, str) and content:
+                            yield GenerationChunk(kind="token", content=content)
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"El proveedor {self.provider_name} respondió con HTTP "
+                f"{error.response.status_code} al generar texto."
+            ) from error
+        except httpx.RequestError as error:
+            raise ProviderError(
+                f"No se pudo completar la generación en {self.provider_name}."
+            ) from error
+
+    async def embed(self, model: str, inputs: Sequence[str]) -> list[list[float]]:
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    "/embeddings",
+                    json={"model": model, "input": list(inputs)},
+                )
+                response.raise_for_status()
+                records: list[dict[str, Any]] = response.json()["data"]
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(
+                f"El proveedor {self.provider_name} respondió con HTTP "
+                f"{error.response.status_code} al generar embeddings."
+            ) from error
+        except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
+            raise ProviderError(
+                f"No se pudieron generar embeddings con {self.provider_name}."
+            ) from error
+
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict)
+            or not isinstance(record.get("embedding"), list)
+            for record in records
+        ):
+            raise ProviderError(f"{self.provider_name} devolvió embeddings inválidos.")
+        records.sort(key=lambda record: record.get("index", 0))
+        return [record["embedding"] for record in records]

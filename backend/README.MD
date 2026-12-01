@@ -63,6 +63,13 @@ configurar `PROVIDER_ENCRYPTION_KEY` en `.env`; se puede generar con el comando 
 credenciales ya guardadas. Los proveedores externos y las preferencias de cliente pertenecen a cada
 usuario; Ollama local es compartido y no requiere API key.
 
+La lista autenticada `GET /models` consulta Ollama y los proveedores cloud habilitados que pertenecen
+al usuario autenticado. Cada proveedor guarda la URL y la API key cifrada en la tabla `providers`;
+`.env` solo contiene la clave maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta
+identifica cada modelo con su proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
+El streaming de proveedores normaliza los fragmentos de texto y thinking por separado; el endpoint
+de chat/SSE pertenece al issue SZ-06.
+
 Los modelos se guardan por mensaje, no por chat, para que una conversación pueda alternar entre
 proveedores sin perder el contexto anterior. Las llamadas a herramientas quedan en los mensajes del
 chat y las solicitudes de autorización se relacionan con el chat y el identificador de llamada; no
