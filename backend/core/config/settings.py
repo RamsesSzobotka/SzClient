@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     chroma_dir: Path = Path("./core/db/storage/chroma")
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_timeout: int = Field(default=120, ge=1)
+    provider_encryption_key: SecretStr | None = None
 
     @property
     def parsed_cors_origins(self) -> list[str]:

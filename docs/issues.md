@@ -36,9 +36,11 @@ secretos (`*.pem`, `*.key`, `.env*`).
 
 ### [SZ-03](https://github.com/RamsesSzobotka/SzClient/issues/3) · Esquema de datos y migraciones
 **Objetivo:** modelo de persistencia del MVP.
-**Alcance:** Alembic con tablas de chats, mensajes (incluido `thinking` y estado de interrupción),
-workspaces, estado del workspace activo, cambios con diff, agentes, configuración de agentes,
-ejecuciones y solicitudes de autorización.
+**Alcance:** Alembic con tablas de usuarios, preferencias de cliente y proveedores (credenciales
+cifradas y asociados al usuario; Ollama local compartido); chats por usuario y mensajes con
+`thinking`, estado de interrupción y modelo/proveedor por mensaje; workspaces y agentes compartidos,
+estado del workspace activo, cambios con diff y solicitudes de autorización relacionadas con chat.
+Las llamadas a herramientas se guardan en los mensajes, sin tabla independiente de ejecuciones.
 **Criterios:** `alembic upgrade head` crea el esquema en vacío; existe una migración de prueba que
 se revierte; los índices necesarios para consultas por chat y workspace están definidos.
 **Depende de:** SZ-01

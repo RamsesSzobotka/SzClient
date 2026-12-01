@@ -20,14 +20,14 @@ SzClient/
 │   │   │   │   ├── mainAgents/ # Prompts de agentes principales (.md)
 │   │   │   │   └── subAgents/  # Prompts de sub-agentes (.md)
 │   │   │   └── config.json # Configuración pública: accesos a tools, MCPs, proveedores, etc.
-│   │   ├── db/             # Todo lo relacionado a base de datos
+│   │   ├── db/             # SQLAlchemy, sesiones, migraciones y almacenamiento local
+│   │   │   ├── base.py
+│   │   │   ├── database.py
+│   │   │   ├── models.py
 │   │   │   ├── migrations/ # Migraciones de base de datos
-│   │   │   ├── connections/# Conexiones a bases de datos
 │   │   │   └── storage/    # Almacenamiento (SQLite, Chroma, etc.)
-│   │   └── security/       # Funciones de seguridad
-│   │       ├── jwt/        # Manejo de JWT
-│   │       ├── encryption/ # Encriptación
-│   │       └── access/     # Verificación de accesos/permisos
+│   │   └── security/       # Autenticación, cifrado y autorización
+│   │       └── encryption.py
 │   │
 │   ├── utils/              # Funciones reutilizables/helpers
 │   │   ├── formatters/     # Formateo de texto, fechas, etc.
@@ -77,7 +77,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 | `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene accesos públicos de agentes, proveedores, MCP y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
-| `db/` | Todo lo relacionado a persistencia: migraciones, conexiones, almacenamiento (SQLite, Chroma). |
+| `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
 | `security/` | Autenticación (JWT), encriptación, autorización/verificación de accesos. |
 
 ### Providers (`providers/`)
@@ -224,6 +224,36 @@ const response = await fetch(`${config.apiUrl}/api/agents`);
 
 ---
 
+## Persistencia relacional
+
+SQLite es la base relacional principal; SQLAlchemy define los modelos y Alembic administra las
+migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
+`backend/core/db/storage/szclient.db`, configurable mediante `SQLITE_PATH`.
+
+| Tabla | Propiedad y relaciones |
+|---|---|
+| `users` | Cuenta de inicio de sesión; almacena `password_hash`, nunca la contraseña en texto plano. |
+| `user_settings` | Configuración del cliente por usuario. |
+| `providers` | Proveedores externos pertenecen a un usuario; solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
+| `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
+| `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
+| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las herramientas se representan en el historial, no en una tabla de ejecuciones. |
+| `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
+| `agents`, `agent_configs` | Agentes y permisos compartidos por el equipo, sin propietario usuario. |
+| `authorization_requests` | Comando exacto, directorio y decisión asociados al chat y a la llamada de herramienta. |
+
+El proveedor/modelo se registra por mensaje del asistente para permitir cambiar de modelo dentro de
+un chat sin perder mensajes previos como contexto. Las solicitudes de autorización tienen una tabla
+propia porque deben poder resolverse de forma independiente, pero no existe una tabla de
+ejecuciones: las llamadas y resultados de herramientas quedan en los mensajes.
+
+Las claves de proveedores externos se cifran con Fernet usando `PROVIDER_ENCRYPTION_KEY` de
+`backend/.env`; la clave maestra no se guarda en SQLite ni se envía al frontend. No cambiarla sin
+volver a cifrar las credenciales existentes. La URL de Ollama se mantiene en la configuración local
+del backend.
+
+---
+
 ## Convenciones
 
 1. **Separación estricta**: Controllers no acceden a DB directamente; usan services.
@@ -246,6 +276,6 @@ const response = await fetch(`${config.apiUrl}/api/agents`);
 - [x] Crear `core/config/config.json`
 - [x] Crear `frontend/.env.example` (`VITE_API_URL`)
 - [x] Inicializar el backend (uv + FastAPI + health check)
-- [ ] Implementar esquema de base de datos inicial
+- [x] Implementar esquema de base de datos inicial
 - [ ] Definir providers necesarios
 - [x] Inicializar el proyecto frontend (Vite + TypeScript + Tailwind)

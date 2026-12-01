@@ -330,16 +330,29 @@ La plataforma utilizará diferentes mecanismos de almacenamiento según el tipo 
 
 Se utilizará SQLite como base de datos principal para almacenar:
 
+- Usuarios y preferencias de cliente por usuario.
 - Workspaces.
 - Conversaciones.
-- Mensajes.
+- Mensajes, incluyendo el proveedor y el modelo usados en cada respuesta.
 - Agentes.
 - Configuraciones de agentes.
-- Ejecuciones y resultados.
 - Solicitudes de autorización.
+- Proveedores y sus credenciales cifradas, asociadas a cada usuario; Ollama local es compartido.
 - Metadatos relacionados con los proyectos.
 
 Se utilizará SQLAlchemy como ORM para interactuar con la base de datos.
+
+Cada chat pertenece a un usuario y puede asociarse a un workspace compartido. El modelo no se
+asigna al chat: cada mensaje del asistente conserva el proveedor y el modelo utilizados, por lo que
+se puede cambiar de modelo durante una conversación y mantener el historial como contexto. Las
+llamadas y resultados de herramientas forman parte de los mensajes; las solicitudes de autorización
+se almacenan ligadas al chat y a la llamada correspondiente, sin una tabla independiente de
+ejecuciones.
+
+Los workspaces y agentes son compartidos por el equipo y no pertenecen a un usuario. Las
+configuraciones de cliente y los proveedores externos sí son por usuario. Las API keys se cifran en
+el backend con una clave Fernet configurada fuera de la base de datos; Ollama local no requiere
+credenciales y es el único proveedor compartido.
 
 ## 9.2. Sistema de archivos
 
