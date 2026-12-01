@@ -1,6 +1,11 @@
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session as DbSession
+
+from Main import app
+from core.db.models import WorkspaceChange
 
 
 def _register(client) -> None:
@@ -112,3 +117,173 @@ def test_workspace_can_reconnect_after_folder_moves(client, tmp_path: Path) -> N
     assert response.status_code == 200
     assert response.json()["path"] == str(new_path).lower()
     assert response.json()["available"] is True
+
+
+def test_workspace_file_operations_record_atomic_diffs(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    directory = client.post(
+        f"/workspaces/{workspace_id}/directories", json={"path": "src"}
+    )
+    assert directory.status_code == 201
+    assert directory.json()["path"] == "src"
+
+    written = client.put(
+        f"/workspaces/{workspace_id}/file",
+        json={"path": "src/main.py", "content": "print('one')"},
+    )
+    assert written.status_code == 200
+    assert (root / "src" / "main.py").read_text(encoding="utf-8") == "print('one')"
+
+    edited = client.patch(
+        f"/workspaces/{workspace_id}/file",
+        json={
+            "path": "src/main.py",
+            "old_text": "one",
+            "new_text": "two",
+        },
+    )
+    assert edited.status_code == 200
+    assert edited.json()["content"] == "print('two')"
+    assert (root / "src" / "main.py").read_text(encoding="utf-8") == "print('two')"
+
+    read = client.get(
+        f"/workspaces/{workspace_id}/file", params={"path": "src/main.py"}
+    )
+    assert read.status_code == 200
+    assert read.json()["content"] == "print('two')"
+
+    deleted = client.delete(
+        f"/workspaces/{workspace_id}/file", params={"path": "src/main.py"}
+    )
+    assert deleted.status_code == 204
+    assert not (root / "src" / "main.py").exists()
+
+    changes = client.get(f"/workspaces/{workspace_id}/changes")
+    assert changes.status_code == 200
+    assert [change["action"] for change in changes.json()] == [
+        "delete",
+        "edit",
+        "write",
+        "create_directory",
+    ]
+    assert "--- a/src/main.py" in changes.json()[1]["diff"]
+    assert "-print('one')" in changes.json()[1]["diff"]
+    assert "+print('two')" in changes.json()[1]["diff"]
+    assert "\\ No newline at end of file" in changes.json()[1]["diff"]
+    assert changes.json()[-1]["diff"] is None
+
+
+def test_workspace_file_operations_reject_unsafe_and_excluded_paths(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    (root / ".git").mkdir(parents=True)
+    (root / "node_modules").mkdir()
+    (root / "src").mkdir()
+    (root / ".env").write_text("API_KEY=secret Needle", encoding="utf-8")
+    (root / ".ENV.local").write_text("UPPERCASE_SECRET Needle", encoding="utf-8")
+    (root / "src" / "main.py").write_text("Needle in source\n", encoding="utf-8")
+    (root / "src" / "other.py").write_text("Another Needle\n", encoding="utf-8")
+    (root / "node_modules" / "dep.js").write_text("Needle in dependency\n", encoding="utf-8")
+    (root / ".git" / "config").write_text("Needle in git metadata\n", encoding="utf-8")
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    files = client.get(f"/workspaces/{workspace_id}/files")
+    assert files.status_code == 200
+    assert {entry["name"] for entry in files.json()} == {"src"}
+    tree = client.get(f"/workspaces/{workspace_id}/tree")
+    assert tree.status_code == 200
+    assert {entry["name"] for entry in tree.json()} == {"src"}
+
+    for method, url, kwargs in (
+        ("get", f"/workspaces/{workspace_id}/file", {"params": {"path": ".env"}}),
+        (
+            "put",
+            f"/workspaces/{workspace_id}/file",
+            {"json": {"path": ".env", "content": "changed"}},
+        ),
+        (
+            "delete",
+            f"/workspaces/{workspace_id}/file",
+            {"params": {"path": ".env"}},
+        ),
+        (
+            "get",
+            f"/workspaces/{workspace_id}/file",
+            {"params": {"path": "../outside.txt"}},
+        ),
+    ):
+        response = getattr(client, method)(url, **kwargs)
+        assert response.status_code == 400
+
+    search = client.get(
+        f"/workspaces/{workspace_id}/search", params={"query": "Needle"}
+    )
+    assert search.status_code == 200
+    assert search.json()["results"] == [
+        {
+            "path": "src/main.py",
+            "match_type": "content",
+            "line_number": 1,
+            "line": "Needle in source",
+        },
+        {
+            "path": "src/other.py",
+            "match_type": "content",
+            "line_number": 1,
+            "line": "Another Needle",
+        },
+    ]
+    limited_search = client.get(
+        f"/workspaces/{workspace_id}/search",
+        params={"query": "Needle", "limit": 1},
+    )
+    assert limited_search.json()["results"] == search.json()["results"][:1]
+    assert limited_search.json()["truncated"] is True
+
+    name_search = client.get(
+        f"/workspaces/{workspace_id}/search",
+        params={"query": "MAIN.PY", "mode": "name"},
+    )
+    assert name_search.json()["results"] == [
+        {
+            "path": "src/main.py",
+            "match_type": "name",
+            "line_number": None,
+            "line": None,
+        }
+    ]
+
+
+def test_workspace_write_restores_file_if_history_commit_fails(
+    client, tmp_path: Path, monkeypatch
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    file_path = root / "notes.txt"
+    file_path.write_text("before\n", encoding="utf-8")
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    def fail_commit(self) -> None:
+        raise SQLAlchemyError("forced commit failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DbSession, "commit", fail_commit)
+        response = client.put(
+            f"/workspaces/{workspace_id}/file",
+            json={"path": "notes.txt", "content": "after\n"},
+        )
+
+    assert response.status_code == 500
+    assert file_path.read_text(encoding="utf-8") == "before\n"
+    with app.state.testing_session() as db:
+        assert db.query(WorkspaceChange).count() == 0

@@ -35,3 +35,53 @@ class WorkspaceTreeEntry(BaseModel):
     name: str
     path: str
     type: Literal["directory", "file", "symlink"]
+
+
+class WorkspaceFileEntry(BaseModel):
+    name: str
+    path: str
+    type: Literal["directory", "file"]
+
+
+class WorkspaceFileContent(BaseModel):
+    path: str
+    content: str
+
+
+class WorkspaceFileWriteRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    content: str = Field(max_length=1_000_000)
+
+
+class WorkspaceFileEditRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    old_text: str = Field(min_length=1, max_length=1_000_000)
+    new_text: str = Field(max_length=1_000_000)
+
+
+class WorkspaceDirectoryCreateRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+
+
+class WorkspaceSearchResult(BaseModel):
+    path: str
+    match_type: Literal["name", "content"]
+    line_number: int | None
+    line: str | None
+
+
+class WorkspaceSearchResponse(BaseModel):
+    results: list[WorkspaceSearchResult]
+    truncated: bool
+
+
+class WorkspaceChangeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    workspace_id: str
+    chat_id: str | None
+    path: str
+    action: str
+    diff: str | None
+    created_at: datetime

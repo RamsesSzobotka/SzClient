@@ -57,6 +57,23 @@ inmediato de una carpeta mediante `GET /workspaces/{id}/tree?path=...` y elimina
 borrar los archivos. `path` en el árbol debe ser relativo; se rechazan `..`, rutas absolutas y
 symlinks que resuelvan fuera de la raíz del workspace.
 
+Las operaciones de archivos autenticadas usan rutas relativas al workspace:
+
+- `GET /workspaces/{id}/files?path=...` lista una carpeta; `GET /workspaces/{id}/file?path=...`
+  lee un archivo UTF-8.
+- `PUT /workspaces/{id}/file` crea o reemplaza contenido; `PATCH /workspaces/{id}/file` sustituye
+  una coincidencia exacta y única (`old_text` por `new_text`).
+- `DELETE /workspaces/{id}/file?path=...` borra un archivo; `POST /workspaces/{id}/directories`
+  crea una carpeta cuyo padre ya existe.
+- `GET /workspaces/{id}/search?query=...` busca por contenido (`mode=content`, predeterminado),
+  por nombre (`mode=name`) o ambos (`mode=both`), sin distinguir mayúsculas. Devuelve hasta 100
+  coincidencias por defecto (ajustable con `limit`, máximo 500); `truncated` indica si hubo más.
+  `GET /workspaces/{id}/changes` consulta el historial de acciones y diffs.
+
+Las escrituras son atómicas y solo se confirman si también se registra su cambio. Las operaciones
+rechazan rutas fuera de la raíz, symlinks y archivos excluidos por `indexing` en
+`core/config/config.json`; solo se procesan archivos de texto UTF-8 de hasta 1 MB.
+
 Las API keys de proveedores se guardan cifradas con Fernet. Antes de registrar proveedores,
 configurar `PROVIDER_ENCRYPTION_KEY` en `.env`; se puede generar con el comando indicado en
 `.env.example`. La clave debe mantenerse estable y protegida: sin ella no es posible descifrar las
