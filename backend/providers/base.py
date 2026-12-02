@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-
 ProviderType = Literal["local", "cloud"]
 
 
@@ -19,17 +18,30 @@ class ProviderModel:
 
 
 @dataclass(frozen=True)
+class ProviderToolCall:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
 class ProviderMessage:
     role: str
     content: str
+    name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: Sequence[ProviderToolCall] = ()
 
 
 @dataclass(frozen=True)
 class GenerationChunk:
-    kind: Literal["token", "thinking", "usage"]
+    kind: Literal["token", "thinking", "usage", "tool_call"]
     content: str
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    tool_call_index: int | None = None
+    tool_call_id: str | None = None
+    tool_name: str | None = None
 
 
 class ProviderError(RuntimeError):
@@ -55,6 +67,7 @@ class ModelProvider(ABC):
         *,
         num_ctx: int | None = None,
         think: bool | None = None,
+        tools: Sequence[dict[str, object]] | None = None,
     ) -> AsyncIterator[GenerationChunk]:
         raise NotImplementedError
 

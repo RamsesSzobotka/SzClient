@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from core.db.base import Base
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -15,8 +16,6 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
-
-from core.db.base import Base
 
 
 def utc_now() -> datetime:
@@ -242,6 +241,42 @@ class AgentConfig(Base):
     )
 
 
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'completed', 'error', 'interrupted')",
+            name="ck_agent_runs_status",
+        ),
+        Index("ix_agent_runs_chat_started", "chat_id", "started_at"),
+        Index("ix_agent_runs_parent", "parent_run_id"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    agent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
+    )
+    agent_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    chat_id: Mapped[str] = mapped_column(
+        ForeignKey("chats.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="running", nullable=False)
+    task: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class AgentAuthorizationRequest(Base):
     __tablename__ = "agent_authorization_requests"
     __table_args__ = (
@@ -263,6 +298,9 @@ class AgentAuthorizationRequest(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     chat_id: Mapped[str] = mapped_column(
         ForeignKey("chats.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
     )
     tool_call_id: Mapped[str] = mapped_column(String(160), nullable=False)
     action: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -295,6 +333,9 @@ class AuthorizationRequest(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     chat_id: Mapped[str] = mapped_column(
         ForeignKey("chats.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
     )
     tool_call_id: Mapped[str] = mapped_column(String(160), nullable=False)
     command: Mapped[str] = mapped_column(Text, nullable=False)

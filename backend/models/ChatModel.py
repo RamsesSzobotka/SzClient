@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 class ChatCreateRequest(BaseModel):
@@ -62,10 +62,35 @@ class ChatStreamRequest(BaseModel):
     model: str = Field(min_length=3, max_length=320)
     num_ctx: int | None = Field(default=None, gt=0)
     think: bool | None = None
+    agent_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 
 class ChatRegenerateRequest(BaseModel):
     model: str | None = Field(default=None, min_length=3, max_length=320)
     num_ctx: int | None = Field(default=None, gt=0)
     think: bool | None = None
+    agent_id: str | None = Field(default=None, min_length=1, max_length=36)
+
+
+class AgentRunResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    agent_id: str | None
+    agent_name: str
+    chat_id: str
+    parent_run_id: str | None
+    status: str
+    task: str
+    result: str | None
+    error: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+    @computed_field
+    @property
+    def duration_ms(self) -> int | None:
+        if self.finished_at is None:
+            return None
+        return max(0, int((self.finished_at - self.started_at).total_seconds() * 1000))
 

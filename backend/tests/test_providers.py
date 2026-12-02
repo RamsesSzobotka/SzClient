@@ -3,19 +3,18 @@ import json
 
 import httpx
 import pytest
-from pydantic import SecretStr
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
-
 from core.config.settings import Settings
 from core.db.base import Base
 from core.db.database import create_sqlite_engine
 from core.db.models import Provider, User
 from core.security import encryption
-from providers.base import ProviderError, ProviderMessage
+from providers.base import ProviderError, ProviderMessage, ProviderToolCall
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
 from providers.registry import build_provider_registry
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
 
 
 def test_ollama_lists_models_as_local() -> None:
@@ -219,6 +218,171 @@ def test_openai_compatible_ignores_ollama_only_options() -> None:
     payload = json.loads(requests[0].content)
     assert "options" not in payload
     assert "think" not in payload
+
+
+def test_openai_compatible_streams_tool_call_deltas_and_round_trip_messages() -> None:
+    requests: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        events = [
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "call-1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "read_file",
+                                        "arguments": '{"path":',
+                                    },
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "function": {"arguments": '"README.md"}'},
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        ]
+        body = "".join(f"data: {json.dumps(event)}\n\n" for event in events)
+        body += "data: [DONE]\n\n"
+        return httpx.Response(200, text=body)
+
+    provider = OpenAICompatibleProvider(
+        "cloud",
+        "https://cloud.test/v1",
+        "test-key",
+        transport=httpx.MockTransport(handle),
+    )
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "description": "Read a file.",
+                "parameters": {"type": "object"},
+            },
+        }
+    ]
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "model",
+                [
+                    ProviderMessage(
+                        role="assistant",
+                        content="",
+                        tool_calls=[
+                            ProviderToolCall(
+                                id="call-0",
+                                name="read_file",
+                                arguments='{"path":"README.md"}',
+                            )
+                        ],
+                    ),
+                    ProviderMessage(
+                        role="tool",
+                        content='{"content":"ok"}',
+                        name="read_file",
+                        tool_call_id="call-0",
+                    ),
+                ],
+                tools=tools,
+            )
+        ]
+
+    chunks = asyncio.run(collect())
+
+    assert [
+        (chunk.tool_call_id, chunk.tool_name, chunk.content) for chunk in chunks
+    ] == [
+        ("call-1", "read_file", '{"path":'),
+        (None, None, '"README.md"}'),
+    ]
+    payload = json.loads(requests[0].content)
+    assert payload["tools"] == tools
+    assert payload["messages"][0]["tool_calls"][0]["id"] == "call-0"
+    assert payload["messages"][1]["tool_call_id"] == "call-0"
+
+
+def test_ollama_streams_tool_calls() -> None:
+    requests: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            text=(
+                json.dumps(
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "function": {
+                                        "name": "read_file",
+                                        "arguments": {"path": "README.md"},
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                )
+                + "\n"
+            ),
+        )
+
+    provider = OllamaProvider(
+        "http://ollama.test",
+        transport=httpx.MockTransport(handle),
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "luna:latest",
+                [ProviderMessage(role="user", content="Read the README.")],
+                tools=[
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "read_file",
+                            "description": "Read a file.",
+                            "parameters": {"type": "object"},
+                        },
+                    }
+                ],
+            )
+        ]
+
+    chunks = asyncio.run(collect())
+
+    assert len(chunks) == 1
+    assert chunks[0].kind == "tool_call"
+    assert chunks[0].tool_name == "read_file"
+    assert json.loads(chunks[0].content) == {"path": "README.md"}
+    assert (
+        json.loads(requests[0].content)["tools"][0]["function"]["name"]
+        == "read_file"
+    )
 
 
 def test_openai_compatible_errors_do_not_include_response_body() -> None:

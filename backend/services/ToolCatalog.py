@@ -10,9 +10,12 @@ class ToolSpec:
     parameters: dict[str, object]
     requires_approval: bool = False
     agent_management: bool = False
+    agent_delegation: bool = False
 
 
-def _object(properties: dict[str, object], required: list[str] | None = None) -> dict[str, object]:
+def _object(
+    properties: dict[str, object], required: list[str] | None = None
+) -> dict[str, object]:
     schema: dict[str, object] = {
         "type": "object",
         "properties": properties,
@@ -64,7 +67,9 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             name="edit_file",
-            description="Replace one exact occurrence of old_text with new_text in a file.",
+            description=(
+                "Replace one exact occurrence of old_text with new_text in a file."
+            ),
             parameters=_object(
                 {
                     "path": _PATH,
@@ -98,6 +103,49 @@ TOOLS: dict[str, ToolSpec] = {
             parameters=_object({"query": _QUERY, "limit": _LIMIT}, ["query"]),
         ),
         ToolSpec(
+            name="list_agents",
+            description="List enabled agents that can be used for task delegation.",
+            parameters=_object({}),
+        ),
+        ToolSpec(
+            name="get_agent",
+            description="Read the description and permitted tools of an agent.",
+            parameters=_object({"agent_id": {"type": "string"}}, ["agent_id"]),
+        ),
+        ToolSpec(
+            name="delegate_task",
+            description=(
+                "Delegate one task to a specialized agent and receive its result."
+            ),
+            parameters=_object(
+                {
+                    "agent_id": {"type": "string"},
+                    "task": {
+                        "type": "string",
+                        "description": (
+                            "A self-contained task for the specialized agent."
+                        ),
+                    },
+                    "context": {
+                        "type": "string",
+                        "description": "Relevant context the specialized agent needs.",
+                    },
+                },
+                ["agent_id", "task"],
+            ),
+            agent_delegation=True,
+        ),
+        ToolSpec(
+            name="list_executions",
+            description="List agent executions in the current chat.",
+            parameters=_object({}),
+        ),
+        ToolSpec(
+            name="get_execution_result",
+            description="Read the result of an agent execution in the current chat.",
+            parameters=_object({"run_id": {"type": "string"}}, ["run_id"]),
+        ),
+        ToolSpec(
             name="run_command",
             description=(
                 "Run a shell command inside the workspace. Every run needs the "
@@ -112,7 +160,9 @@ TOOLS: dict[str, ToolSpec] = {
                     "cwd": {
                         "type": "string",
                         "default": ".",
-                        "description": "Working directory relative to the workspace root.",
+                        "description": (
+                            "Working directory relative to the workspace root."
+                        ),
                     },
                 },
                 ["command"],

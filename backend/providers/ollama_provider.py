@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
-
 from providers.base import (
     GenerationChunk,
     ModelProvider,
@@ -95,15 +94,18 @@ class OllamaProvider(ModelProvider):
         *,
         num_ctx: int | None = None,
         think: bool | None = None,
+        tools: Sequence[dict[str, object]] | None = None,
     ) -> AsyncIterator[GenerationChunk]:
         payload: dict[str, Any] = {
             "model": model,
             "messages": [
-                {"role": message.role, "content": message.content}
+                _serialize_message(message)
                 for message in messages
             ],
             "stream": True,
         }
+        if tools:
+            payload["tools"] = list(tools)
         if num_ctx is not None:
             payload["options"] = {"num_ctx": num_ctx}
         if think is not None:
@@ -131,6 +133,53 @@ class OllamaProvider(ModelProvider):
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
                             yield GenerationChunk(kind="token", content=content)
+                        calls = message.get("tool_calls", [])
+                        if not isinstance(calls, list):
+                            raise ProviderError(
+                                "Ollama devolvió llamadas de herramientas "
+                                "inválidas."
+                            )
+                        for index, call in enumerate(calls):
+                            if not isinstance(call, dict):
+                                raise ProviderError(
+                                    "Ollama devolvió llamadas de herramientas "
+                                    "inválidas."
+                                )
+                            function = call.get("function", {})
+                            if not isinstance(function, dict):
+                                raise ProviderError(
+                                    "Ollama devolvió llamadas de herramientas "
+                                    "inválidas."
+                                )
+                            name = function.get("name")
+                            arguments = function.get("arguments")
+                            if not isinstance(name, str) or not name:
+                                raise ProviderError(
+                                    "Ollama devolvió llamadas de herramientas "
+                                    "inválidas."
+                                )
+                            if not isinstance(arguments, (str, dict)):
+                                raise ProviderError(
+                                    "Ollama devolvió llamadas de herramientas "
+                                    "inválidas."
+                                )
+                            yield GenerationChunk(
+                                kind="tool_call",
+                                content=(
+                                    arguments
+                                    if isinstance(arguments, str)
+                                    else json.dumps(
+                                        arguments,
+                                        ensure_ascii=False,
+                                        separators=(",", ":"),
+                                    )
+                                ),
+                                tool_call_index=index,
+                                tool_call_id=call.get("id")
+                                if isinstance(call.get("id"), str)
+                                else None,
+                                tool_name=name,
+                            )
                         if event.get("done") is True:
                             prompt_tokens = event.get("prompt_eval_count")
                             completion_tokens = event.get("eval_count")
@@ -176,3 +225,35 @@ class OllamaProvider(ModelProvider):
         ):
             raise ProviderError("Ollama devolvió embeddings con un formato inválido.")
         return embeddings
+
+
+def _serialize_message(message: ProviderMessage) -> dict[str, Any]:
+    serialized: dict[str, Any] = {
+        "role": message.role,
+        "content": message.content,
+    }
+    if message.name is not None:
+        serialized["name"] = message.name
+    if message.tool_call_id is not None:
+        serialized["tool_call_id"] = message.tool_call_id
+    if message.tool_calls:
+        tool_calls = []
+        for call in message.tool_calls:
+            try:
+                arguments = json.loads(call.arguments)
+            except json.JSONDecodeError as error:
+                raise ProviderError(
+                    "No se pudo serializar una llamada de herramienta para Ollama."
+                ) from error
+            tool_calls.append(
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": arguments,
+                    },
+                }
+            )
+        serialized["tool_calls"] = tool_calls
+    return serialized

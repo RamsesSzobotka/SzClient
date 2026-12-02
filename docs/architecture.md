@@ -192,10 +192,11 @@ Tipos de evento (contrato backend ↔ frontend):
 
 | Evento | Contenido | Estado | Destino en la interfaz |
 |---|---|---|---|
+| `agent_run` | ID, agente, ejecución padre y estado | Implementado (SZ-11) | Estado del agente/subagente |
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Herramienta invocada, argumentos y estado | Pendiente (SZ-11) | Panel de contexto (MCP / Subagentes) |
-| `aprobacion` | Identificador, comando y directorio | Pendiente (SZ-11); la solicitud ya se crea y resuelve por API (SZ-09) | Tarjeta de aprobación sobre el composer |
+| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP / Subagentes) |
+| `aprobacion` | Tipo, identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
 | `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
@@ -205,15 +206,16 @@ Tipos de evento (contrato backend ↔ frontend):
 `error` envía un mensaje controlado en español, sin cuerpos de respuesta ni credenciales del
 proveedor. Los fallos inesperados usan un mensaje genérico y su traza queda en el log del backend.
 
-Orden habitual: `thinking` → `token` → `uso` → `fin`. Los eventos `aviso` pueden aparecer al inicio
-y `tool`/`aprobacion` se intercalarán cuando el loop de herramientas los emita (SZ-11).
+Orden habitual: `agent_run` → `thinking`/`token` → `tool`/`aprobacion` (si aplica) → `uso` → `fin`.
+Los eventos `aviso` pueden aparecer al inicio. Las ejecuciones principales aceptan `agent_id` en el
+cuerpo de `POST /chats/{chat_id}/messages/stream`; sin ese campo se conserva el stream de texto
+existente.
 
 - Cancelación: el cliente aborta la lectura; el backend persiste el turno parcial y lo marca como
   interrumpido.
-- Aprobaciones: la API ya permite solicitarlas y resolverlas (SZ-09, ver
-  *Herramientas y ejecución de comandos*). La emisión del evento `aprobacion` durante el stream llega
-  con el loop de herramientas (SZ-11); el comando aprobado es el exacto y, si cambia, se emite una
-  nueva solicitud.
+- Aprobaciones: el stream emite `aprobacion` y espera la decisión del dueño del chat por la API
+  existente (SZ-09, ver *Herramientas y ejecución de comandos*). El comando aprobado es el exacto y,
+  si cambia, se emite una nueva solicitud.
 - Las rutas exactas se fijan en la especificación del backend; este documento define el contrato
   de eventos.
 
@@ -228,7 +230,7 @@ herramienta **aparte**, `run_command`, nunca implícita en las herramientas de a
 | Herramienta | Endpoint | Efecto |
 |---|---|---|
 | Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff, sin aprobación |
-| `run_command` | `POST /chats/{chat_id}/commands` | Ejecuta solo con aprobación humana |
+| `run_command` desde el agente | Servicio `CommandService` | Ejecuta solo con aprobación humana |
 
 `run_command` recibe `command` y `cwd` (relativo a la raíz del workspace; `.` por defecto).
 
@@ -241,7 +243,7 @@ herramienta **aparte**, `run_command`, nunca implícita en las herramientas de a
 4. Una denegación no ejecuta nada y devuelve `denied` con `denial_reason` al agente.
 5. Cada intento deja un mensaje `tool` en el chat con comando, directorio, resultado, código de
    salida y duración; la decisión queda en `authorization_requests` (`status`, `denial_reason`,
-   `decided_at`, `consumed_at`).
+   `decided_at`, `consumed_at`) y se asocia a `agent_run_id`.
 
 El `cwd` se limita a la raíz del workspace, pero el comando se ejecuta con el shell del sistema: no
 es un sandbox. El control de riesgo es la aprobación humana. La salida se trunca a 20 000 caracteres
@@ -255,9 +257,10 @@ Los agentes se guardan en `agents` + `agent_configs` y son compartidos por el eq
 prompt vive en Markdown (en inglés) bajo `core/config/agents/` y la columna `prompt_path` guarda su
 ruta relativa. El prompt describe rol y límites y no lista herramientas: el catálogo
 (`services/ToolCatalog.py`, con nombre, descripción y esquema JSON) es la única fuente, y
-`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente. Un subagente no puede
-incluir `propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni el comodín `*`: solo un
-agente principal habilitado administra subagentes, y así ninguno edita sus propios permisos.
+`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente. La migración de
+SZ-11 crea Plan y Build si esos nombres no existen; Plan queda limitado en el backend a lectura y
+búsqueda aunque su configuración solicite herramientas adicionales. Un subagente no puede incluir
+`propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni `delegate_task`, ni el comodín `*`.
 
 | Operación | Endpoints | Aprobación |
 |---|---|---|
@@ -265,6 +268,9 @@ agente principal habilitado administra subagentes, y así ninguno edita sus prop
 | Ver permisos | `GET /agent-permissions` | No; devuelve agentes, tools y el catálogo |
 | Cambiar permisos | `PUT /agents/{id}/permissions` | No; devuelve qué tools se agregaron y quitaron |
 | Propuesta desde lenguaje natural | `POST /agents/proposals` | No guarda nada |
+| Ejecutar un agente | `POST /chats/{chat_id}/messages/stream` con `agent_id` | Según herramienta |
+| Listar ejecuciones | `GET /chats/{chat_id}/agent-runs` | No |
+| Consultar ejecución | `GET /chats/{chat_id}/agent-runs/{run_id}` | No |
 | Crear, editar o eliminar subagente desde el chat | `POST /chats/{chat_id}/agents`, `PATCH`/`DELETE /chats/{chat_id}/agents/{id}` | Sí, exacta y de un solo uso |
 
 La propuesta usa el proveedor/modelo elegido y devuelve una configuración editable (nombre,
@@ -273,6 +279,12 @@ CRUD directo. Las operaciones del chat siguen el patrón de `run_command`: crean
 `agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` y se
 consumen en la siguiente llamada idéntica. El detalle de la API está en
 [`backend/docs/agents.md`](../backend/docs/agents.md).
+
+Cada `agent_run` conserva agente, chat, tarea, resultado/error, estado, fechas y un `parent_run_id`
+opcional; la duración se calcula a partir de las fechas. Un agente principal puede delegar como
+máximo tres veces por ejecución; cada subagente recibe solo tarea y contexto explícito y no puede
+delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool`;
+las solicitudes de comando y administración guardan el `agent_run_id` asociado.
 
 ---
 
@@ -329,18 +341,18 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `providers` | Proveedores externos pertenecen a un usuario; solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
-| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las herramientas se representan en el historial, no en una tabla de ejecuciones. |
+| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
+| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |
-| `authorization_requests` | Comando exacto, directorio y decisión asociados al chat y a la llamada de herramienta; `consumed_at` marca la aprobación ya usada. |
-| `agent_authorization_requests` | Acción (`create`, `update`, `delete`), subagente objetivo y configuración propuesta asociados al chat; mismo ciclo de aprobación y consumo que los comandos. |
+| `authorization_requests` | Comando exacto, directorio y decisión asociados al chat, llamada de herramienta y ejecución; `consumed_at` marca la aprobación ya usada. |
+| `agent_authorization_requests` | Acción (`create`, `update`, `delete`), subagente objetivo, configuración propuesta y ejecución asociados al chat; mismo ciclo de aprobación y consumo que los comandos. |
 
 El proveedor/modelo se registra por mensaje del asistente para permitir cambiar de modelo dentro de
 un chat sin perder mensajes previos como contexto. Las solicitudes de autorización tienen una tabla
-propia porque deben poder resolverse de forma independiente, pero no existe una tabla de
-ejecuciones: las llamadas y resultados de herramientas quedan en los mensajes. Las operaciones de
-agentes del chat usan `agent_authorization_requests` con el mismo patrón de aprobación exacta y de
-un solo uso.
+propia porque deben poder resolverse de forma independiente. `agent_runs` conserva las ejecuciones
+de agentes; no hay una tabla separada para ejecuciones de comandos, cuyas llamadas y resultados
+quedan en los mensajes del chat.
 
 Las claves de proveedores externos se cifran con Fernet usando `PROVIDER_ENCRYPTION_KEY` de
 `backend/.env`; la clave maestra no se guarda en SQLite ni se envía al frontend. No cambiarla sin

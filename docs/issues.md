@@ -147,8 +147,8 @@ permitidos.
 **Depende de:** SZ-04
 
 **Nota (backend):** los cambios aceptan un `chat_id` opcional y `GET /workspaces/{id}/changes` lo
-devuelve, pero el endpoint HTTP todavía no lo recibe desde una ejecución de agente. Siguen pendientes
-las llamadas de herramienta desde el chat (SZ-11) y el panel de diffs (SZ-16).
+devuelve; SZ-11 conecta las herramientas de archivos con el workspace del chat y registra los
+cambios con ese chat. El panel de diffs sigue en SZ-16.
 
 ### [SZ-09](https://github.com/RamsesSzobotka/SzClient/issues/9) · Comandos con aprobación humana
 **Estado:** cerrado · PR #34
@@ -163,8 +163,8 @@ solicitud; la denegación devuelve un motivo al agente; todo queda en el histori
 
 **Nota (backend):** la herramienta `run_command` (`POST /chats/{chat_id}/commands`) crea la solicitud
 y ejecuta solo con una aprobación exacta y sin consumir; `POST /authorizations/{id}/decision` la
-resuelve. Cada intento queda como mensaje `tool` del chat. Faltan los eventos `tool`/`aprobacion` del
-loop de herramientas (SZ-11) y la tarjeta de la interfaz (SZ-17).
+resuelve. Cada intento queda como mensaje `tool` del chat. SZ-11 transmite los eventos `tool` y
+`aprobacion`; la tarjeta de la interfaz sigue en SZ-17.
 
 ### [SZ-10](https://github.com/RamsesSzobotka/SzClient/issues/10) · Agentes
 **Estado:** cerrado · PR #35
@@ -198,6 +198,11 @@ mensajes del chat y sus autorizaciones.
 de agente y su resultado es consultable por chat; subagentes se relacionan con su ejecución principal
 sin comunicarse entre sí; comandos sin aprobación no se ejecutan y quedan trazados en el chat.
 **Depende de:** SZ-08, SZ-09, SZ-10
+
+**Nota (backend):** la migración `6f3a2c9d1e74` registra Plan y Build si no existen; `agent_id` en
+`POST /chats/{id}/messages/stream` inicia el loop y `GET /chats/{id}/agent-runs[/{run_id}]` consulta
+las ejecuciones y delegaciones. El límite es de tres delegaciones por ejecución principal; las
+aprobaciones y llamadas de herramientas se transmiten por SSE y quedan asociadas al `agent_run_id`.
 
 ### [SZ-12](https://github.com/RamsesSzobotka/SzClient/issues/12) · MCP: definición y persistencia
 **Objetivo:** que los servidores MCP se definan en un solo archivo, a mano o desde la aplicación.
