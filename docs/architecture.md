@@ -194,8 +194,8 @@ Tipos de evento (contrato backend ↔ frontend):
 |---|---|---|---|
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Herramienta invocada, argumentos y estado | Pendiente (SZ-09) | Panel de contexto (MCP / Subagentes) |
-| `aprobacion` | Identificador, comando y directorio | Pendiente (SZ-09) | Tarjeta de aprobación sobre el composer |
+| `tool` | Herramienta invocada, argumentos y estado | Pendiente (SZ-11) | Panel de contexto (MCP / Subagentes) |
+| `aprobacion` | Identificador, comando y directorio | Pendiente (SZ-11); la solicitud ya se crea y resuelve por API (SZ-09) | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
 | `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
@@ -206,15 +206,46 @@ Tipos de evento (contrato backend ↔ frontend):
 proveedor. Los fallos inesperados usan un mensaje genérico y su traza queda en el log del backend.
 
 Orden habitual: `thinking` → `token` → `uso` → `fin`. Los eventos `aviso` pueden aparecer al inicio
-y `tool`/`aprobacion` se intercalarán cuando se implementen (SZ-09).
+y `tool`/`aprobacion` se intercalarán cuando el loop de herramientas los emita (SZ-11).
 
 - Cancelación: el cliente aborta la lectura; el backend persiste el turno parcial y lo marca como
   interrumpido.
-- Aprobaciones (pendiente, SZ-09): se resolverán con un `POST` independiente al identificador
-  recibido en `aprobacion`. El comando aprobado será el exacto; si cambia, se emitirá una nueva
-  solicitud.
+- Aprobaciones: la API ya permite solicitarlas y resolverlas (SZ-09, ver
+  *Herramientas y ejecución de comandos*). La emisión del evento `aprobacion` durante el stream llega
+  con el loop de herramientas (SZ-11); el comando aprobado es el exacto y, si cambia, se emite una
+  nueva solicitud.
 - Las rutas exactas se fijan en la especificación del backend; este documento define el contrato
   de eventos.
+
+---
+
+## Herramientas y ejecución de comandos
+
+Las herramientas del agente operan sobre el workspace del chat: toda ruta se valida contra la raíz
+(SZ-04) y las escrituras quedan registradas en `workspace_changes`. La ejecución de comandos es una
+herramienta **aparte**, `run_command`, nunca implícita en las herramientas de archivos:
+
+| Herramienta | Endpoint | Efecto |
+|---|---|---|
+| Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff, sin aprobación |
+| `run_command` | `POST /chats/{chat_id}/commands` | Ejecuta solo con aprobación humana |
+
+`run_command` recibe `command` y `cwd` (relativo a la raíz del workspace; `.` por defecto).
+
+1. Sin aprobación previa devuelve `pending_approval` y crea una fila en `authorization_requests`; el
+   comando **no** se ejecuta. Repetir la misma llamada devuelve la solicitud pendiente existente.
+2. La aprobación se resuelve con `POST /authorizations/{id}/decision`
+   (`{"approved": bool, "reason": str | null}`); solo el dueño del chat puede resolverla.
+3. La aprobación vale para ese comando y directorio exactos y se consume en una sola ejecución. Una
+   segunda llamada idéntica crea una solicitud nueva; un comando distinto también.
+4. Una denegación no ejecuta nada y devuelve `denied` con `denial_reason` al agente.
+5. Cada intento deja un mensaje `tool` en el chat con comando, directorio, resultado, código de
+   salida y duración; la decisión queda en `authorization_requests` (`status`, `denial_reason`,
+   `decided_at`, `consumed_at`).
+
+El `cwd` se limita a la raíz del workspace, pero el comando se ejecuta con el shell del sistema: no
+es un sandbox. El control de riesgo es la aprobación humana. La salida se trunca a 20 000 caracteres
+y cada ejecución tiene un límite de 120 segundos.
 
 ---
 
@@ -273,7 +304,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las herramientas se representan en el historial, no en una tabla de ejecuciones. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes y permisos compartidos por el equipo, sin propietario usuario. |
-| `authorization_requests` | Comando exacto, directorio y decisión asociados al chat y a la llamada de herramienta. |
+| `authorization_requests` | Comando exacto, directorio y decisión asociados al chat y a la llamada de herramienta; `consumed_at` marca la aprobación ya usada. |
 
 El proveedor/modelo se registra por mensaje del asistente para permitir cambiar de modelo dentro de
 un chat sin perder mensajes previos como contexto. Las solicitudes de autorización tienen una tabla
@@ -315,7 +346,8 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |
 | Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
 | Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
-| Comandos con aprobación, agentes y orquestación | Pendiente (SZ-09..SZ-11) |
+| Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
+| Agentes y orquestación | Pendiente (SZ-10, SZ-11) |
 | MCP | Definición documentada en `backend/docs/mcp.md`; conexión real pendiente (SZ-12, SZ-24) |
 | RAG con ChromaDB | Pendiente (SZ-13) |
 | Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |
