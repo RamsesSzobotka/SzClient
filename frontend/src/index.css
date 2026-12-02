@@ -123,8 +123,9 @@
 
 body {
   min-width: 1024px;
-  min-height: 700px;
+  height: 100dvh;
   margin: 0;
+  overflow: hidden;
   font-family: var(--sans);
   background: var(--bg);
   color: var(--text);
@@ -132,7 +133,8 @@ body {
 
 #root {
   min-width: 1024px;
-  min-height: 700px;
+  height: 100%;
+  overflow: hidden;
 }
 
 button,

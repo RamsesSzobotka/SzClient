@@ -72,7 +72,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   return (
     <div
-      className="grid h-screen min-h-[700px] min-w-[1024px] overflow-hidden bg-bg"
+      className="grid h-full min-h-0 min-w-[1024px] overflow-hidden bg-bg"
       id="app-shell"
       style={{
         gridTemplateColumns: `${sidebarCollapsed ? '68px' : '264px'} minmax(0, 1fr) ${contextOpen ? '264px' : '0px'}`,

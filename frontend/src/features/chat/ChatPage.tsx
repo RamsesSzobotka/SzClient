@@ -27,9 +27,9 @@ export default function ChatPage() {
         <div className="grid gap-2 rounded-[var(--radio-composer)] border border-line bg-surface p-3 shadow-[0_14px_35px_rgba(0,0,0,.2)] transition-colors focus-within:border-accent/50 focus-within:ring-4 focus-within:ring-accent/5">
           <textarea
             aria-label="Escribe tu mensaje"
-            className="min-h-[52px] max-h-[200px] resize-y border-0 bg-transparent px-1 py-1 text-sm text-text outline-none placeholder:text-placeholder"
+            className="min-h-[32px] max-h-[200px] resize-y border-0 bg-transparent px-1 py-1 text-sm text-text outline-none placeholder:text-placeholder"
             placeholder="Escribe tu mensaje…"
-            rows={2}
+            rows={1}
           />
           <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
             <button

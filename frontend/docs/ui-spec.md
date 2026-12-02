@@ -7,7 +7,8 @@ adaptada a las reglas de SzClient.
 - **Marca:** SzAI, glifo `✦`
 - **Idioma:** español en toda la interfaz
 - **Tema:** oscuro único, sin modo claro
-- **Plataforma:** aplicación de escritorio. Ventana mínima **1024×700**. Sin adaptaciones móviles
+- **Plataforma:** aplicación de escritorio. Ancho mínimo **1024px**; la interfaz ocupa la altura del
+  viewport sin scroll global. Sin adaptaciones móviles
 - **Stack:** Vite + React + TypeScript + Tailwind
 
 ---
@@ -106,9 +107,10 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 └──────────┴────────────────────────────────────┴──────────────┘
 ```
 
-- Grid: `minmax(250px, 284px) 1fr 264px`, altura `100vh`.
+- Grid: `minmax(250px, 284px) 1fr 264px`, altura `100dvh`.
 - Sidebar colapsada: `68px`. Contexto oculto: `0px`. Ambas variantes se combinan.
-- Solo scrollea la lista de mensajes; el composer nunca sale de la ventana.
+- No hay scroll global. El historial, los mensajes y el panel de contexto pueden scrollear de forma
+  independiente; el composer permanece dentro del viewport.
 - Chat y proyecto pertenecen a la misma sesión: un chat nuevo empieza sin proyecto y el selector de
   la cabecera permite asociarlo a esa conversación.
 - El panel de contexto existe en `/chat`. La configuración se abre en un modal desde el sidebar.
@@ -201,7 +203,8 @@ Dos filas dentro de la misma caja:
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Fila superior:** textarea sin borde, 52–200px de alto, placeholder `#687482`.
+- **Fila superior:** textarea sin borde, una línea inicial (32px), ampliable hasta 200px,
+  placeholder `#687482`.
 - **Fila inferior:** selector de modelo a la izquierda, uso de contexto a la derecha y botón enviar
   al final.
 - **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
