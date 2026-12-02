@@ -35,6 +35,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
         "workspace_changes",
         "agents",
         "agent_configs",
+        "agent_authorization_requests",
         "authorization_requests",
     }.issubset(table_names)
     assert {

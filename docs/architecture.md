@@ -249,6 +249,30 @@ y cada ejecución tiene un límite de 120 segundos.
 
 ---
 
+## Agentes
+
+Los agentes se guardan en `agents` + `agent_configs` y son compartidos por el equipo. El system
+prompt vive en Markdown bajo `core/config/agents/` y la columna `prompt_path` guarda su ruta
+relativa; `allowed_tools` se valida contra el catálogo registrado (`list_files`, `read_file`,
+`write_file`, `edit_file`, `delete_file`, `create_directory`, `search_files`, `search_in_files`,
+`run_command`). Un subagente no puede incluir `propose_agent`, `create_agent`, `update_agent`,
+`delete_agent` ni el comodín `*`: solo un agente principal habilitado administra subagentes.
+
+| Operación | Endpoints | Aprobación |
+|---|---|---|
+| CRUD directo (usuario) | `/agents`, `/agents/{id}` | No; el guardado de la interfaz es la confirmación |
+| Propuesta desde lenguaje natural | `POST /agents/proposals` | No guarda nada |
+| Crear, editar o eliminar subagente desde el chat | `POST /chats/{chat_id}/agents`, `PATCH`/`DELETE /chats/{chat_id}/agents/{id}` | Sí, exacta y de un solo uso |
+
+La propuesta usa el proveedor/modelo elegido y devuelve una configuración editable (nombre,
+descripción, especialidad, system prompt y herramientas); el usuario la revisa y la guarda con el
+CRUD directo. Las operaciones del chat siguen el patrón de `run_command`: crean una fila en
+`agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` y se
+consumen en la siguiente llamada idéntica. El detalle de la API está en
+[`backend/docs/agents.md`](../backend/docs/agents.md).
+
+---
+
 ## Configuración Centralizada
 
 Toda configuración tiene **un solo punto de lectura**. Ningún archivo lee variables de entorno ni
@@ -303,13 +327,16 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las herramientas se representan en el historial, no en una tabla de ejecuciones. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
-| `agents`, `agent_configs` | Agentes y permisos compartidos por el equipo, sin propietario usuario. |
+| `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |
 | `authorization_requests` | Comando exacto, directorio y decisión asociados al chat y a la llamada de herramienta; `consumed_at` marca la aprobación ya usada. |
+| `agent_authorization_requests` | Acción (`create`, `update`, `delete`), subagente objetivo y configuración propuesta asociados al chat; mismo ciclo de aprobación y consumo que los comandos. |
 
 El proveedor/modelo se registra por mensaje del asistente para permitir cambiar de modelo dentro de
 un chat sin perder mensajes previos como contexto. Las solicitudes de autorización tienen una tabla
 propia porque deben poder resolverse de forma independiente, pero no existe una tabla de
-ejecuciones: las llamadas y resultados de herramientas quedan en los mensajes.
+ejecuciones: las llamadas y resultados de herramientas quedan en los mensajes. Las operaciones de
+agentes del chat usan `agent_authorization_requests` con el mismo patrón de aprobación exacta y de
+un solo uso.
 
 Las claves de proveedores externos se cifran con Fernet usando `PROVIDER_ENCRYPTION_KEY` de
 `backend/.env`; la clave maestra no se guarda en SQLite ni se envía al frontend. No cambiarla sin
@@ -347,7 +374,7 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
 | Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
-| Agentes y orquestación | Pendiente (SZ-10, SZ-11) |
+| Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
 | MCP | Definición documentada en `backend/docs/mcp.md`; conexión real pendiente (SZ-12, SZ-24) |
 | RAG con ChromaDB | Pendiente (SZ-13) |
 | Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |

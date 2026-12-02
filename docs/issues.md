@@ -175,6 +175,13 @@ propone la configuración y el usuario la confirma antes de guardarse).
 herramientas permitidas se validan contra las registradas; el CRUD funciona desde la API.
 **Depende de:** SZ-03, SZ-05
 
+**Nota (backend):** `GET/POST/PATCH/DELETE /agents` administra agentes y su system prompt en
+Markdown; `POST /agents/proposals` genera una configuración editable con el modelo elegido. Las
+tools del chat (`POST/PATCH/DELETE /chats/{chat_id}/agents...`) exigen un agente principal
+habilitado y una aprobación exacta en `agent_authorization_requests`, resuelta con
+`POST /agent-authorizations/{id}/decision`. Los subagentes no pueden recibir tools de administración
+de agentes. Detalle en `backend/docs/agents.md`.
+
 ### [SZ-11](https://github.com/RamsesSzobotka/SzClient/issues/11) · Orquestación Plan y Build
 **Objetivo:** ejecutar tareas con agentes Plan y Build y consultar sus ejecuciones.
 **Alcance:** agentes principales Plan (solo lectura) y Build (escritura y comandos con aprobación);

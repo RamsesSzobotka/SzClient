@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     session_max_age_seconds: int = Field(default=604800, ge=60)
     provider_encryption_key: SecretStr | None = None
+    agents_prompts_dir: Path = Path("./core/config/agents")
 
     @property
     def parsed_cors_origins(self) -> list[str]:

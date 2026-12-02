@@ -242,6 +242,45 @@ class AgentConfig(Base):
     )
 
 
+class AgentAuthorizationRequest(Base):
+    __tablename__ = "agent_authorization_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('create', 'update', 'delete')",
+            name="ck_agent_authorizations_action",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'denied')",
+            name="ck_agent_authorizations_status",
+        ),
+        UniqueConstraint(
+            "chat_id", "tool_call_id", name="uq_agent_authorization_chat_tool_call"
+        ),
+        Index("ix_agent_authorizations_chat_status", "chat_id", "status"),
+        Index("ix_agent_authorizations_chat_hash", "chat_id", "request_hash"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    chat_id: Mapped[str] = mapped_column(
+        ForeignKey("chats.id", ondelete="CASCADE"), nullable=False
+    )
+    tool_call_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_agent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
+    )
+    payload: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    denial_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuthorizationRequest(Base):
     __tablename__ = "authorization_requests"
     __table_args__ = (
