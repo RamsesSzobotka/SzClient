@@ -161,5 +161,6 @@ Ollama local no requiere API key.
 ## Estado
 
 Backend operativo: autenticación, workspaces y rutas seguras, proveedores Ollama y cloud, chats con
-historial, streaming SSE, herramientas de archivos y orquestación Plan/Build. Pendientes: MCP y RAG
-(SZ-12, SZ-13 y SZ-24 en [`docs/issues.md`](../docs/issues.md)).
+historial, streaming SSE, herramientas de archivos y orquestación Plan/Build. La definición, la
+persistencia y el CRUD de servidores MCP están implementados; faltan la conexión MCP real (SZ-24) y
+RAG (SZ-13) en [`docs/issues.md`](../docs/issues.md).

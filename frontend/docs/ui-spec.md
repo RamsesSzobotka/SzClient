@@ -254,15 +254,14 @@ Secciones actuales:
 
 ### 5.7.1 Pestaña MCP
 
-Lista de servidores configurados con su estado (`connected`, `connecting`, `disabled`, `error`) y el
-número de herramientas que expone cada uno.
+La implementación actual lista las definiciones y su estado habilitado/deshabilitado. Los estados de
+conexión (`connected`, `connecting`, `error`) y el número de herramientas quedan pendientes de SZ-24.
 
-- Cada fila: nombre, tipo (`local` o `remote`), resumen del comando o de la URL, estado y acciones.
-- **Añadir servidor**: formulario con nombre, tipo, y según el tipo el comando con sus argumentos o
-  la URL; variables de entorno y cabeceras se referencian como `{env:NOMBRE}`, nunca con el valor.
-- **Probar conexión**: botón que conecta el servidor y muestra el catálogo de herramientas o el
-  error concreto.
-- **Activar o desactivar** y **eliminar** el servidor.
+- Cada fila: nombre, tipo (`local` o `remote`), estado habilitado/deshabilitado y acciones.
+- Alta y edición mediante una definición JSON validada por el backend. Las variables de entorno y
+  cabeceras sensibles se referencian como `{env:NOMBRE}`, nunca con el valor.
+- **Probar conexión** y consultar herramientas quedan pendientes de SZ-24.
+- **Eliminar** el servidor; para activarlo o desactivarlo se edita `disabled` en la definición.
 - Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
 - Un servidor en `error` muestra el motivo en una línea bajo su nombre.
