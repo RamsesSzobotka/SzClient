@@ -151,6 +151,8 @@ devuelve, pero el endpoint HTTP todavía no lo recibe desde una ejecución de ag
 las llamadas de herramienta desde el chat (SZ-11) y el panel de diffs (SZ-16).
 
 ### [SZ-09](https://github.com/RamsesSzobotka/SzClient/issues/9) · Comandos con aprobación humana
+**Estado:** cerrado · PR #34
+
 **Objetivo:** ejecutar comandos solo con permiso explícito.
 **Alcance:** herramienta de ejecución limitada a la raíz del workspace; solicitud de aprobación con
 comando y directorio; aprobar o denegar; la aprobación vale solo para ese comando exacto; registro
