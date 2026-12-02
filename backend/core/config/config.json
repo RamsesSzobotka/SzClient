@@ -7,16 +7,6 @@
     },
     "servers": {}
   },
-  "agents": {
-    "plan": {
-      "tools": ["list_files", "read_file", "search_files", "search_in_files"],
-      "mcp": []
-    },
-    "build": {
-      "tools": ["*"],
-      "mcp": []
-    }
-  },
   "indexing": {
     "exclude_directories": [
       ".git",

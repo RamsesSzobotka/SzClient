@@ -167,6 +167,8 @@ resuelve. Cada intento queda como mensaje `tool` del chat. Faltan los eventos `t
 loop de herramientas (SZ-11) y la tarjeta de la interfaz (SZ-17).
 
 ### [SZ-10](https://github.com/RamsesSzobotka/SzClient/issues/10) · Agentes
+**Estado:** cerrado · PR #35
+
 **Objetivo:** crear y administrar agentes especializados.
 **Alcance:** CRUD de agentes con id, nombre, descripción, especialidad, system prompt, herramientas
 permitidas, fecha y estado; creación a partir de una descripción en lenguaje natural (el modelo
@@ -174,6 +176,15 @@ propone la configuración y el usuario la confirma antes de guardarse).
 **Criterios:** la descripción en lenguaje natural genera una configuración completa y editable; las
 herramientas permitidas se validan contra las registradas; el CRUD funciona desde la API.
 **Depende de:** SZ-03, SZ-05
+
+**Nota (backend):** `GET/POST/PATCH/DELETE /agents` administra agentes y su system prompt en
+Markdown; `POST /agents/proposals` genera una configuración editable con el modelo elegido.
+`GET /agent-permissions` y `PUT /agents/{id}/permissions` permiten a la interfaz ver y cambiar las
+herramientas de cada agente (incluidos los principales) sin tocar `config.json`. Las
+tools del chat (`POST/PATCH/DELETE /chats/{chat_id}/agents...`) exigen un agente principal
+habilitado y una aprobación exacta en `agent_authorization_requests`, resuelta con
+`POST /agent-authorizations/{id}/decision`. Los subagentes no pueden recibir tools de administración
+de agentes. Detalle en `backend/docs/agents.md`.
 
 ### [SZ-11](https://github.com/RamsesSzobotka/SzClient/issues/11) · Orquestación Plan y Build
 **Objetivo:** ejecutar tareas con agentes Plan y Build y consultar sus ejecuciones.
