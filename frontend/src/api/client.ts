@@ -19,6 +19,19 @@ function getErrorDetail(payload: unknown): string | undefined {
   return undefined
 }
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(
+    status: number,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function apiRequest(
   path: string,
   init: RequestInit = {},
@@ -54,8 +67,19 @@ export async function apiRequest(
         if (!(error instanceof SyntaxError)) throw error
       }
     }
-    throw new Error(detail ?? `La solicitud falló (HTTP ${response.status}).`)
+    throw new ApiError(
+      response.status,
+      detail ?? `La solicitud falló (HTTP ${response.status}).`,
+    )
   }
 
   return response
+}
+
+export async function apiJson<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await apiRequest(path, init)
+  return (await response.json()) as T
 }

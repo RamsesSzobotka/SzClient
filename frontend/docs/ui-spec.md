@@ -7,7 +7,8 @@ adaptada a las reglas de SzClient.
 - **Marca:** SzAI, glifo `✦`
 - **Idioma:** español en toda la interfaz
 - **Tema:** oscuro único, sin modo claro
-- **Plataforma:** aplicación de escritorio. Ventana mínima **1024×700**. Sin adaptaciones móviles
+- **Plataforma:** aplicación de escritorio. Ancho mínimo **1024px**; la interfaz ocupa la altura del
+  viewport sin scroll global. Sin adaptaciones móviles
 - **Stack:** Vite + React + TypeScript + Tailwind
 
 ---
@@ -106,12 +107,14 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 └──────────┴────────────────────────────────────┴──────────────┘
 ```
 
-- Grid: `minmax(250px, 284px) 1fr 264px`, altura `100vh`.
+- Grid: `minmax(250px, 284px) 1fr 264px`, altura `100dvh`.
 - Sidebar colapsada: `68px`. Contexto oculto: `0px`. Ambas variantes se combinan.
-- Solo scrollea la lista de mensajes; el composer nunca sale de la ventana.
-- El panel de contexto existe en `/chat` y `/workspaces`. En `/agents` y `/models` el layout es de
-  dos columnas.
-- Única adaptación: bajo 1180px el chip de workspace se limita a 220px y el botón Contexto pierde
+- No hay scroll global. El historial, los mensajes y el panel de contexto pueden scrollear de forma
+  independiente; el composer permanece dentro del viewport.
+- Chat y proyecto pertenecen a la misma sesión: un chat nuevo empieza sin proyecto y el selector de
+  la cabecera permite asociarlo a esa conversación.
+- El panel de contexto existe en `/chat`. La configuración se abre en un modal desde el sidebar.
+- Única adaptación: bajo 1180px el selector de proyecto se limita a 220px y el botón Contexto pierde
   su texto. Por debajo de 1024px no se da soporte.
 
 `AppShell` es dueño de sidebar, cabecera y toggle de contexto. Ninguna página los reimplementa.
@@ -126,16 +129,19 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 - Botón colapsar absoluto arriba-derecha (28px).
 - **Nuevo chat**: ancho completo, 40px, radio 6px, fondo `rgba(141,225,208,.08)`, borde `.32`, texto
   `--accent`, peso 650, `:active` escala .98.
-- Ítems de conversación: 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
-  `--surface-raised`, borde `--line`, texto `--text`, punto relleno con glow menta.
-- Borrar: 28px, visible solo en hover/focus del ítem. Nunca visible permanentemente.
+- El historial aparece debajo de **Nuevo chat**, ocupa el espacio restante de la barra y tiene
+  scroll propio. Ítems de 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
+  `--surface-raised`, texto `--text`, punto relleno con glow menta.
+- No hay un enlace de navegación separado para Chat, proyectos, modelos ni agentes. Las sesiones
+  cambian desde el historial y los agentes se administran desde Configuración.
 - **Configuración** fijo al pie.
 
 ### 5.2 Cabecera
 
 Grid `1fr auto 1fr`, 56px, borde inferior. Izquierda: título de la página en 13px `--muted`.
-Centro: chip segmentado del workspace (dos botones separados por un borde de 1px). Derecha: botón
-**Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `--accent`.
+Centro: selector segmentado del proyecto de la conversación (dos botones separados por un borde de
+1px). Un chat nuevo muestra **Sin proyecto**; asociar un proyecto lo asigna a esa sesión. Derecha:
+botón **Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `--accent`.
 
 ### 5.3 Mensajes
 
@@ -197,7 +203,8 @@ Dos filas dentro de la misma caja:
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Fila superior:** textarea sin borde, 52–200px de alto, placeholder `#687482`.
+- **Fila superior:** textarea sin borde, una línea inicial (32px), ampliable hasta 200px,
+  placeholder `#687482`.
 - **Fila inferior:** selector de modelo a la izquierda, uso de contexto a la derecha y botón enviar
   al final.
 - **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
@@ -249,8 +256,11 @@ Secciones actuales:
 | Sección | Configurables |
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
+| Agentes | Crear y administrar agentes |
 | Modelos y proveedores | Ollama local, proveedores cloud, credenciales (se guardan en el backend) |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
+
+La selección de modelo por conversación está en el composer, no en Configuración.
 
 ### 5.7.1 Pestaña MCP
 
@@ -266,7 +276,7 @@ conexión (`connected`, `connecting`, `error`) y el número de herramientas qued
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
 - Un servidor en `error` muestra el motivo en una línea bajo su nombre.
 
-`Esc` cierra y el foco vuelve al elemento que lo abrió. **No** configura agentes.
+`Esc` cierra y el foco vuelve al elemento que lo abrió.
 
 ### 5.8 Modal de diff
 
@@ -287,7 +297,7 @@ los tokens de advertencia, nunca rojo.
 
 ```
 ┌────────────────┬───────────────────────────────────────────┬─────────────────┐
-│ ✦ SzAI      ⊟  │ Historial      [ Proyecto ▾ | ▾ ] (Ctx)   │ CONTEXTO        │
+│ ✦ SzAI      ⊟  │ Chat       [ Sin proyecto ▾ ]      (Ctx) │ CONTEXTO        │
 │                ├───────────────────────────────────────────┤ Proyecto        │
 │ + Nuevo chat   │  ✦  Respuesta en Markdown, sin caja       │ ┌─────────────┐ │
 │                │     • lista  **negrita**  `código`        │ │ SzClient    │ │
@@ -314,21 +324,20 @@ los tokens de advertencia, nunca rojo.
 Mientras el modelo piensa sin texto todavía, la fila de contenido muestra tres burbujas animadas en
 lugar de las palabras.
 
-### 6.2 Workspaces
+### 6.2 Chat nuevo sin proyecto
 
 ```
 ┌────────────────┬───────────────────────────────────────────┬─────────────────┐
-│ ✦ SzAI      ⊟  │ Workspaces      [ Proyecto ▾ | ▾ ] (Ctx) │ CONTEXTO        │
+│ ✦ SzAI      ⊟  │ Chat       [ Sin proyecto ▾ ]      (Ctx) │ CONTEXTO        │
 │                ├───────────────────────────────────────────┤ Proyecto        │
-│ + Nuevo chat   │ ┌───────────────────────────────────────┐ │ ┌─────────────┐ │
-│                │ │ SzClient                  Abierto     │ │ │ SzClient    │ │
-│ Conversación 1 │ │ C:\Users\...\SzClient                 │ │ └─────────────┘ │
-│                │ └───────────────────────────────────────┘ │ Archivos        │
-│                │ ┌───────────────────────────────────────┐ │ (sin cambios)   │
-│                │ │ Otro proyecto             Cerrado     │ │                 │
-│                │ └───────────────────────────────────────┘ │ MCP             │
-│                │                                           │ ○ filesystem    │
-│ ⚙ Configuración│                                           │ Subagentes      │
+│ + Nuevo chat   │                                           │ Esta conversación│
+│ Historial      │          ¿En qué puedo ayudarte?          │ aún no tiene un │
+│ Conversación 1 │                                           │ proyecto asignado│
+│ Conversación 2 │ ┌───────────────────────────────────────┐ │                 │
+│ Conversación 3 │ │ Escribe tu mensaje…                   │ │                 │
+│                │ ├───────────────────────────────────────┤ │                 │
+│                │ │ Seleccionar modelo          — (—) [➤] │ │                 │
+│ ⚙ Configuración│ └───────────────────────────────────────┘ │                 │
 └────────────────┴───────────────────────────────────────────┴─────────────────┘
 ```
 
@@ -336,11 +345,12 @@ lugar de las palabras.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ CONFIGURACIÓN                                       [ ✕ ]   │
+│ CONFIGURACIÓN                                         [ ✕ ]  │
 │ Ajustes de SzClient                                          │
 ├───────────────┬──────────────────────────────────────────────┤
 │ General       │ Tema                                         │
-│ Modelos       │  ( ) Oscuro   ( ) Oscuro                     │
+│ Agentes       │                                              │
+│ Modelos y prov│  La selección de modelo está en el chat      │
 │ MCP           │                                              │
 │               │ Idioma                                       │
 │               │  Español (fijo)                              │
@@ -368,8 +378,8 @@ lugar de las palabras.
 
         Comienza una conversación
 
-   Escribe un mensaje o elige un workspace
-   para trabajar con tu proyecto.
+   Escribe un mensaje o asocia un proyecto
+   a esta conversación.
 ```
 
 ---
@@ -410,7 +420,8 @@ lugar de las palabras.
 
 ## 10. Pendientes
 
+- Conectar el historial, el selector de proyecto, el selector de modelos y la administración de
+  agentes con sus APIs en SZ-15, SZ-18 y SZ-19.
 - Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.
-- Inicializar Vite y copiar los tokens a `src/index.css`.

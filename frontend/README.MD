@@ -62,9 +62,11 @@ export const config = {
 3. Las variables `VITE_*` quedan visibles en el bundle: nunca poner secretos.
 
 
-## Rutas
+## Navegación
 
-`/chat`, `/workspaces`, `/agents`, `/models`, `/settings`.
+La ruta de trabajo es `/chat`. Las conversaciones aparecen en el historial del sidebar y cada una
+puede asociarse a un proyecto desde la cabecera. La configuración se abre en un modal desde el
+sidebar; la administración de agentes y proveedores vive dentro de ese modal.
 
 ## Reglas
 
@@ -99,5 +101,6 @@ Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 
 ## Estado
 
-Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el modal de configuración
-MCP y el cliente HTTP de `src/api/`; el resto de la interfaz sigue pendiente.
+Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el shell navegable para
+`/chat`, el historial de conversaciones, el composer con selector de modelo y el modal de
+configuración MCP/agentes. La integración funcional de esas vistas se implementa en SZ-15..SZ-19.

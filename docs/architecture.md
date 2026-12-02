@@ -148,9 +148,9 @@ APIs externas, y no contiene lógica de negocio.
 | `src/lib/` | Funciones puras y configuración. `config.ts` es el **único** archivo que lee variables de entorno; el resto importa `config`. |
 | `src/types/` | Tipos generados desde `/openapi.json` del backend. No se editan a mano. |
 
-**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (rutas `/chat`,
-`/workspaces`, `/agents`, `/models`, `/settings`), TanStack Query para estado de servidor y
-Zustand solo si aparece estado global compartido. Tipos generados con `openapi-typescript`.
+**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (ruta `/chat`; la
+configuración se presenta en un modal), TanStack Query para estado de servidor y Zustand solo si
+aparece estado global compartido. Tipos generados con `openapi-typescript`.
 
 **Aislamiento entre features:** una feature nunca importa de otra feature; lo compartido sube a
 `components/`, `hooks/` o `lib/`.
@@ -388,6 +388,7 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Área | Estado |
 |---|---|
 | Estructura, configuración centralizada y entornos | Hecho |
+| Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
 | Esquema de base de datos y migraciones Alembic | Hecho |
 | Autenticación, workspaces y rutas seguras | Hecho (backend) |
 | Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |

@@ -1,14 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
 
+import ChatPage from './features/chat/ChatPage'
 import McpSettings from './features/mcp/McpSettings'
+import AppShell from './layouts/AppShell'
+
+const settingsSections = [
+  { id: 'general', label: 'General' },
+  { id: 'agents', label: 'Agentes' },
+  { id: 'models', label: 'Modelos y proveedores' },
+  { id: 'mcp', label: 'MCP' },
+] as const
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [activeSection, setActiveSection] = useState<'general' | 'mcp'>('general')
-  const closeButton = useRef<HTMLButtonElement>(null)
+  const [activeSection, setActiveSection] =
+    useState<(typeof settingsSections)[number]['id']>('general')
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    const opener = document.activeElement
-    closeButton.current?.focus()
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const activeElement = document.activeElement
+    const opener = activeElement instanceof HTMLElement ? activeElement : null
+    if (!dialog.open) dialog.showModal()
+    closeButtonRef.current?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') onClose()
@@ -17,72 +33,92 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
     window.addEventListener('keydown', handleKeyDown)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
-      if (opener instanceof HTMLElement) opener.focus()
+      if (dialog.open) dialog.close()
+      if (opener?.isConnected) opener.focus()
     }
   }, [onClose])
 
   return (
-    <div
-      className="fixed inset-0 z-10 grid place-items-center bg-black/70 p-6"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
+    <dialog
+      aria-labelledby="settings-title"
+      className="settings-dialog grid h-[560px] w-[760px] max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
+      ref={dialogRef}
     >
-      <section
-        aria-labelledby="settings-title"
-        aria-modal="true"
-        className="grid max-h-[85vh] w-full max-w-4xl grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
-        role="dialog"
-      >
-        <header className="flex items-center justify-between border-b border-line px-5 py-4">
+      <header className="flex items-center justify-between border-b border-line px-5 py-4">
+        <div>
           <h2 className="font-serif text-2xl" id="settings-title">
             Configuración
           </h2>
-          <button
-            aria-label="Cerrar configuración"
-            className="rounded border border-line px-3 py-2 text-xs hover:bg-surface-hover"
-            onClick={onClose}
-            ref={closeButton}
-            type="button"
-          >
-            Cerrar
-          </button>
-        </header>
-        <div className="grid min-h-0 md:grid-cols-[178px_1fr]">
-          <nav
-            aria-label="Secciones de configuración"
-            className="flex gap-2 overflow-auto border-b border-line p-3 md:flex-col md:border-b-0 md:border-r"
-          >
-            <button
-              aria-current={activeSection === 'general' ? 'page' : undefined}
-              className="rounded px-3 py-2 text-left text-sm text-muted hover:bg-surface-hover aria-[current=page]:bg-surface-raised aria-[current=page]:text-accent"
-              onClick={() => setActiveSection('general')}
-              type="button"
-            >
-              General
-            </button>
-            <button
-              aria-current={activeSection === 'mcp' ? 'page' : undefined}
-              className="rounded px-3 py-2 text-left text-sm text-muted hover:bg-surface-hover aria-[current=page]:bg-surface-raised aria-[current=page]:text-accent"
-              onClick={() => setActiveSection('mcp')}
-              type="button"
-            >
-              MCP
-            </button>
-          </nav>
-          <div className="min-h-0 overflow-auto p-5">
-            {activeSection === 'mcp' ? (
-              <McpSettings />
-            ) : (
-              <section className="grid gap-4">
-                <h3 className="text-sm font-semibold">General</h3>
-                <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
-              </section>
-            )}
-          </div>
+          <p className="mt-1 text-xs text-muted">Ajustes de SzClient</p>
         </div>
-      </section>
-    </div>
+        <button
+          aria-label="Cerrar configuración"
+          className="grid h-8 w-8 place-items-center rounded-[var(--radio-s)] text-muted hover:bg-surface-hover hover:text-text"
+          onClick={onClose}
+          ref={closeButtonRef}
+          type="button"
+        >
+          <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" strokeWidth="2" />
+          </svg>
+        </button>
+      </header>
+      <div className="grid min-h-0 grid-cols-[178px_1fr]">
+        <nav
+          aria-label="Secciones de configuración"
+          className="flex min-h-0 flex-col gap-1 overflow-auto border-r border-line p-3"
+        >
+          {settingsSections.map((section) => (
+            <button
+              aria-pressed={activeSection === section.id}
+              className="min-h-8 rounded-[var(--radio-s)] px-3 py-2 text-left text-xs text-muted hover:bg-surface-hover aria-pressed:bg-accent/10 aria-pressed:text-accent"
+              key={section.id}
+              onClick={() => setActiveSection(section.id)}
+              type="button"
+            >
+              {section.label}
+            </button>
+          ))}
+        </nav>
+        <div className="min-h-0 overflow-auto p-5">
+          {activeSection === 'mcp' ? (
+            <McpSettings />
+          ) : activeSection === 'agents' ? (
+            <section className="grid content-start gap-4">
+              <div>
+                <h3 className="text-sm font-semibold">Agentes</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  La creación y administración de agentes estará disponible aquí.
+                </p>
+              </div>
+              <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
+                Los agentes configurados aparecerán en esta sección.
+              </div>
+              <button
+                className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
+                disabled
+                type="button"
+              >
+                Crear agente
+              </button>
+            </section>
+          ) : activeSection === 'models' ? (
+            <section className="grid content-start gap-3">
+              <h3 className="text-sm font-semibold">Modelos y proveedores</h3>
+              <p className="text-sm leading-relaxed text-muted">
+                El modelo se selecciona desde el cuadro de mensaje de cada conversación. La
+                configuración de proveedores estará disponible aquí.
+              </p>
+            </section>
+          ) : (
+            <section className="grid content-start gap-4">
+              <h3 className="text-sm font-semibold">General</h3>
+              <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
+            </section>
+          )}
+        </div>
+      </div>
+    </dialog>
   )
 }
 
@@ -92,19 +128,13 @@ function App() {
 
   return (
     <>
-      <main className="grid min-h-screen place-content-center gap-3 text-center">
-        <h1 className="font-serif text-2xl tracking-[-.02em]">
-          <span className="text-accent">✦</span> SzClient
-        </h1>
-        <p className="text-sm text-muted">Entorno listo.</p>
-        <button
-          className="mx-auto mt-2 rounded border border-line bg-surface px-4 py-2 text-sm hover:bg-surface-hover"
-          onClick={() => setSettingsOpen(true)}
-          type="button"
-        >
-          Configuración
-        </button>
-      </main>
+      <Routes>
+        <Route element={<AppShell onOpenSettings={() => setSettingsOpen(true)} />}>
+          <Route index element={<Navigate replace to="/chat" />} />
+          <Route element={<ChatPage />} path="/chat" />
+          <Route path="*" element={<Navigate replace to="/chat" />} />
+        </Route>
+      </Routes>
       {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </>
   )
