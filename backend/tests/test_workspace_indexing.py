@@ -46,11 +46,31 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
         "<html><body>Searchable HTML content.</body></html>", encoding="utf-8"
     )
     (root / ".env").write_text("API_KEY=secret", encoding="utf-8")
-    (root / "excluded.pdf").write_bytes(b"not indexed")
-    (root / "excluded.docx").write_bytes(b"not indexed")
+    (root / "document.pdf").write_bytes(b"PDF fixture")
+    document = Document()
+    document.add_paragraph("Searchable DOCX content.")
+    document.save(root / "document.docx")
+    (root / "binary.exe").write_bytes(b"excluded binary")
     with client.app.state.testing_session() as db:
         workspace, user = _create_workspace(db, root)
         provider = FakeProvider()
+        monkeypatch.setattr(
+            indexing,
+            "PdfReader",
+            lambda path: type(
+                "Reader",
+                (),
+                {
+                    "pages": [
+                        type(
+                            "Page",
+                            (),
+                            {"extract_text": lambda self: "Searchable PDF content."},
+                        )()
+                    ]
+                },
+            )(),
+        )
         monkeypatch.setattr(
             indexing,
             "build_provider_registry",
@@ -86,23 +106,31 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
             settings,
         )
         assert first == {
-            "files_indexed": 1,
+            "files_indexed": 3,
             "files_unchanged": 0,
             "files_skipped": 0,
             "files_removed": 0,
-            "chunks_indexed": 1,
+            "chunks_indexed": 3,
         }
-        assert provider.inputs == ["Searchable HTML content.", "search query"]
+        assert set(provider.inputs) == {
+            "Searchable HTML content.",
+            "Searchable DOCX content.",
+            "Searchable PDF content.",
+            "search query",
+        }
         assert {result["source"] for result in results} == {
             "workspace",
             "global",
             "memory",
         }
-        workspace_result = next(
+        workspace_results = [
             result for result in results if result["source"] == "workspace"
-        )
-        assert workspace_result["path"] == "page.html"
-        assert "Searchable HTML content." in workspace_result["content"]
+        ]
+        assert {result["path"] for result in workspace_results} == {
+            "page.html",
+            "document.pdf",
+            "document.docx",
+        }
         embed_calls = len(provider.inputs)
 
         second = indexing.index_workspace(
@@ -110,7 +138,7 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
         )
 
     assert second["files_indexed"] == 0
-    assert second["files_unchanged"] == 1
+    assert second["files_unchanged"] == 3
     assert len(provider.inputs) == embed_calls
 
     with client.app.state.testing_session() as db:

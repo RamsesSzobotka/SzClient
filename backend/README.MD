@@ -85,8 +85,7 @@ Las operaciones de archivos autenticadas usan rutas relativas al workspace:
 Las escrituras son atómicas y solo se confirman si también se registra su cambio. Las operaciones
 rechazan rutas fuera de la raíz, symlinks y archivos excluidos por `indexing` en
 `core/config/config.json`. La indexación extrae texto plano UTF-8, PDF, DOCX y HTML de hasta 1 MB.
-Las exclusiones configuradas prevalecen: PDF y DOCX permanecen excluidos por defecto en el JSON
-actual; se indexarán si se retiran de `exclude_extensions`.
+Las exclusiones configuradas prevalecen; el JSON actual permite indexar PDF y DOCX.
 
 La API autenticada `/chats` permite crear y listar conversaciones, actualizar su título y workspace,
 eliminar conversaciones y consultar `GET /chats/{id}/messages`. Cada mensaje conserva rol,
