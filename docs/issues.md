@@ -244,11 +244,13 @@ excluidos nunca se indexan; la búsqueda devuelve fragmentos con su origen.
 
 ### [SZ-14](https://github.com/RamsesSzobotka/SzClient/issues/14) · Base del frontend y AppShell
 **Objetivo:** estructura navegable con la identidad visual definida.
-**Alcance:** tokens en `src/index.css` mapeados a Tailwind; `AppShell` con sidebar, cabecera y toggle
-de contexto; rutas `/chat`, `/workspaces`, `/agents`, `/models`; `client.ts` con `VITE_API_URL`;
-cliente HTTP tipado con errores normalizados.
-**Criterios:** la app abre en español, tema oscuro y acento menta; el sidebar colapsa a 68px y el
-estado se conserva; no hay URLs hardcodeadas.
+**Alcance:** tokens en `src/index.css` mapeados a Tailwind; `AppShell` con sidebar de nuevo chat,
+historial desplazable, cabecera con selector de proyecto y toggle de contexto; ruta de trabajo
+`/chat`; modal de configuración; `client.ts` con `VITE_API_URL` y cliente HTTP tipado con errores
+normalizados.
+**Criterios:** la app abre en español, tema oscuro y acento menta; un chat nuevo empieza sin proyecto;
+el sidebar colapsa a 68px y conserva el estado; el modelo se selecciona desde el composer y los
+agentes se administran en Configuración; no hay URLs hardcodeadas.
 **Depende de:** SZ-01
 
 ### [SZ-15](https://github.com/RamsesSzobotka/SzClient/issues/15) · Chat
@@ -278,18 +280,21 @@ completo y es seleccionable; tras decidir, la tarjeta desaparece.
 **Depende de:** SZ-09, SZ-15
 
 ### [SZ-18](https://github.com/RamsesSzobotka/SzClient/issues/18) · Configuración y workspaces
-**Objetivo:** pantallas de administración del proyecto.
-**Alcance:** modal de configuración fijo de dos paneles (General, Modelos y proveedores, MCP); selector
-de carpeta del sistema; acciones de abrir carpeta y reconectar workspace; pantalla de workspaces.
+**Objetivo:** configuración y asociación de proyectos a conversaciones.
+**Alcance:** modal de configuración fijo de dos paneles (General, Agentes, Modelos y proveedores,
+MCP); selector de proyecto en el chat que asigna el proyecto a esa conversación; selector de carpeta
+del sistema y acciones de abrir carpeta y reconectar workspace. No hay pantalla independiente de
+workspaces.
 **Criterios:** agregar una sección de configuración es agregar una entrada; las credenciales se
 guardan en el backend y no se exponen; el selector permite elegir carpeta existente o crear una
 nueva.
 **Depende de:** SZ-04, SZ-05, SZ-14
 
-### [SZ-19](https://github.com/RamsesSzobotka/SzClient/issues/19) · Pantallas de agentes y modelos
+### [SZ-19](https://github.com/RamsesSzobotka/SzClient/issues/19) · Administración de agentes y modelos
 **Objetivo:** administrar agentes y elegir modelo.
-**Alcance:** listado y editor de agentes; creación por descripción en lenguaje natural con
-confirmación antes de guardar; selector de modelos agrupados en local y cloud; pantalla de modelos.
+**Alcance:** listado y editor de agentes dentro de Configuración; creación por descripción en
+lenguaje natural con confirmación antes de guardar; selector de modelos agrupados en local y cloud
+dentro del composer del chat. No hay pantalla independiente de agentes o modelos.
 **Criterios:** la configuración propuesta por el modelo es editable antes de guardarse; el modelo
 seleccionado en el composer se mantiene al cambiar de chat.
 **Depende de:** SZ-10, SZ-14

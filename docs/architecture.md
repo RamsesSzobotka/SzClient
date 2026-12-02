@@ -148,9 +148,9 @@ APIs externas, y no contiene lógica de negocio.
 | `src/lib/` | Funciones puras y configuración. `config.ts` es el **único** archivo que lee variables de entorno; el resto importa `config`. |
 | `src/types/` | Tipos generados desde `/openapi.json` del backend. No se editan a mano. |
 
-**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (rutas `/chat`,
-`/workspaces`, `/agents`, `/models`, `/settings`), TanStack Query para estado de servidor y
-Zustand solo si aparece estado global compartido. Tipos generados con `openapi-typescript`.
+**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (ruta `/chat`; la
+configuración se presenta en un modal), TanStack Query para estado de servidor y Zustand solo si
+aparece estado global compartido. Tipos generados con `openapi-typescript`.
 
 **Aislamiento entre features:** una feature nunca importa de otra feature; lo compartido sube a
 `components/`, `hooks/` o `lib/`.

@@ -29,7 +29,10 @@ src/
 
 - Features never import from other features. Shared code moves to `components/`, `hooks/` or `lib/`.
 - A feature owns its components, its API module usage and its local types.
-- Routes: `/chat`, `/workspaces`, `/agents`, `/models`, `/settings`, mounted inside the AppShell.
+- `/chat` is the work area. Conversations live in the sidebar history, and a project is attached to
+  the current chat rather than opened as a separate screen.
+- Model selection lives in the chat composer. Agent administration lives in the Settings dialog.
+- Do not add standalone `/workspaces`, `/agents`, `/models` or `/settings` pages.
 - Read the full responsibility table in `docs/architecture.md` before adding a folder.
 
 ## Boundary — non-negotiable

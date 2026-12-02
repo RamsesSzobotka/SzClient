@@ -1,48 +1,25 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useNavigate } from 'react-router-dom'
 
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
 
-const navigationItems = [
-  { to: '/chat', label: 'Chat', icon: 'chat' },
-  { to: '/workspaces', label: 'Espacios de trabajo', icon: 'workspace' },
-  { to: '/agents', label: 'Agentes', icon: 'agents' },
-  { to: '/models', label: 'Modelos', icon: 'models' },
+const chatSessions = [
+  { id: 'conversation-1', title: 'Conversación 1' },
+  { id: 'conversation-2', title: 'Conversación 2' },
+  { id: 'conversation-3', title: 'Conversación 3' },
+  { id: 'conversation-4', title: 'Conversación 4' },
+  { id: 'conversation-5', title: 'Conversación 5' },
+  { id: 'conversation-6', title: 'Conversación 6' },
+  { id: 'conversation-7', title: 'Conversación 7' },
+  { id: 'conversation-8', title: 'Conversación 8' },
+  { id: 'conversation-9', title: 'Conversación 9' },
+  { id: 'conversation-10', title: 'Conversación 10' },
+  { id: 'conversation-11', title: 'Conversación 11' },
+  { id: 'conversation-12', title: 'Conversación 12' },
 ] as const
 
-const pageTitles: Record<(typeof navigationItems)[number]['to'], string> = {
-  '/chat': 'Chat',
-  '/workspaces': 'Espacios de trabajo',
-  '/agents': 'Agentes',
-  '/models': 'Modelos',
-}
-
-function NavigationIcon({ name }: { name: (typeof navigationItems)[number]['icon'] | 'plus' | 'settings' }) {
+function NavigationIcon({ name }: { name: 'plus' | 'settings' }) {
   const paths = {
-    chat: (
-      <>
-        <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.6A7.5 7.5 0 1 1 20 11.5Z" />
-        <path d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01" />
-      </>
-    ),
-    workspace: (
-      <>
-        <rect x="3" y="6" width="18" height="14" rx="2" />
-        <path d="M8 6V4h8v2M3 11h18M10 11v2h4v-2" />
-      </>
-    ),
-    agents: (
-      <>
-        <circle cx="9" cy="8" r="3" />
-        <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.2a3 3 0 0 1 0 5.6M17 14a5 5 0 0 1 4 5v1" />
-      </>
-    ),
-    models: (
-      <>
-        <rect x="4" y="4" width="16" height="16" rx="2" />
-        <path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
-      </>
-    ),
     plus: <path d="M12 5v14M5 12h14" />,
     settings: (
       <>
@@ -69,37 +46,48 @@ function NavigationIcon({ name }: { name: (typeof navigationItems)[number]['icon
 }
 
 function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const location = useLocation()
+  const navigate = useNavigate()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true',
   )
+  const [activeChatId, setActiveChatId] = useState<string | null>(null)
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(true)
 
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed))
   }, [sidebarCollapsed])
 
-  const route = location.pathname as keyof typeof pageTitles
-  const showContext = route === '/chat' || route === '/workspaces'
+  function startNewChat() {
+    setActiveChatId(null)
+    setProjectPickerOpen(false)
+    navigate('/chat')
+  }
+
+  function openChat(chatId: string) {
+    setActiveChatId(chatId)
+    setProjectPickerOpen(false)
+    navigate('/chat')
+  }
 
   return (
     <div
       className="grid h-screen min-h-[700px] min-w-[1024px] overflow-hidden bg-bg"
       id="app-shell"
       style={{
-        gridTemplateColumns: `${sidebarCollapsed ? '68px' : '264px'} minmax(0, 1fr) ${showContext && contextOpen ? '264px' : '0px'}`,
+        gridTemplateColumns: `${sidebarCollapsed ? '68px' : '264px'} minmax(0, 1fr) ${contextOpen ? '264px' : '0px'}`,
       }}
     >
       <aside className="flex min-h-0 flex-col overflow-hidden border-r border-line bg-surface">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-3">
-          <NavLink
-            aria-label="SzAI, ir al chat"
+          <div
+            aria-label="SzAI"
+            role="img"
             className="flex min-w-0 items-center gap-2 font-serif text-[19px] tracking-[-.02em] text-text"
-            to="/chat"
           >
             <span className="text-accent">✦</span>
             {!sidebarCollapsed && <span>SzAI</span>}
-          </NavLink>
+          </div>
           <button
             aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
             className="grid h-7 w-7 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-text"
@@ -113,40 +101,51 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
           </button>
         </div>
 
-        <div className="grid gap-3 p-3">
-          <NavLink
+        <div className="shrink-0 p-3">
+          <button
             aria-label="Nuevo chat"
-            className="flex h-10 items-center justify-center gap-2 rounded-[var(--radio)] border border-accent/30 bg-accent/10 px-2 text-sm font-semibold text-accent transition-colors hover:bg-accent/15 active:scale-[.98]"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-[var(--radio)] border border-accent/30 bg-accent/10 px-2 text-sm font-semibold text-accent transition-colors hover:bg-accent/15 active:scale-[.98]"
+            onClick={startNewChat}
             title={sidebarCollapsed ? 'Nuevo chat' : undefined}
-            to="/chat"
+            type="button"
           >
             <NavigationIcon name="plus" />
             {!sidebarCollapsed && <span>Nuevo chat</span>}
-          </NavLink>
-
-          <nav aria-label="Navegación principal" className="grid gap-1">
-            {navigationItems.map((item) => (
-              <NavLink
-                aria-label={sidebarCollapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  `flex h-[38px] items-center gap-3 rounded-[var(--radio-s)] px-3 text-[13px] transition-colors hover:bg-surface-hover ${
-                    isActive
-                      ? 'bg-surface-raised text-text'
-                      : 'text-muted'
-                  } ${sidebarCollapsed ? 'justify-center px-0' : ''}`
-                }
-                key={item.to}
-                title={sidebarCollapsed ? item.label : undefined}
-                to={item.to}
-              >
-                <NavigationIcon name={item.icon} />
-                {!sidebarCollapsed && <span>{item.label}</span>}
-              </NavLink>
-            ))}
-          </nav>
+          </button>
         </div>
 
-        <div className="mt-auto border-t border-line p-3">
+        {!sidebarCollapsed && (
+          <div className="sidebar-history min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+            <h2 className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[.12em] text-muted">
+              Historial de chats
+            </h2>
+            <nav aria-label="Historial de chats" className="grid gap-1">
+              {chatSessions.map((chat) => (
+                <button
+                  aria-pressed={activeChatId === chat.id}
+                  className={`flex h-[38px] min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-left text-[13px] transition-colors hover:bg-surface-hover ${
+                    activeChatId === chat.id
+                      ? 'bg-surface-raised text-text'
+                      : 'text-muted'
+                  }`}
+                  key={chat.id}
+                  onClick={() => openChat(chat.id)}
+                  type="button"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      activeChatId === chat.id ? 'bg-accent' : 'bg-muted'
+                    }`}
+                  />
+                  <span className="truncate">{chat.title}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
+
+        <div className="mt-auto shrink-0 border-t border-line p-3">
           <button
             aria-label="Configuración"
             className={`flex h-[38px] w-full items-center gap-3 rounded-[var(--radio-s)] px-3 text-[13px] text-muted transition-colors hover:bg-surface-hover hover:text-text ${
@@ -163,38 +162,63 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-col">
-        <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-[var(--pad-panel)]">
-          <h1 className="truncate text-[13px] font-medium text-muted">
-            {pageTitles[route] ?? 'SzAI'}
-          </h1>
-          <div
-            aria-label="Espacio de trabajo seleccionado"
-            className="workspace-chip flex max-w-[320px] items-center gap-2 truncate rounded-[var(--radio)] border border-line bg-surface px-3 py-2 text-xs text-muted"
-            role="status"
-          >
-            <span className="truncate">Sin proyecto seleccionado</span>
+        <header className="relative grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line px-[var(--pad-panel)]">
+          <h1 className="truncate text-[13px] font-medium text-muted">Chat</h1>
+          <div className="project-selector flex max-w-[320px] items-center">
+            <button
+              aria-expanded={projectPickerOpen}
+              aria-controls="project-picker"
+              aria-label="Proyecto de esta conversación: sin proyecto"
+              className="h-9 min-w-0 truncate rounded-l-[var(--radio-s)] border border-line bg-surface px-3 text-xs text-muted transition-colors hover:bg-surface-hover"
+              onClick={() => setProjectPickerOpen((open) => !open)}
+              type="button"
+            >
+              Sin proyecto
+            </button>
+            <button
+              aria-expanded={projectPickerOpen}
+              aria-controls="project-picker"
+              aria-label={projectPickerOpen ? 'Cerrar selector de proyecto' : 'Seleccionar proyecto'}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-r-[var(--radio-s)] border border-l-0 border-line bg-surface text-muted transition-colors hover:bg-surface-hover"
+              onClick={() => setProjectPickerOpen((open) => !open)}
+              type="button"
+            >
+              <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+              </svg>
+            </button>
           </div>
           <div className="flex justify-end">
-            {showContext && (
-              <button
-                aria-expanded={contextOpen}
-                aria-label={contextOpen ? 'Ocultar contexto' : 'Mostrar contexto'}
-                className={`flex h-9 items-center gap-2 rounded-[var(--radio-s)] border px-3 text-xs transition-colors ${
-                  contextOpen
-                    ? 'border-accent bg-accent text-send-text hover:bg-send-hover'
-                    : 'border-line bg-surface-raised text-muted hover:bg-surface-hover'
-                }`}
-                onClick={() => setContextOpen((open) => !open)}
-                title={contextOpen ? 'Ocultar contexto' : 'Mostrar contexto'}
-                type="button"
-              >
-                <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <rect height="16" rx="2" strokeWidth="1.8" width="18" x="3" y="4" />
-                  <path d={contextOpen ? 'M15 4v16' : 'M9 4v16'} strokeLinecap="round" strokeWidth="1.8" />
-                </svg>
-                <span className="context-label">Contexto</span>
-              </button>
-            )}
+            <button
+              aria-expanded={contextOpen}
+              aria-label={contextOpen ? 'Ocultar contexto' : 'Mostrar contexto'}
+              className={`flex h-9 items-center gap-2 rounded-[var(--radio-s)] border px-3 text-xs transition-colors ${
+                contextOpen
+                  ? 'border-accent bg-accent text-send-text hover:bg-send-hover'
+                  : 'border-line bg-surface-raised text-muted hover:bg-surface-hover'
+              }`}
+              onClick={() => setContextOpen((open) => !open)}
+              title={contextOpen ? 'Ocultar contexto' : 'Mostrar contexto'}
+              type="button"
+            >
+              <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <rect height="16" rx="2" strokeWidth="1.8" width="18" x="3" y="4" />
+                <path d={contextOpen ? 'M15 4v16' : 'M9 4v16'} strokeLinecap="round" strokeWidth="1.8" />
+              </svg>
+              <span className="context-label">Contexto</span>
+            </button>
+          </div>
+          <div
+            aria-label="Selector de proyecto"
+            className="absolute left-1/2 top-[52px] z-10 w-[280px] -translate-x-1/2 rounded-[var(--radio)] border border-line bg-surface-raised p-4 shadow-xl"
+            hidden={!projectPickerOpen}
+            id="project-picker"
+            role="status"
+          >
+            <p className="text-sm font-medium text-text">Asocia un proyecto a esta conversación</p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              El selector de proyectos estará disponible en una próxima actualización.
+            </p>
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-auto">
@@ -202,7 +226,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
         </div>
       </div>
 
-      {showContext && contextOpen && (
+      {contextOpen && (
         <aside aria-label="Panel de contexto" className="min-h-0 overflow-auto border-l border-line bg-surface px-[var(--pad-panel)] py-5">
           <h2 className="mb-5 text-[13px] font-semibold uppercase tracking-[.08em] text-text">Contexto</h2>
           <section aria-labelledby="context-project-title">
@@ -210,7 +234,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
               Proyecto
             </h3>
             <p className="mt-3 text-xs leading-relaxed text-muted">
-              Selecciona un workspace para ver su contexto.
+              Esta conversación aún no tiene un proyecto asignado.
             </p>
           </section>
         </aside>

@@ -67,26 +67,31 @@ Window minimum **1024×700**. No mobile layouts, no touch adaptations, no drawer
 - Sidebar collapsed: `68px`. Context hidden: `0px`. Both variants combine.
 - Only the message list scrolls (`flex: 1, min-height: 0, overflow-y: auto`); the composer never
   leaves the viewport.
-- Context panel appears in `/chat` and `/workspaces`. Other routes use two columns.
-- One adaptation only: under 1180px the workspace chip narrows to 220px and the Context button
+- A chat session may have a project attached. New chat starts without one; the project selector
+  belongs to that conversation. The context panel appears in `/chat`.
+- One adaptation only: under 1180px the project selector narrows to 220px and the Context button
   drops its label. Below 1024 the layout is not supported.
 
 ## Shell ownership
 
 `AppShell` owns the sidebar, the header and the context toggle. The header shows the page title on
-the left and the workspace chip + Context button on the right. Pages never re-implement them.
+the left, the current conversation's project selector in the center and the Context button on the
+right. Pages never re-implement them.
 
 ## Components
 
 ### Sidebar
 Brand `✦` in `--accent`. Collapse button top-right (28px, 4px radius). "Nuevo chat" full width,
 40px, 6px radius, mint tint `rgba(141,225,208,.08)`, border `.32`, text `--accent`, weight 650.
-Chat items 38px, 4px radius, `--muted` 13px with a 6px dot; active: `--surface-raised` + filled dot
-with mint glow. Delete 28px, hidden until item hover/focus. Settings button pinned at the bottom.
+The chat history sits below "Nuevo chat", fills the remaining sidebar height and scrolls
+independently. Chat items are 38px, 4px radius, `--muted` 13px with a 6px dot; active:
+`--surface-raised` + filled dot with mint glow. Settings button pinned at the bottom. There are no
+separate Chat, Workspaces, Agents or Models navigation items.
 
 ### Header
-`1fr auto 1fr`, 56px, bottom border. Centered workspace chip: segmented rectangle, 6px radius, two
-buttons split by a 1px border. Context button 36px, 4px radius, `--surface-raised`;
+`1fr auto 1fr`, 56px, bottom border. Centered project selector for the current conversation:
+segmented rectangle, 6px radius, two buttons split by a 1px border. A new chat shows "Sin proyecto".
+Context button 36px, 4px radius, `--surface-raised`;
 `aria-expanded="true"` paints it `--accent`.
 
 ### Messages
@@ -163,17 +168,21 @@ Two panes inside:
 ```
 ┌──────────────┬─────────────────────────────┐
 │ General      │  Tema                       │
-│ Modelos      │  ( ) Oscuro   ( ) Oscuro    │
+│ Agentes      │  Gestión de agentes        │
+│ Modelos      │  Proveedores                │
 │ MCP          │                             │
 └──────────────┴─────────────────────────────┘
 ```
 
 - Left nav 178px lists section names; active item mint tint `rgba(141,225,208,.09)`.
 - Right pane shows the configurables for the selected section, with its own scroll.
-- Sections are data, not markup: `Apariencia` (tema oscuro, fijo), `Modelos y proveedores`
-  (Ollama local, cloud, credenciales guardadas en el backend), `MCP` (servidores y estado).
+- Sections are data, not markup: `General` (tema oscuro e idioma, fijos), `Agentes` (administración),
+  `Modelos y proveedores` (Ollama local, cloud, credenciales guardadas en el backend), `MCP`
+  (servidores y estado).
+- Model selection belongs to the chat composer below the input, not a standalone screen or settings
+  section.
 - A new section is a new array entry; no layout change.
-- `Esc` closes, focus is trapped and returned. Agents are not configured here.
+- `Esc` closes, focus is trapped and returned.
 
 ### DiffDialog
 480px dialog, 10px radius: file name header, unified diff in mono 10.5px, `+` lines `--diff-add`,
