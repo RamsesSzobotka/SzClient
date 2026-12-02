@@ -167,6 +167,8 @@ resuelve. Cada intento queda como mensaje `tool` del chat. Faltan los eventos `t
 loop de herramientas (SZ-11) y la tarjeta de la interfaz (SZ-17).
 
 ### [SZ-10](https://github.com/RamsesSzobotka/SzClient/issues/10) · Agentes
+**Estado:** cerrado · PR #35
+
 **Objetivo:** crear y administrar agentes especializados.
 **Alcance:** CRUD de agentes con id, nombre, descripción, especialidad, system prompt, herramientas
 permitidas, fecha y estado; creación a partir de una descripción en lenguaje natural (el modelo
