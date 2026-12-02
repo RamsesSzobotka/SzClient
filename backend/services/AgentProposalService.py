@@ -14,9 +14,16 @@ from services.AgentService import (
     AgentValidationError,
     validate_allowed_tools,
 )
+from services.ToolCatalog import TOOLS
 
 
 PROPOSAL_PROMPT_PATH = Path("core/config/agents/agentProposal.md")
+
+
+def _tools_section() -> str:
+    return "\n".join(
+        f"- {name}: {TOOLS[name].description}" for name in sorted(REGISTERED_TOOLS)
+    )
 
 
 def _proposal_prompt() -> str:
@@ -28,9 +35,7 @@ def _proposal_prompt() -> str:
         raise RuntimeError(
             "No se encontró el prompt de propuesta de agentes."
         ) from error
-    return template.replace(
-        "{tools}", ", ".join(sorted(REGISTERED_TOOLS))
-    )
+    return template.replace("{tools}", _tools_section())
 
 
 def _extract_json(text: str) -> dict[str, object]:

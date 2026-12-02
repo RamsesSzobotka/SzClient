@@ -145,6 +145,46 @@ class AgentAuthorizationDecisionRequest(BaseModel):
         return reason.strip() or None
 
 
+class ToolSummary(BaseModel):
+    name: str
+    description: str
+    requires_approval: bool
+    available_to_subagents: bool
+
+
+class AgentPermissionResponse(BaseModel):
+    agent_id: str
+    name: str
+    description: str
+    agent_type: Literal["main", "specialized"]
+    enabled: bool
+    allowed_tools: list[str]
+    allowed_mcp: list[str]
+
+
+class AgentPermissionsUpdate(BaseModel):
+    allowed_tools: list[str]
+
+    @field_validator("allowed_tools")
+    @classmethod
+    def clean_tool_names(cls, values: list[str]) -> list[str]:
+        return _clean_names(values)
+
+
+class AgentPermissionsChange(BaseModel):
+    agent_id: str
+    name: str
+    agent_type: Literal["main", "specialized"]
+    allowed_tools: list[str]
+    added: list[str]
+    removed: list[str]
+
+
+class AgentPermissionsResponse(BaseModel):
+    agents: list[AgentPermissionResponse]
+    tools: list[ToolSummary]
+
+
 class AgentAuthorizationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -26,32 +26,27 @@ from models.AgentModel import (
     AgentAuthorizationDecisionRequest,
     AgentChangeResponse,
     AgentCreate,
+    AgentPermissionResponse,
+    AgentPermissionsChange,
+    AgentPermissionsUpdate,
     AgentResponse,
     AgentSummary,
     AgentUpdate,
+    ToolSummary,
 )
 from services.ChatService import get_user_chat
+from services.ToolCatalog import TOOLS
 
 
 logger = logging.getLogger(__name__)
 
 REGISTERED_TOOLS = frozenset(
-    {
-        "list_files",
-        "read_file",
-        "write_file",
-        "edit_file",
-        "delete_file",
-        "create_directory",
-        "search_files",
-        "search_in_files",
-        "run_command",
-    }
+    name for name, spec in TOOLS.items() if not spec.agent_management
 )
 AGENT_MANAGEMENT_TOOLS = frozenset(
-    {"propose_agent", "create_agent", "update_agent", "delete_agent"}
+    name for name, spec in TOOLS.items() if spec.agent_management
 )
-ALLOWED_TOOLS = REGISTERED_TOOLS | AGENT_MANAGEMENT_TOOLS
+ALLOWED_TOOLS = frozenset(TOOLS)
 TOOL_NAMES_BY_ACTION = {
     "create": "create_agent",
     "update": "update_agent",
@@ -210,6 +205,53 @@ def serialize_agent(db: Session, agent: Agent) -> AgentResponse:
 
 def get_agent(db: Session, agent_id: str) -> Agent:
     return _require_agent(db, agent_id)
+
+
+def list_tools() -> list[ToolSummary]:
+    return [
+        ToolSummary(
+            name=spec.name,
+            description=spec.description,
+            requires_approval=spec.requires_approval,
+            available_to_subagents=not spec.agent_management,
+        )
+        for spec in sorted(TOOLS.values(), key=lambda spec: spec.name)
+    ]
+
+
+def list_permissions(db: Session) -> list[AgentPermissionResponse]:
+    permissions: list[AgentPermissionResponse] = []
+    for agent in list_agents(db):
+        config = _config(db, agent.id)
+        permissions.append(
+            AgentPermissionResponse(
+                agent_id=agent.id,
+                name=agent.name,
+                description=agent.description,
+                agent_type=agent.agent_type,
+                enabled=agent.enabled,
+                allowed_tools=list(config.allowed_tools) if config else [],
+                allowed_mcp=list(config.allowed_mcp) if config else [],
+            )
+        )
+    return permissions
+
+
+def update_permissions(
+    db: Session, agent_id: str, payload: AgentPermissionsUpdate
+) -> AgentPermissionsChange:
+    agent = _require_agent(db, agent_id)
+    current = _allowed_tools(db, agent)
+    agent = update_agent(db, agent.id, AgentUpdate(allowed_tools=payload.allowed_tools))
+    allowed = _allowed_tools(db, agent)
+    return AgentPermissionsChange(
+        agent_id=agent.id,
+        name=agent.name,
+        agent_type=agent.agent_type,
+        allowed_tools=allowed,
+        added=sorted(set(allowed) - set(current)),
+        removed=sorted(set(current) - set(allowed)),
+    )
 
 
 def create_agent(db: Session, payload: AgentCreate) -> Agent:

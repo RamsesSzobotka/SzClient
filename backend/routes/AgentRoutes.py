@@ -6,12 +6,14 @@ from controllers.AgentController import (
     decide_agent_authorization,
     delete_agent,
     get_agent,
+    get_permissions,
     list_agents,
     propose_agent,
     request_create,
     request_delete,
     request_update,
     update_agent,
+    update_permissions,
 )
 from core.db.database import get_db
 from core.db.models import User
@@ -22,6 +24,9 @@ from models.AgentModel import (
     AgentChangeResponse,
     AgentCreate,
     AgentCreateRequest,
+    AgentPermissionsChange,
+    AgentPermissionsResponse,
+    AgentPermissionsUpdate,
     AgentProposalRequest,
     AgentResponse,
     AgentSummary,
@@ -39,6 +44,22 @@ router = APIRouter(
 @router.get("/agents", response_model=list[AgentSummary])
 def list_endpoint(db: Session = Depends(get_db)) -> list[AgentSummary]:
     return list_agents(db)
+
+
+@router.get("/agent-permissions", response_model=AgentPermissionsResponse)
+def permissions_endpoint(db: Session = Depends(get_db)) -> AgentPermissionsResponse:
+    return get_permissions(db)
+
+
+@router.put(
+    "/agents/{agent_id}/permissions", response_model=AgentPermissionsChange
+)
+def update_permissions_endpoint(
+    agent_id: str,
+    payload: AgentPermissionsUpdate,
+    db: Session = Depends(get_db),
+) -> AgentPermissionsChange:
+    return update_permissions(db, agent_id, payload)
 
 
 @router.post(

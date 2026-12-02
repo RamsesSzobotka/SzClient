@@ -178,7 +178,9 @@ herramientas permitidas se validan contra las registradas; el CRUD funciona desd
 **Depende de:** SZ-03, SZ-05
 
 **Nota (backend):** `GET/POST/PATCH/DELETE /agents` administra agentes y su system prompt en
-Markdown; `POST /agents/proposals` genera una configuración editable con el modelo elegido. Las
+Markdown; `POST /agents/proposals` genera una configuración editable con el modelo elegido.
+`GET /agent-permissions` y `PUT /agents/{id}/permissions` permiten a la interfaz ver y cambiar las
+herramientas de cada agente (incluidos los principales) sin tocar `config.json`. Las
 tools del chat (`POST/PATCH/DELETE /chats/{chat_id}/agents...`) exigen un agente principal
 habilitado y una aprobación exacta en `agent_authorization_requests`, resuelta con
 `POST /agent-authorizations/{id}/decision`. Los subagentes no pueden recibir tools de administración

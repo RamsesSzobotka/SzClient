@@ -11,16 +11,24 @@ Los agentes son recursos compartidos por el equipo. Se guardan en las tablas `ag
 | `core/config/agents/mainAgents/` | Prompts de los agentes principales |
 | `core/config/agents/agentProposal.md` | Prompt de sistema que usa el modelo para proponer una configuración |
 
+Los prompts se escriben en inglés y no listan herramientas: describen rol, método y límites. Las
+herramientas disponibles se inyectan desde la configuración del agente al construir el request.
+
 El directorio base se configura con `AGENTS_PROMPTS_DIR` (por defecto `core/config/agents`).
 `prompt_path` guarda la ruta relativa a ese directorio; la escritura es atómica y el archivo se
 borra al eliminar el agente.
 
-## Herramientas permitidas
+## Catálogo de herramientas
 
-`allowed_tools` se valida contra el catálogo registrado:
+`services/ToolCatalog.py` es la única definición de cada herramienta: nombre, descripción en
+inglés, esquema JSON de parámetros, si requiere aprobación y si es de administración de agentes.
+`AgentService` deriva de ahí los nombres válidos, así que agregar una herramienta es código, no una
+migración ni un seed.
 
-`list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`, `create_directory`,
-`search_files`, `search_in_files`, `run_command`.
+Herramientas del workspace: `list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`,
+`create_directory`, `search_files`, `search_in_files`, `run_command`.
+
+Herramientas de administración: `propose_agent`, `create_agent`, `update_agent`, `delete_agent`.
 
 Reglas:
 
@@ -40,6 +48,8 @@ Todas las rutas requieren sesión.
 | `GET /agents/{id}` | — | Agente con `system_prompt` leído del archivo |
 | `POST /agents` | `AgentCreate` | Crea el agente, su configuración y el archivo del prompt |
 | `PATCH /agents/{id}` | `AgentUpdate` | Actualiza solo los campos enviados |
+| `GET /agent-permissions` | — | Agentes con `allowed_tools`/`allowed_mcp` más el catálogo de herramientas |
+| `PUT /agents/{id}/permissions` | `{"allowed_tools": [...]}` | Reemplaza las herramientas permitidas y devuelve el cambio |
 | `DELETE /agents/{id}` | — | Elimina el agente y su prompt |
 | `POST /agents/proposals` | `{"description", "model"}` | Pide al modelo una configuración editable; no guarda nada |
 | `POST /chats/{chat_id}/agents` | `{"acting_agent_id", "agent": AgentCreate}` | Solicita crear un subagente |
@@ -52,6 +62,28 @@ Todas las rutas requieren sesión.
 
 La propuesta fuerza `agent_type = "specialized"` y valida las herramientas devueltas por el modelo.
 Si el modelo no devuelve JSON válido o propone herramientas de administración, responde `422`.
+
+## Permisos
+
+`GET /agent-permissions` es la vista para la interfaz: devuelve cada agente con `allowed_tools` y
+`allowed_mcp`, y el catálogo con `description`, `requires_approval` y `available_to_subagents`.
+`*` significa todas las herramientas y solo es válido para un agente principal.
+
+`PUT /agents/{id}/permissions` recibe la lista completa, la valida contra el catálogo según el tipo
+del agente y responde con el resultado y la diferencia:
+
+```json
+{
+  "agent_id": "…",
+  "name": "Plan",
+  "agent_type": "main",
+  "allowed_tools": ["read_file"],
+  "added": [],
+  "removed": ["list_files"]
+}
+```
+
+La diferencia se calcula sobre la lista literal: quitar `*` aparece como `removed: ["*"]`.
 
 ## Flujo de aprobación
 

@@ -25,7 +25,7 @@ SzClient/
 │   │   │   ├── agents/     # Configuración de agentes
 │   │   │   │   ├── mainAgents/ # Prompts de agentes principales (.md)
 │   │   │   │   └── subAgents/  # Prompts de sub-agentes (.md)
-│   │   │   └── config.json # Configuración pública: accesos a tools, MCPs, proveedores, etc.
+│   │   │   └── config.json # Configuración pública: MCPs, proveedores, indexación
 │   │   ├── db/             # SQLAlchemy, sesiones, migraciones y almacenamiento local
 │   │   │   ├── base.py
 │   │   │   ├── database.py
@@ -83,7 +83,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene accesos públicos de agentes, proveedores, MCP y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
+| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene servidores MCP, proveedores y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
 | `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
@@ -252,15 +252,18 @@ y cada ejecución tiene un límite de 120 segundos.
 ## Agentes
 
 Los agentes se guardan en `agents` + `agent_configs` y son compartidos por el equipo. El system
-prompt vive en Markdown bajo `core/config/agents/` y la columna `prompt_path` guarda su ruta
-relativa; `allowed_tools` se valida contra el catálogo registrado (`list_files`, `read_file`,
-`write_file`, `edit_file`, `delete_file`, `create_directory`, `search_files`, `search_in_files`,
-`run_command`). Un subagente no puede incluir `propose_agent`, `create_agent`, `update_agent`,
-`delete_agent` ni el comodín `*`: solo un agente principal habilitado administra subagentes.
+prompt vive en Markdown (en inglés) bajo `core/config/agents/` y la columna `prompt_path` guarda su
+ruta relativa. El prompt describe rol y límites y no lista herramientas: el catálogo
+(`services/ToolCatalog.py`, con nombre, descripción y esquema JSON) es la única fuente, y
+`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente. Un subagente no puede
+incluir `propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni el comodín `*`: solo un
+agente principal habilitado administra subagentes, y así ninguno edita sus propios permisos.
 
 | Operación | Endpoints | Aprobación |
 |---|---|---|
 | CRUD directo (usuario) | `/agents`, `/agents/{id}` | No; el guardado de la interfaz es la confirmación |
+| Ver permisos | `GET /agent-permissions` | No; devuelve agentes, tools y el catálogo |
+| Cambiar permisos | `PUT /agents/{id}/permissions` | No; devuelve qué tools se agregaron y quitaron |
 | Propuesta desde lenguaje natural | `POST /agents/proposals` | No guarda nada |
 | Crear, editar o eliminar subagente desde el chat | `POST /chats/{chat_id}/agents`, `PATCH`/`DELETE /chats/{chat_id}/agents/{id}` | Sí, exacta y de un solo uso |
 
@@ -281,7 +284,8 @@ define URLs por su cuenta: se importa el objeto de configuración del lado corre
 | Dato | Único lugar de definición | Único lugar de lectura |
 |---|---|---|
 | URL y puerto de la API, secretos | `backend/.env` | `backend/core/config/` |
-| Accesos de agentes, tools, MCPs, proveedores | `backend/core/config/config.json` | `backend/core/config/` |
+| Accesos de agentes (tools y MCP permitidos) | Tablas `agent_configs` (`allowed_tools`, `allowed_mcp`) | `backend/services/AgentService.py` |
+| Catálogo de herramientas y servidores MCP | `backend/services/ToolCatalog.py` y `backend/core/config/config.json` (`mcp`) | `backend/services/ToolCatalog.py`, `backend/core/config/` |
 | URL del backend en el cliente | `frontend/.env` (`VITE_API_URL`) | `frontend/src/lib/config.ts` |
 
 Reglas:
@@ -348,16 +352,17 @@ del backend.
 ## Convenciones
 
 1. **Separación estricta**: Controllers no acceden a DB directamente; usan services.
-2. **Config centralizada**: `core/config/config.json` para accesos de agentes (tools y servidores MCP), con el formato de MCP documentado en `backend/docs/mcp.md`. Un servidor MCP puede definirse a mano en ese archivo o desde la pestaña MCP de la aplicación: ambas vías escriben el mismo JSON.
-3. **Prompts en Markdown**: Agents y sub-agents en `.md` dentro de `core/config/agents/`.
-4. **Variables sensibles**: Solo en `.env`, nunca en `config.json` ni código.
-5. **Services puros**: Sin dependencias de framework HTTP; testables aisladamente.
-6. **Frontend sin lógica de negocio**: solo renderiza estado y envía acciones a la API.
-7. **Validación en el backend**: las validaciones del cliente son apoyo de UX, nunca autoridad.
-8. **Idioma de la interfaz**: todo texto visible para el usuario final en español.
-9. **Configuración centralizada**: cada valor se define en su `.env` y se lee desde un único
-   módulo (`core/config/` en backend, `src/lib/config.ts` en frontend). Sin URLs ni rutas
-   hardcodeadas.
+2. **Config centralizada**: `core/config/config.json` para servidores MCP, proveedores e indexación, con el formato de MCP documentado en `backend/docs/mcp.md`. Un servidor MCP puede definirse a mano en ese archivo o desde la pestaña MCP de la aplicación: ambas vías escriben el mismo JSON.
+3. **Prompts en Markdown**: Agents y sub-agents en `.md` dentro de `core/config/agents/`, escritos en inglés. El prompt describe rol y límites; nunca lista herramientas, porque se inyectan desde la configuración del agente.
+4. **Permisos de agentes**: `allowed_tools` vive en `agent_configs` y se edita por API (`PUT /agents/{id}/permissions`), no en `config.json`. El catálogo de herramientas (nombre, descripción, esquema) vive en `services/ToolCatalog.py`.
+5. **Variables sensibles**: Solo en `.env`, nunca en `config.json` ni código.
+6. **Services puros**: Sin dependencias de framework HTTP; testables aisladamente.
+7. **Frontend sin lógica de negocio**: solo renderiza estado y envía acciones a la API.
+8. **Validación en el backend**: las validaciones del cliente son apoyo de UX, nunca autoridad.
+9. **Idioma de la interfaz**: todo texto visible para el usuario final en español.
+10. **Configuración centralizada**: cada valor se define en su `.env` y se lee desde un único
+    módulo (`core/config/` en backend, `src/lib/config.ts` en frontend). Sin URLs ni rutas
+    hardcodeadas.
 
 ---
 

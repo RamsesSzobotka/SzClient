@@ -10,6 +10,9 @@ from models.AgentModel import (
     AgentChangeResponse,
     AgentCreate,
     AgentCreateRequest,
+    AgentPermissionsChange,
+    AgentPermissionsResponse,
+    AgentPermissionsUpdate,
     AgentProposalRequest,
     AgentResponse,
     AgentSummary,
@@ -49,6 +52,22 @@ def list_agents(db: Session) -> list[AgentSummary]:
         AgentService.serialize_summary(db, agent)
         for agent in AgentService.list_agents(db)
     ]
+
+
+def get_permissions(db: Session) -> AgentPermissionsResponse:
+    return AgentPermissionsResponse(
+        agents=AgentService.list_permissions(db),
+        tools=AgentService.list_tools(),
+    )
+
+
+def update_permissions(
+    db: Session, agent_id: str, payload: AgentPermissionsUpdate
+) -> AgentPermissionsChange:
+    try:
+        return AgentService.update_permissions(db, agent_id, payload)
+    except (AgentNotFoundError, AgentValidationError) as error:
+        _raise_agent_error(error)
 
 
 def get_agent(db: Session, agent_id: str) -> AgentResponse:

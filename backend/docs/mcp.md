@@ -53,10 +53,6 @@ Toda escritura del JSON pasa por la API: el archivo solo lo modifica el backend.
         "disabled": false
       }
     }
-  },
-  "agents": {
-    "plan": { "tools": ["list_files", "read_file"], "mcp": [] },
-    "build": { "tools": ["*"], "mcp": ["filesystem", "context7"] }
   }
 }
 ```
@@ -99,9 +95,11 @@ un valor sin resolver es un error de configuración visible en el estado del ser
 
 ### 2.4 Accesos por agente
 
-La clave `agents` define qué puede usar cada agente principal. `"*"` significa todas las
-herramientas. La lista `mcp` referencia servidores por nombre; un servidor no listado no expone
-herramientas a ese agente, aunque esté conectado.
+Los accesos ya no se declaran en `config.json`: viven en la tabla `agent_configs` (`allowed_tools`
+y `allowed_mcp`) y se editan por API. `"*"` significa todas las herramientas. La lista `allowed_mcp`
+referencia servidores por nombre; un servidor no listado no expone herramientas a ese agente, aunque
+esté conectado. La UI los consulta con `GET /agent-permissions` y los cambia con
+`PUT /agents/{id}/permissions`.
 
 ---
 

@@ -403,3 +403,95 @@ def test_agent_tools_only_manage_subagents(client) -> None:
 
     assert response.status_code == 422
     assert client.get(f"/agents/{other_main['id']}").status_code == 200
+
+
+def test_permissions_view_lists_agents_and_the_tool_catalog(client) -> None:
+    _register(client)
+    _main_agent(client)
+    _create_agent(client)
+
+    response = client.get("/agent-permissions")
+
+    assert response.status_code == 200
+    body = response.json()
+    agents = {agent["name"]: agent for agent in body["agents"]}
+    assert set(agents) == {"Build", "Revisor"}
+    assert agents["Build"]["allowed_tools"] == [
+        "read_file",
+        "create_agent",
+        "update_agent",
+        "delete_agent",
+    ]
+
+    tools = {tool["name"]: tool for tool in body["tools"]}
+    assert tools["read_file"]["available_to_subagents"] is True
+    assert tools["create_agent"]["available_to_subagents"] is False
+    assert tools["run_command"]["requires_approval"] is True
+
+
+def test_permissions_update_reports_what_changed(client) -> None:
+    _register(client)
+    agent = _create_agent(client).json()
+
+    granted = client.put(
+        f"/agents/{agent['id']}/permissions",
+        json={"allowed_tools": ["read_file", "write_file"]},
+    )
+
+    assert granted.status_code == 200
+    body = granted.json()
+    assert body["allowed_tools"] == ["read_file", "write_file"]
+    assert body["added"] == ["write_file"]
+    assert body["removed"] == ["search_files"]
+
+    cleared = client.put(
+        f"/agents/{agent['id']}/permissions", json={"allowed_tools": []}
+    ).json()
+    assert cleared["allowed_tools"] == []
+    assert cleared["added"] == []
+    assert cleared["removed"] == ["read_file", "write_file"]
+    assert client.get(f"/agents/{agent['id']}").json()["allowed_tools"] == []
+
+
+def test_permissions_update_validates_the_tools_of_the_agent(client) -> None:
+    _register(client)
+    specialized = _create_agent(client).json()
+    main = _main_agent(client)
+
+    for tools in (["*"], ["create_agent"], ["not_a_tool"]):
+        response = client.put(
+            f"/agents/{specialized['id']}/permissions", json={"allowed_tools": tools}
+        )
+        assert response.status_code == 422, tools
+
+    wildcard = client.put(
+        f"/agents/{main['id']}/permissions", json={"allowed_tools": ["*"]}
+    )
+    assert wildcard.status_code == 200
+    assert wildcard.json()["allowed_tools"] == ["*"]
+    assert wildcard.json()["added"] == ["*"]
+
+
+def test_permissions_endpoints_require_a_session(client) -> None:
+    _register(client)
+    assert client.post("/auth/logout").status_code == 204
+
+    assert client.get("/agent-permissions").status_code == 401
+    assert (
+        client.put(
+            "/agents/whatever/permissions", json={"allowed_tools": []}
+        ).status_code
+        == 401
+    )
+
+
+def test_permissions_update_unknown_agent_returns_404(client) -> None:
+    _register(client)
+
+    response = client.put(
+        "/agents/00000000-0000-0000-0000-000000000000/permissions",
+        json={"allowed_tools": ["read_file"]},
+    )
+
+    assert response.status_code == 404
+
