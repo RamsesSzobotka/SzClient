@@ -19,7 +19,7 @@ Ambas vías terminan en el mismo archivo. El backend detecta cambios externos (h
 modificación) y recarga la configuración, reconectando los servidores afectados. Editar el JSON a
 mano y usar la UI son compatibles, no excluyentes.
 
-El frontend **nunca** escribe archivos: la UI siempre pasa por la API.
+Toda escritura del JSON pasa por la API: el archivo solo lo modifica el backend.
 
 ---
 

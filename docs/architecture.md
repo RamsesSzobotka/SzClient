@@ -2,7 +2,10 @@
 
 ## Resumen General
 
-Este documento describe la arquitectura del proyecto SzClient. El backend usa **Python**; el frontend **React**
+Este documento describe la arquitectura del proyecto SzClient: un backend en **Python/FastAPI** que
+concentra la lógica de negocio, la persistencia y los proveedores de modelos; un frontend en
+**React/TypeScript** que solo consume la API HTTP; y `docs/` con la documentación general.
+
 ---
 
 ## Estructura Raíz del Proyecto
@@ -11,8 +14,11 @@ Este documento describe la arquitectura del proyecto SzClient. El backend usa **
 SzClient/
 ├── backend/                # Backend (Python)
 │   ├── Main.py             # Punto de entrada de la aplicación
+│   ├── alembic.ini         # Configuración de Alembic (migraciones en core/db/migrations/)
 │   ├── pyproject.toml      # Dependencias y configuración de herramientas (uv)
 │   ├── tests/              # Tests del backend (pytest)
+│   ├── docs/               # Documentación exclusiva del backend (mcp.md)
+│   ├── models/             # Schemas Pydantic de entrada y salida de la API
 │   ├── providers/          # Proveedores externos (ver README en providers/)
 │   ├── core/               # Núcleo central del backend
 │   │   ├── config/         # Configuraciones del backend (no sensibles)
@@ -54,12 +60,15 @@ SzClient/
 │   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── public/             # Assets estáticos
-│   ├── docs/               # Documentación exclusiva del frontend
+│   ├── docs/               # Documentación exclusiva del frontend (ui-spec.md)
 │   └── package.json
 │
 └── docs/                   # Documentación del proyecto
+    ├── PRD.MD              # Requerimientos del producto (RF-01..RF-16)
     ├── architecture.md     # Este archivo
-    └── Ai-Development-log.md  # Registro de cambios realizados por IA
+    ├── issues.md           # Backlog de issues y su estado
+    ├── Ai-Development-log.md  # Registro de cambios realizados por IA
+    └── PROJECT_ANALYSIS.md # Análisis del proyecto anterior, material de referencia
 ```
 
 Las carpetas que aún no existen se implementarán respetando esta estructura. `backend/` es la raíz
@@ -80,10 +89,22 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 | `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
 | `security/` | Autenticación por cookie de sesión revocable (token aleatorio con hash persistido), encriptación y autorización/verificación de accesos. |
 
+### Models (`models/`)
+
+Schemas Pydantic (`ChatModel.py`, `ProviderModel.py`, `UserModel.py`, `WorkspaceModel.py`) que validan
+y serializan los cuerpos de request y response de la API. Viven en el borde HTTP: no son modelos ORM,
+no acceden a la base de datos y no contienen lógica de negocio. Los modelos ORM están en
+`core/db/models.py`.
+
 ### Providers (`providers/`)
 
 Ver `providers/README.MD` para detalles. Contiene integraciones con servicios externos.
 No ejecuta lógica de negocio ni accede a la base de datos.
+
+Cada implementación declara sus capacidades (`supports_num_ctx`, `supports_think`); el Chat Service
+solo envía esas opciones al proveedor que las admite, así que los proveedores cloud las ignoran. El
+registry descarta los proveedores habilitados con configuración incompleta o credenciales ilegibles,
+los expone como `skipped_providers` y el stream los informa con un evento `aviso`.
 
 ### Utils (`utils/`)
 
@@ -105,6 +126,9 @@ Funciones puras reutilizables: formateo, validación, helpers genéricos. Sin l�
 **Lógica de negocio real.** Dos tipos:
 - **DB Services**: Conectan directamente a `core/db/`
 - **Provider Services**: Conectan a `providers/` u otros services
+
+No importan FastAPI: `ChatService` recibe `is_disconnected` como callback y el controller resuelve
+las respuestas HTTP. Chats y workspaces también pasan por controller, sin lógica en la ruta.
 
 ### Frontend (`frontend/`)
 
@@ -166,23 +190,29 @@ persiste el mensaje del usuario junto con la respuesta parcial o completa del as
 
 Tipos de evento (contrato backend ↔ frontend):
 
-| Evento | Contenido | Destino en la interfaz |
-|---|---|---|
-| `thinking` | Fragmento del razonamiento del modelo | Bloque **Pensando** dentro de la burbuja |
-| `token` | Fragmento de texto de la respuesta | Burbuja del asistente (Markdown) |
-| `tool` | Herramienta invocada, argumentos y estado | Panel de contexto (MCP / Subagentes) |
-| `aprobacion` | Identificador, comando y directorio | Tarjeta de aprobación sobre el composer |
-| `uso` | Tokens usados, `num_ctx` y porcentaje | Indicador de contexto del composer |
-| `aviso` | Aviso de la ejecución | Banner o toast |
-| `fin` | Identificador del mensaje y resumen de la ejecución | Cierre del stream y persistencia |
-| `error` | Mensaje de error | Toast y burbuja de error |
+| Evento | Contenido | Estado | Destino en la interfaz |
+|---|---|---|---|
+| `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
+| `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
+| `tool` | Herramienta invocada, argumentos y estado | Pendiente (SZ-09) | Panel de contexto (MCP / Subagentes) |
+| `aprobacion` | Identificador, comando y directorio | Pendiente (SZ-09) | Tarjeta de aprobación sobre el composer |
+| `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
+| `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
+| `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
+| `error` | Mensaje controlado en español | Implementado | Toast y burbuja de error |
 
-Orden habitual: `thinking` → `token` → `tool`/`aprobacion` → `token` → `uso` → `fin`.
+`uso` solo informa contadores reales del proveedor; si no los entrega, los valores van en `null`.
+`error` envía un mensaje controlado en español, sin cuerpos de respuesta ni credenciales del
+proveedor. Los fallos inesperados usan un mensaje genérico y su traza queda en el log del backend.
+
+Orden habitual: `thinking` → `token` → `uso` → `fin`. Los eventos `aviso` pueden aparecer al inicio
+y `tool`/`aprobacion` se intercalarán cuando se implementen (SZ-09).
 
 - Cancelación: el cliente aborta la lectura; el backend persiste el turno parcial y lo marca como
   interrumpido.
-- Aprobaciones: se resuelven con un `POST` independiente al identificador recibido en `aprobacion`.
-  El comando aprobado es el exacto; si cambia, se emite una nueva solicitud.
+- Aprobaciones (pendiente, SZ-09): se resolverán con un `POST` independiente al identificador
+  recibido en `aprobacion`. El comando aprobado será el exacto; si cambia, se emitirá una nueva
+  solicitud.
 - Las rutas exactas se fijan en la especificación del backend; este documento define el contrato
   de eventos.
 
@@ -275,10 +305,17 @@ del backend.
 
 ## Próximos Pasos
 
-- [x] Definir estructura del frontend
-- [x] Crear `core/config/config.json`
-- [x] Crear `frontend/.env.example` (`VITE_API_URL`)
-- [x] Inicializar el backend (uv + FastAPI + health check)
-- [x] Implementar esquema de base de datos inicial
-- [ ] Definir providers necesarios
-- [x] Inicializar el proyecto frontend (Vite + TypeScript + Tailwind)
+Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
+
+| Área | Estado |
+|---|---|
+| Estructura, configuración centralizada y entornos | Hecho |
+| Esquema de base de datos y migraciones Alembic | Hecho |
+| Autenticación, workspaces y rutas seguras | Hecho (backend) |
+| Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |
+| Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
+| Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
+| Comandos con aprobación, agentes y orquestación | Pendiente (SZ-09..SZ-11) |
+| MCP | Definición documentada en `backend/docs/mcp.md`; conexión real pendiente (SZ-12, SZ-24) |
+| RAG con ChromaDB | Pendiente (SZ-13) |
+| Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |

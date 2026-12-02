@@ -59,10 +59,11 @@ implementan `list_models()`, `generate_stream()` y `embed()`. Los fragmentos de 
 proveedor devuelve contadores exactos, también emite `kind="usage"` con `prompt_tokens` y
 `completion_tokens`; no se estiman tokens a partir del texto.
 
-`num_ctx` es opcional: Ollama lo traduce a `options.num_ctx`; proveedores cloud compatibles rechazan
-el parámetro explícitamente porque no forma parte del protocolo OpenAI.
-Ollama también acepta `think=True|False` para controlar el modo de razonamiento; si se omite, conserva
-el comportamiento configurado por el modelo. Cuando el proveedor emite ambos canales, se normalizan
+Cada implementación declara sus capacidades con `supports_num_ctx` y `supports_think` (ambas
+`False` por defecto). El Chat Service solo envía `num_ctx` y `think` al proveedor que las admite, así
+que los proveedores cloud nunca reciben esas opciones. Ollama activa ambas: traduce `num_ctx` a
+`options.num_ctx` y `think` a su modo de razonamiento; si se omite, conserva el comportamiento
+configurado por el modelo. Cuando el proveedor emite ambos canales, se normalizan
 independientemente.
 
 ### ollama_provider.py
@@ -124,6 +125,11 @@ Ejemplo conceptual:
 El Registry debe permitir registrar nuevos proveedores sin modificar la lógica principal del Chat Service.
 
 También debe validar que el proveedor solicitado esté registrado y que el modelo corresponda al proveedor indicado.
+
+Ollama local siempre está disponible y usa el id del registro compartido (`ollama` si no existe la
+fila). Los proveedores cloud se cargan desde la tabla `providers` del usuario autenticado. Si un
+proveedor habilitado tiene configuración incompleta o credenciales ilegibles, el registry lo omite,
+lo registra en `skipped_providers` y el chat lo informa con el evento `aviso` sin cortar el stream.
 
 ## 4. Flujo de funcionamiento
 
