@@ -137,8 +137,8 @@ APIs externas, y no contiene lógica de negocio.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`. |
-| `src/features/` | Una carpeta por dominio (`chat/`, `agents/`, `workspaces/`, `models/`). Cada feature agrupa sus componentes, su consumo de API y sus tipos locales. |
+| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `mcp.ts`. |
+| `src/features/` | Una carpeta por dominio (`chat/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
 | `src/components/` | UI genérica y reutilizable (botones, modales, estados vacíos). Sin llamadas a la API. |
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
 | `src/hooks/` | Hooks reutilizables entre features (aprobaciones, streaming). |
@@ -392,6 +392,6 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
 | Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
-| MCP | Definición documentada en `backend/docs/mcp.md`; conexión real pendiente (SZ-12, SZ-24) |
+| MCP | Definición, persistencia, API CRUD y modal de configuración hechos (SZ-12); conexión y consultas desde SzClient pendientes (SZ-24) |
 | RAG con ChromaDB | Pendiente (SZ-13) |
 | Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |

@@ -1,8 +1,8 @@
 # MCP en SzClient
 
-SzClient se conecta a servidores **MCP** (Model Context Protocol) para exponer sus herramientas a los
-agentes. El formato sigue el de OpenCode (`mcp.servers.<nombre>`), de modo que una configuración
-escrita a mano sea recognizable.
+SzClient guarda definiciones de servidores **MCP** (Model Context Protocol) en el formato OpenCode
+(`mcp.servers.<nombre>`). La conexión y exposición de herramientas a los agentes queda pendiente
+(SZ-24).
 
 Archivo único de configuración: `backend/core/config/config.json`.
 
@@ -15,9 +15,9 @@ Archivo único de configuración: `backend/core/config/config.json`.
 | **Manual** | Editar `backend/core/config/config.json` y guardar | El usuario |
 | **Desde la aplicación** | Pestaña **MCP** del modal de configuración | La UI llama a la API y el backend escribe el JSON |
 
-Ambas vías terminan en el mismo archivo. El backend detecta cambios externos (hash y fecha de
-modificación) y recarga la configuración, reconectando los servidores afectados. Editar el JSON a
-mano y usar la UI son compatibles, no excluyentes.
+Ambas vías terminan en el mismo archivo. Al consultar la API, el backend compara el hash y la fecha
+de modificación; vuelve a validar y cargar la definición solo si el contenido cambió. Editar el JSON
+a mano y usar la UI son compatibles, no excluyentes. La reconexión de servidores pertenece a SZ-24.
 
 Toda escritura del JSON pasa por la API: el archivo solo lo modifica el backend.
 
@@ -59,7 +59,8 @@ Toda escritura del JSON pasa por la API: el archivo solo lo modifica el backend.
 
 ### 2.1 Servidor local (transporte stdio)
 
-El backend arranca el proceso y habla MCP por entrada y salida estándar.
+El formato admite procesos locales por entrada y salida estándar. SzClient aún no los inicia; la
+conexión corresponde a SZ-24.
 
 | Campo | Obligatorio | Descripción |
 |---|---|---|
@@ -67,10 +68,13 @@ El backend arranca el proceso y habla MCP por entrada y salida estándar.
 | `command` | Sí | Ejecutable seguido de sus argumentos, en lista |
 | `cwd` | No | Directorio del proceso. Las rutas relativas se resuelven desde la raíz del backend |
 | `environment` | No | Variables del entorno del proceso |
-| `disabled` | No | `true` deja el servidor configurado pero sin conectar. Por defecto `false` |
+| `disabled` | No | `true` deja el servidor configurado pero sin conexión. Por defecto `false` |
 | `timeout` | No | Tiempos específicos del servidor |
 
 ### 2.2 Servidor remoto (transporte Streamable HTTP)
+
+El formato admite endpoints remotos. SzClient aún no se conecta a ellos; la conexión corresponde a
+SZ-24.
 
 | Campo | Obligatorio | Descripción |
 |---|---|---|
@@ -90,8 +94,9 @@ Nunca se escribe un secreto en el JSON. Se referencia una variable del entorno d
 "headers": { "Authorization": "Bearer {env:MCP_API_KEY}" }
 ```
 
-Los valores reales viven en `backend/.env`. La sustitución `{env:NOMBRE}` se resuelve al conectar;
-un valor sin resolver es un error de configuración visible en el estado del servidor.
+Los valores reales viven en `backend/.env`. La API guarda y devuelve únicamente la referencia
+`{env:NOMBRE}`; los campos sensibles (por ejemplo, token, contraseña o autorización) rechazan
+valores literales. La sustitución de referencias al conectar corresponde a SZ-24.
 
 ### 2.4 Accesos por agente
 
@@ -103,18 +108,15 @@ esté conectado. La UI los consulta con `GET /agent-permissions` y los cambia co
 
 ---
 
-## 3. Ciclo de vida de una conexión
+## 3. Lectura y recarga de definiciones
 
-1. El backend carga `config.json` y valida el esquema de cada servidor.
-2. Los servidores con `disabled: true` quedan como **deshabilitados** sin intentar conectar.
-3. El resto se conecta: `local` arranca el proceso, `remote` abre la sesión HTTP.
-4. Tras inicializar, se lista el catálogo de herramientas (`tools/list`) y de recursos.
-5. Las herramientas se registran en el catálogo del agente con el nombre `<servidor>_<herramienta>`,
-   sustituyendo cualquier carácter que no sea alfanumérico, `_` o `-` por `_`.
-6. Si el servidor se desconecta, sus herramientas se retiran del catálogo y el estado pasa a
-   `error` con el motivo.
+1. La API lee `config.json` y valida el documento y el esquema de cada servidor.
+2. Se conserva una copia en memoria; las siguientes consultas comparan hash y fecha de modificación.
+3. Si el contenido cambia externamente, se valida y recarga antes de responder.
+4. Si el archivo contiene JSON inválido, la API informa el error y no lo sobrescribe.
+5. Escribir desde la API valida la configuración y reemplaza el archivo de forma atómica.
 
-Estados por servidor: `connected`, `connecting`, `disabled`, `error`.
+El ciclo de conexión, sus estados y el catálogo de herramientas se implementan en SZ-24.
 
 ---
 
@@ -122,36 +124,38 @@ Estados por servidor: `connected`, `connecting`, `disabled`, `error`.
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| `GET` | `/api/mcp/servers` | Lista definiciones, estado de conexión y número de herramientas |
-| `POST` | `/api/mcp/servers` | Crea o actualiza un servidor y lo guarda en `config.json` |
-| `DELETE` | `/api/mcp/servers/{nombre}` | Elimina el servidor del archivo y desconecta |
-| `POST` | `/api/mcp/servers/{nombre}/connect` | Conecta y devuelve el catálogo de herramientas |
-| `POST` | `/api/mcp/servers/{nombre}/disconnect` | Desconecta sin borrar la definición |
-| `GET` | `/api/mcp/servers/{nombre}/tools` | Herramientas expuestas por ese servidor |
+| `GET` | `/mcp/servers` | Lista definiciones |
+| `POST` | `/mcp/servers` | Crea un servidor con `{name, server}` |
+| `PUT` | `/mcp/servers/{nombre}` | Reemplaza la definición de un servidor |
+| `DELETE` | `/mcp/servers/{nombre}` | Elimina la definición |
 
 Reglas:
 
 - Escribir un servidor valida el esquema antes de tocar el archivo. Un JSON inválido se rechaza con
-  el detalle del error y **no** se sobrescribe el archivo.
+  un error de validación y **no** se sobrescribe el archivo.
 - La escritura es atómica: archivo temporal y reemplazo.
 - Ningún endpoint devuelve el valor de un secreto: solo la definición con las referencias
   `{env:...}`.
+- Todos los endpoints requieren una sesión autenticada.
 
 ---
 
 ## 5. Seguridad
 
-- Un servidor MCP puede ejecutar código en la máquina (caso `local`). Solo se habilita bajo
-  decisión explícita del usuario, y el estado de la conexión es visible en el panel de contexto.
-- Las herramientas de MCP quedan sometidas al mismo perfil de permisos que las herramientas
-  propias: Plan no puede escribir; Build sí, con aprobación en los comandos.
-- Las rutas que exponga un servidor MCP se confinan al workspace activo igual que las nuestras.
+- Un servidor MCP local puede ejecutar código en la máquina. Solo se debe habilitar bajo decisión
+  explícita del usuario.
+- La aplicación de permisos por agente y el aislamiento de las herramientas MCP se implementarán
+  con la conexión en SZ-24.
 - Los secretos no salen del backend: ni en la API, ni en los logs, ni en el AI Development Log.
 
 ---
 
 ## 6. Pendientes
 
+- Conexión local/remota, prueba y estado de servidores (SZ-24).
+- Exponer herramientas MCP a los agentes con sus permisos (SZ-24).
 - Soporte de OAuth para servidores remotos.
-- Herramientas MCP disponibles para el usuario final (hoy solo para los agentes).
 - Límite de herramientas MCP expuestas por agente y registro de su uso.
+
+El servidor MCP mínimo de prueba está en `backend/tests/fixtures/mcp_test_server.py`. Se puede
+verificar su handshake, catálogo y respuesta con `uv run pytest tests/test_mcp_test_server.py`.

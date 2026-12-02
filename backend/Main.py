@@ -14,6 +14,7 @@ from routes.AuthRoutes import router as auth_router
 from routes.ChatRoutes import router as chat_router
 from routes.CommandRoutes import router as command_router
 from routes.ModelRoutes import router as model_router
+from routes.McpRoutes import router as mcp_router
 from routes.ProviderRoutes import router as provider_router
 from routes.WorkspaceRoutes import router as workspace_router
 from services.ChatService import interrupt_stale_streaming_messages
@@ -56,6 +57,7 @@ app.include_router(agent_router)
 app.include_router(chat_router)
 app.include_router(command_router)
 app.include_router(model_router)
+app.include_router(mcp_router)
 app.include_router(provider_router)
 app.include_router(workspace_router)
 
