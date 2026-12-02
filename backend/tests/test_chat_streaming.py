@@ -5,8 +5,11 @@ from sqlalchemy import select
 from core.db.models import Chat, Message, User
 from models.ChatModel import ChatStreamRequest
 from providers.base import GenerationChunk, ModelProvider, ProviderModel
-from providers.registry import ProviderRegistry
-from services.ChatService import stream_chat
+from providers.registry import ProviderRegistry, SkippedProvider
+from services.ChatService import (
+    interrupt_stale_streaming_messages,
+    stream_chat,
+)
 
 
 class FakeProvider(ModelProvider):
@@ -112,6 +115,7 @@ def test_chat_stream_marks_partial_response_interrupted_on_disconnect(
         lambda db, user_id: ProviderRegistry([FakeProvider()]),
     )
 
+    # El service ya no conoce FastAPI: recibe solo la función de desconexión.
     class DisconnectingRequest:
         def __init__(self) -> None:
             self.checks = 0
@@ -119,6 +123,8 @@ def test_chat_stream_marks_partial_response_interrupted_on_disconnect(
         async def is_disconnected(self) -> bool:
             self.checks += 1
             return self.checks > 1
+
+    request = DisconnectingRequest()
 
     async def collect() -> list[str]:
         with client.app.state.testing_session() as db:
@@ -131,7 +137,7 @@ def test_chat_stream_marks_partial_response_interrupted_on_disconnect(
                     user,
                     chat,
                     ChatStreamRequest(content="hola", model="fake:model"),
-                    DisconnectingRequest(),
+                    request.is_disconnected,
                 )
             ]
 
@@ -231,4 +237,108 @@ def test_context_usage_is_not_estimated_when_provider_omits_counts(
     )
     assert '"tokens":null' in usage_event
     assert '"percentage":null' in usage_event
+
+
+def test_unexpected_stream_error_marks_message_error_without_leaking_details(
+    client, monkeypatch
+) -> None:
+    user = _register(client)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Prueba", context_tokens=42)
+        db.add(chat)
+        db.commit()
+        chat_id = chat.id
+
+    class ExplodingProvider(FakeProvider):
+        async def generate_stream(self, model, messages, *, num_ctx=None, think=None):
+            yield GenerationChunk(kind="token", content="parcial")
+            raise RuntimeError("fallo interno con sk-secreto-123")
+
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([ExplodingProvider()]),
+    )
+    response = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "hola", "model": "fake:model"},
+    )
+
+    assert response.status_code == 200
+    events = [
+        line.removeprefix("event: ")
+        for line in response.text.splitlines()
+        if line.startswith("event:")
+    ]
+    assert events == ["token", "error"]
+    assert "sk-secreto-123" not in response.text
+    with client.app.state.testing_session() as db:
+        message = db.scalar(
+            select(Message).where(
+                Message.chat_id == chat_id, Message.role == "assistant"
+            )
+        )
+        assert message is not None
+        assert message.status == "error"
+        assert message.content == "parcial"
+        assert db.get(Chat, chat_id).context_tokens == 42
+
+
+def test_stale_streaming_messages_are_interrupted_on_startup_sweep(client) -> None:
+    user = _register(client)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Prueba")
+        db.add(chat)
+        db.flush()
+        message = Message(
+            chat_id=chat.id,
+            role="assistant",
+            content="a medias",
+            status="streaming",
+        )
+        db.add(message)
+        db.commit()
+        chat_id = chat.id
+        message_id = message.id
+
+    with client.app.state.testing_session() as db:
+        assert interrupt_stale_streaming_messages(db) == 1
+
+    with client.app.state.testing_session() as db:
+        message = db.get(Message, message_id)
+        assert message is not None
+        assert message.status == "interrupted"
+        assert message.chat_id == chat_id
+
+
+def test_chat_stream_emits_aviso_for_skipped_provider(client, monkeypatch) -> None:
+    user = _register(client)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Prueba")
+        db.add(chat)
+        db.commit()
+        chat_id = chat.id
+
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry(
+            [FakeProvider()],
+            [SkippedProvider("Proveedor roto", "configuración incompleta")],
+        ),
+    )
+    response = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "hola", "model": "fake:model"},
+    )
+
+    assert response.status_code == 200
+    events = [
+        line.removeprefix("event: ")
+        for line in response.text.splitlines()
+        if line.startswith("event:")
+    ]
+    assert events == ["aviso", "thinking", "token", "uso", "fin"]
+    aviso_data = response.text.splitlines()[1]
+    assert '"tipo":"proveedor_omitido"' in aviso_data
+    assert "Proveedor roto" in aviso_data
+
 

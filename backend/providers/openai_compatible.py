@@ -81,15 +81,7 @@ class OpenAICompatibleProvider(ModelProvider):
         num_ctx: int | None = None,
         think: bool | None = None,
     ) -> AsyncIterator[GenerationChunk]:
-        if num_ctx is not None:
-            raise ProviderError(
-                f"El proveedor {self.provider_name} no admite configurar num_ctx."
-            )
-        if think is not None:
-            raise ProviderError(
-                f"El proveedor {self.provider_name} no admite configurar thinking."
-            )
-
+        # num_ctx y think son opciones de Ollama; en la nube se ignoran en silencio.
         payload = {
             "model": model,
             "messages": [

@@ -1,4 +1,6 @@
+import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,9 +13,23 @@ from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
 
 
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SkippedProvider:
+    name: str
+    reason: str
+
+
 class ProviderRegistry:
-    def __init__(self, providers: Sequence[ModelProvider]) -> None:
+    def __init__(
+        self,
+        providers: Sequence[ModelProvider],
+        skipped_providers: Sequence[SkippedProvider] = (),
+    ) -> None:
         self._providers = {provider.provider_id: provider for provider in providers}
+        self.skipped_providers = list(skipped_providers)
 
     def resolve(self, model_id: str) -> tuple[ModelProvider, str]:
         provider_id, separator, model = model_id.partition(":")
@@ -51,6 +67,7 @@ def build_provider_registry(
             provider_id=shared_ollama.id if shared_ollama is not None else "ollama",
         )
     ]
+    skipped_providers: list[SkippedProvider] = []
     user_providers = db.scalars(
         select(Provider).where(
             Provider.owner_user_id == user_id,
@@ -60,22 +77,38 @@ def build_provider_registry(
     ).all()
     for configured_provider in user_providers:
         if not configured_provider.base_url or not configured_provider.api_key_encrypted:
-            raise ProviderError(
-                f"El proveedor {configured_provider.name} no tiene URL o credenciales configuradas."
+            logger.warning(
+                "Skipping provider %s: missing base URL or API key",
+                configured_provider.name,
             )
+            skipped_providers.append(
+                SkippedProvider(
+                    configured_provider.name,
+                    "configuración incompleta (falta la URL o las credenciales)",
+                )
+            )
+            continue
         try:
             api_key = decrypt_provider_api_key(configured_provider.api_key_encrypted)
-        except (RuntimeError, ValueError) as error:
-            raise ProviderError(
-                f"No se pudieron leer las credenciales de {configured_provider.name}."
-            ) from error
+        except (RuntimeError, ValueError):
+            logger.warning(
+                "Skipping provider %s: could not decrypt credentials",
+                configured_provider.name,
+            )
+            skipped_providers.append(
+                SkippedProvider(
+                    configured_provider.name,
+                    "no se pudieron leer las credenciales",
+                )
+            )
+            continue
         providers.append(
             OpenAICompatibleProvider(
                 configured_provider.id,
                 configured_provider.base_url,
                 api_key,
-                timeout=active_settings.ollama_timeout,
+                timeout=active_settings.cloud_provider_timeout,
                 provider_name=configured_provider.name,
             )
         )
-    return ProviderRegistry(providers)
+    return ProviderRegistry(providers, skipped_providers)

@@ -12,6 +12,10 @@ from core.security.auth import (
 )
 
 
+# Hash ficticio para que un usuario inexistente cueste lo mismo que una contraseña incorrecta.
+_DUMMY_PASSWORD_HASH = hash_password("szclient-dummy-password")
+
+
 def register_user(
     db: Session, username: str, email: str, password: str
 ) -> tuple[User, str]:
@@ -43,7 +47,10 @@ def login_user(
             or_(User.username == identifier, User.email == identifier)
         )
     )
-    if user is None or not verify_password(password, user.password_hash):
+    if user is None:
+        verify_password(password, _DUMMY_PASSWORD_HASH)
+        return None
+    if not verify_password(password, user.password_hash):
         return None
 
     token = create_session(db, user, get_settings().session_max_age_seconds)

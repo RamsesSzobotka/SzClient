@@ -1,8 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from controllers.ChatController import regenerate_message, stream_message
+from controllers.ChatController import (
+    create_chat,
+    delete_chat,
+    list_chats,
+    list_messages,
+    regenerate_message,
+    stream_message,
+    update_chat,
+)
 from core.db.database import get_db
 from core.db.models import User
 from core.security.auth import get_current_user
@@ -14,21 +22,11 @@ from models.ChatModel import (
     ChatUpdateRequest,
     MessageResponse,
 )
-from services.ChatService import (
-    ChatConflictError,
-    ChatNotFoundError,
-    ChatValidationError,
-    create_chat,
-    delete_chat,
-    get_user_chat,
-    list_chat_messages,
-    list_user_chats,
-    update_chat,
-)
-from services.WorkspaceService import WorkspaceNotFoundError
 
 
 router = APIRouter(prefix="/chats", tags=["chat"])
+
+STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
 @router.post("", response_model=ChatResponse, status_code=status.HTTP_201_CREATED)
@@ -37,10 +35,7 @@ def create_chat_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ChatResponse:
-    try:
-        return create_chat(db, user.id, payload.title, payload.workspace_id)
-    except WorkspaceNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+    return create_chat(db, user.id, payload)
 
 
 @router.get("", response_model=list[ChatResponse])
@@ -48,7 +43,7 @@ def list_chats_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[ChatResponse]:
-    return list_user_chats(db, user.id)
+    return list_chats(db, user.id)
 
 
 @router.patch("/{chat_id}", response_model=ChatResponse)
@@ -58,16 +53,7 @@ def update_chat_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ChatResponse:
-    try:
-        return update_chat(
-            db, chat_id, user.id, payload.model_dump(exclude_unset=True)
-        )
-    except ChatNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except WorkspaceNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ChatValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+    return update_chat(db, user.id, chat_id, payload)
 
 
 @router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -76,10 +62,7 @@ def delete_chat_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    try:
-        delete_chat(db, chat_id, user.id)
-    except ChatNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+    delete_chat(db, user.id, chat_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -89,10 +72,7 @@ def list_messages_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[MessageResponse]:
-    try:
-        return list_chat_messages(db, chat_id, user.id)
-    except ChatNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+    return list_messages(db, user.id, chat_id)
 
 
 @router.post("/{chat_id}/messages/stream")
@@ -103,16 +83,10 @@ async def stream_message_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    try:
-        chat = get_user_chat(db, chat_id, user.id)
-    except ChatNotFoundError as error:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
-        ) from error
     return StreamingResponse(
-        stream_message(db, user, chat, payload, request),
+        stream_message(db, user, chat_id, payload, request.is_disconnected),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers=STREAM_HEADERS,
     )
 
 
@@ -125,18 +99,10 @@ async def regenerate_message_endpoint(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
-    try:
-        chat = get_user_chat(db, chat_id, user.id)
-        events = regenerate_message(db, user, chat, message_id, payload, request)
-        return StreamingResponse(
-            events,
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-    except ChatNotFoundError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    except ChatConflictError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    except ChatValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
+    return StreamingResponse(
+        regenerate_message(
+            db, user, chat_id, message_id, payload, request.is_disconnected
+        ),
+        media_type="text/event-stream",
+        headers=STREAM_HEADERS,
+    )

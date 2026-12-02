@@ -184,11 +184,22 @@ def test_openai_compatible_embeddings_are_returned_in_input_order() -> None:
     assert embeddings == [[0.1], [0.2]]
 
 
-def test_openai_compatible_rejects_ollama_thinking_option() -> None:
+def test_openai_compatible_ignores_ollama_only_options() -> None:
+    requests: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        body = (
+            'data: {"choices":[{"delta":{"content":"answer"}}]}\n\n'
+            "data: [DONE]\n\n"
+        )
+        return httpx.Response(200, text=body)
+
     provider = OpenAICompatibleProvider(
         "opencode_zen",
         "https://cloud.test/v1",
         "private-test-key",
+        transport=httpx.MockTransport(handle),
     )
 
     async def collect():
@@ -197,12 +208,17 @@ def test_openai_compatible_rejects_ollama_thinking_option() -> None:
             async for chunk in provider.generate_stream(
                 "cloud-model",
                 [ProviderMessage(role="user", content="hello")],
-                think=False,
+                num_ctx=8192,
+                think=True,
             )
         ]
 
-    with pytest.raises(ProviderError, match="thinking"):
-        asyncio.run(collect())
+    chunks = asyncio.run(collect())
+
+    assert [(chunk.kind, chunk.content) for chunk in chunks] == [("token", "answer")]
+    payload = json.loads(requests[0].content)
+    assert "options" not in payload
+    assert "think" not in payload
 
 
 def test_openai_compatible_errors_do_not_include_response_body() -> None:
@@ -292,5 +308,42 @@ def test_provider_registry_loads_only_authenticated_users_encrypted_providers(
             select(Provider.api_key_encrypted).where(Provider.id == owner_provider.id)
         )
         assert stored_key != api_key
+
+    engine.dispose()
+
+
+def test_provider_registry_skips_invalid_provider_instead_of_failing() -> None:
+    engine = create_sqlite_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    test_sessions = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    with test_sessions() as db:
+        owner = User(
+            username="ramses",
+            email="ramses@example.test",
+            password_hash="test-hash",
+        )
+        db.add(owner)
+        db.flush()
+        db.add(
+            Provider(
+                owner_user_id=owner.id,
+                name="Proveedor roto",
+                provider_type="openai_compatible",
+                base_url=None,
+                api_key_encrypted=None,
+            )
+        )
+        db.commit()
+
+        registry = build_provider_registry(db, owner.id, Settings(_env_file=None))
+
+        provider, model = registry.resolve("ollama:luna:latest")
+        assert isinstance(provider, OllamaProvider)
+        assert model == "luna:latest"
+        assert [skipped.name for skipped in registry.skipped_providers] == [
+            "Proveedor roto"
+        ]
+        assert registry.skipped_providers[0].reason
 
     engine.dispose()

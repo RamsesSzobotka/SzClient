@@ -1,7 +1,6 @@
-from pathlib import Path
-from typing import Literal, NoReturn
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from controllers.WorkspaceController import (
@@ -15,6 +14,7 @@ from controllers.WorkspaceController import (
     get_tree,
     get_workspaces,
     open_existing_workspace,
+    raise_workspace_error,
     read_file,
     reconnect,
     remove_workspace,
@@ -40,11 +40,9 @@ from models.WorkspaceModel import (
 )
 from services.WorkspaceService import (
     MAX_SEARCH_RESULTS,
-    WorkspaceChangePersistenceError,
     WorkspaceFileConflictError,
     WorkspaceFileError,
     WorkspaceFileNotFoundError,
-    UnsafeWorkspacePathError,
     WorkspaceConflictError,
     WorkspaceNotFoundError,
     WorkspacePathError,
@@ -56,26 +54,6 @@ router = APIRouter(
     tags=["workspaces"],
     dependencies=[Depends(get_current_user)],
 )
-
-
-def _raise_workspace_error(error: Exception) -> NoReturn:
-    if isinstance(error, WorkspaceNotFoundError):
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    if isinstance(error, WorkspaceFileNotFoundError):
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    if isinstance(error, WorkspaceConflictError):
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    if isinstance(error, WorkspaceFileConflictError):
-        raise HTTPException(status_code=409, detail=str(error)) from error
-    if isinstance(error, WorkspaceChangePersistenceError):
-        raise HTTPException(status_code=500, detail=str(error)) from error
-    if isinstance(error, UnsafeWorkspacePathError):
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    if isinstance(error, WorkspaceFileError):
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    if isinstance(error, WorkspacePathError):
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    raise error
 
 
 @router.get("", response_model=list[WorkspaceResponse])
@@ -90,7 +68,7 @@ def create_endpoint(
     try:
         return add_workspace(db, payload.name, payload.path, payload.description)
     except (WorkspacePathError, WorkspaceConflictError) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/active", response_model=WorkspaceResponse | None)
@@ -105,7 +83,7 @@ def select_endpoint(
     try:
         return select_active(db, payload.workspace_id)
     except WorkspaceNotFoundError as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.post("/{workspace_id}/open", response_model=WorkspaceResponse)
@@ -115,7 +93,7 @@ def open_endpoint(
     try:
         return open_existing_workspace(db, workspace_id)
     except (WorkspaceNotFoundError, WorkspacePathError) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.post("/{workspace_id}/reconnect", response_model=WorkspaceResponse)
@@ -127,7 +105,7 @@ def reconnect_endpoint(
     try:
         return reconnect(db, workspace_id, payload.path)
     except (WorkspaceNotFoundError, WorkspaceConflictError, WorkspacePathError) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/{workspace_id}/tree", response_model=list[WorkspaceTreeEntry])
@@ -139,7 +117,7 @@ def tree_endpoint(
     try:
         return get_tree(db, workspace_id, path)
     except (WorkspaceNotFoundError, WorkspacePathError) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/{workspace_id}/files", response_model=list[WorkspaceFileEntry])
@@ -155,7 +133,7 @@ def files_endpoint(
         WorkspacePathError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/{workspace_id}/file", response_model=WorkspaceFileContent)
@@ -172,7 +150,7 @@ def read_file_endpoint(
         WorkspaceFileNotFoundError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.put(
@@ -194,7 +172,7 @@ def write_file_endpoint(
         WorkspaceFileConflictError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.patch("/{workspace_id}/file", response_model=WorkspaceFileContent)
@@ -213,7 +191,7 @@ def edit_file_endpoint(
         WorkspaceFileNotFoundError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.delete("/{workspace_id}/file", status_code=status.HTTP_204_NO_CONTENT)
@@ -230,7 +208,7 @@ def delete_file_endpoint(
         WorkspaceFileNotFoundError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -245,16 +223,14 @@ def create_directory_endpoint(
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     try:
-        result = create_directory(db, workspace_id, payload.path)
-        name = Path(result["path"]).name
-        return {"name": name, "path": result["path"], "type": "directory"}
+        return create_directory(db, workspace_id, payload.path)
     except (
         WorkspaceNotFoundError,
         WorkspacePathError,
         WorkspaceFileConflictError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/{workspace_id}/search", response_model=WorkspaceSearchResponse)
@@ -272,7 +248,7 @@ def search_endpoint(
         WorkspacePathError,
         WorkspaceFileError,
     ) as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.get("/{workspace_id}/changes", response_model=list[WorkspaceChangeResponse])
@@ -284,7 +260,7 @@ def changes_endpoint(
     try:
         return get_changes(db, workspace_id, limit)
     except WorkspaceNotFoundError as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
 
 
 @router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -292,5 +268,5 @@ def delete_endpoint(workspace_id: str, db: Session = Depends(get_db)) -> Respons
     try:
         remove_workspace(db, workspace_id)
     except WorkspaceNotFoundError as error:
-        _raise_workspace_error(error)
+        raise_workspace_error(error)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

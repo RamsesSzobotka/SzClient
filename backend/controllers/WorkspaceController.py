@@ -1,10 +1,20 @@
-from typing import Literal
+from pathlib import Path
+from typing import Literal, NoReturn
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from core.db.models import Workspace
 from models.WorkspaceModel import WorkspaceChangeResponse, WorkspaceResponse
 from services.WorkspaceService import (
+    UnsafeWorkspacePathError,
+    WorkspaceChangePersistenceError,
+    WorkspaceConflictError,
+    WorkspaceFileConflictError,
+    WorkspaceFileError,
+    WorkspaceFileNotFoundError,
+    WorkspaceNotFoundError,
+    WorkspacePathError,
     create_workspace,
     create_workspace_directory,
     delete_workspace,
@@ -23,6 +33,26 @@ from services.WorkspaceService import (
     workspace_is_available,
     write_workspace_file,
 )
+
+
+def raise_workspace_error(error: Exception) -> NoReturn:
+    if isinstance(error, WorkspaceNotFoundError):
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    if isinstance(error, WorkspaceFileNotFoundError):
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    if isinstance(error, WorkspaceConflictError):
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if isinstance(error, WorkspaceFileConflictError):
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if isinstance(error, WorkspaceChangePersistenceError):
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    if isinstance(error, UnsafeWorkspacePathError):
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if isinstance(error, WorkspaceFileError):
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if isinstance(error, WorkspacePathError):
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    raise error
 
 
 def _serialize_workspace(workspace: Workspace) -> WorkspaceResponse:
@@ -120,7 +150,12 @@ def delete_file(db: Session, workspace_id: str, relative_path: str) -> None:
 def create_directory(
     db: Session, workspace_id: str, relative_path: str
 ) -> dict[str, str]:
-    return create_workspace_directory(db, workspace_id, relative_path)
+    result = create_workspace_directory(db, workspace_id, relative_path)
+    return {
+        "name": Path(result["path"]).name,
+        "path": result["path"],
+        "type": "directory",
+    }
 
 
 def search_files(

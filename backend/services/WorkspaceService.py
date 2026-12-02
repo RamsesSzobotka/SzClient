@@ -164,10 +164,16 @@ def _atomic_write(path: Path, content: str) -> None:
 
 
 def _add_change(
-    db: Session, workspace_id: str, path: str, action: str, diff: str | None
+    db: Session,
+    workspace_id: str,
+    path: str,
+    action: str,
+    diff: str | None,
+    chat_id: str | None = None,
 ) -> WorkspaceChange:
     change = WorkspaceChange(
         workspace_id=workspace_id,
+        chat_id=chat_id,
         path=path,
         action=action,
         diff=diff,
@@ -440,6 +446,7 @@ def _write_workspace_content(
     relative_path: str,
     content: str,
     action: str,
+    chat_id: str | None = None,
 ) -> dict[str, str]:
     if len(content.encode("utf-8")) > MAX_WORKSPACE_FILE_BYTES:
         raise WorkspaceFileError("El contenido supera el límite de 1 MB.")
@@ -451,7 +458,9 @@ def _write_workspace_content(
     existed = path.exists()
     old_content = _read_text_file(path) if existed else ""
     diff = _unified_diff(relative_path, old_content, content)
-    change = _add_change(db, workspace.id, relative_path, action, diff)
+    change = _add_change(
+        db, workspace.id, relative_path, action, diff, chat_id=chat_id
+    )
     try:
         _atomic_write(path, content)
     except WorkspaceFileError:
@@ -469,14 +478,18 @@ def _write_workspace_content(
 
 
 def write_workspace_file(
-    db: Session, workspace_id: str, relative_path: str, content: str
+    db: Session,
+    workspace_id: str,
+    relative_path: str,
+    content: str,
+    chat_id: str | None = None,
 ) -> dict[str, str]:
     workspace = get_workspace(db, workspace_id)
     path, normalized_path = _resolve_file_target(
         workspace, relative_path, _file_exclusions()
     )
     return _write_workspace_content(
-        db, workspace, path, normalized_path, content, "write"
+        db, workspace, path, normalized_path, content, "write", chat_id=chat_id
     )
 
 
@@ -486,6 +499,7 @@ def edit_workspace_file(
     relative_path: str,
     old_text: str,
     new_text: str,
+    chat_id: str | None = None,
 ) -> dict[str, str]:
     if not old_text:
         raise WorkspaceFileError("El texto que se reemplaza no puede estar vacío.")
@@ -503,12 +517,15 @@ def edit_workspace_file(
         )
     updated = original.replace(old_text, new_text, 1)
     return _write_workspace_content(
-        db, workspace, path, normalized_path, updated, "edit"
+        db, workspace, path, normalized_path, updated, "edit", chat_id=chat_id
     )
 
 
 def delete_workspace_file(
-    db: Session, workspace_id: str, relative_path: str
+    db: Session,
+    workspace_id: str,
+    relative_path: str,
+    chat_id: str | None = None,
 ) -> None:
     workspace = get_workspace(db, workspace_id)
     path, normalized_path = _resolve_file_target(
@@ -518,7 +535,9 @@ def delete_workspace_file(
         raise WorkspaceFileNotFoundError("No se encontró el archivo.")
     original = _read_text_file(path)
     diff = _unified_diff(normalized_path, original, "")
-    change = _add_change(db, workspace.id, normalized_path, "delete", diff)
+    change = _add_change(
+        db, workspace.id, normalized_path, "delete", diff, chat_id=chat_id
+    )
     try:
         path.unlink()
     except OSError as error:
@@ -531,7 +550,10 @@ def delete_workspace_file(
 
 
 def create_workspace_directory(
-    db: Session, workspace_id: str, relative_path: str
+    db: Session,
+    workspace_id: str,
+    relative_path: str,
+    chat_id: str | None = None,
 ) -> dict[str, str]:
     workspace = get_workspace(db, workspace_id)
     path, normalized_path = _resolve_file_target(
@@ -543,7 +565,7 @@ def create_workspace_directory(
         raise WorkspaceFileConflictError("La ruta ya existe.")
 
     change = _add_change(
-        db, workspace.id, normalized_path, "create_directory", None
+        db, workspace.id, normalized_path, "create_directory", None, chat_id=chat_id
     )
     try:
         path.mkdir()
@@ -616,6 +638,8 @@ def search_workspace_files(
                 continue
 
             try:
+                if child.stat().st_size > MAX_WORKSPACE_FILE_BYTES:
+                    continue
                 with child.open("r", encoding="utf-8") as file:
                     for line_number, line in enumerate(file, start=1):
                         if query_folded in line.casefold():

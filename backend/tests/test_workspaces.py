@@ -5,7 +5,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DbSession
 
 from Main import app
-from core.db.models import WorkspaceChange
+from core.db.models import Chat, User, WorkspaceChange
+from services.WorkspaceService import (
+    MAX_WORKSPACE_FILE_BYTES,
+    write_workspace_file,
+)
 
 
 def _register(client) -> None:
@@ -287,3 +291,50 @@ def test_workspace_write_restores_file_if_history_commit_fails(
     assert file_path.read_text(encoding="utf-8") == "before\n"
     with app.state.testing_session() as db:
         assert db.query(WorkspaceChange).count() == 0
+
+
+def test_workspace_change_records_chat_id_when_given(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    with app.state.testing_session() as db:
+        user = db.query(User).first()
+        assert user is not None
+        chat = Chat(user_id=user.id, title="Chat")
+        db.add(chat)
+        db.flush()
+
+        write_workspace_file(
+            db, workspace_id, "notes.txt", "hola", chat_id=chat.id
+        )
+
+        change = db.query(WorkspaceChange).one()
+        assert change.chat_id == chat.id
+        assert change.path == "notes.txt"
+
+
+def test_workspace_content_search_skips_files_over_the_size_limit(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "small.txt").write_text("Needle pequeño\n", encoding="utf-8")
+    (root / "big.txt").write_text(
+        "Needle " + "x" * MAX_WORKSPACE_FILE_BYTES, encoding="utf-8"
+    )
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    response = client.get(
+        f"/workspaces/{workspace_id}/search", params={"query": "Needle"}
+    )
+
+    assert response.status_code == 200
+    assert [result["path"] for result in response.json()["results"]] == [
+        "small.txt"
+    ]
+

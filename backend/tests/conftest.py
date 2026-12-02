@@ -1,9 +1,13 @@
 from collections.abc import Generator
 from pathlib import Path
+import os
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
+
+# Los tests crean su propio esquema: no ejecutar migraciones ni barridos al arrancar.
+os.environ.setdefault("STARTUP_TASKS_ENABLED", "false")
 
 from Main import app
 from core.db.base import Base

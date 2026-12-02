@@ -1,17 +1,21 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 
-from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from core.db.models import Chat, Message, User, utc_now
 from models.ChatModel import ChatRegenerateRequest, ChatStreamRequest
 from providers.base import ProviderError, ProviderMessage
 from providers.registry import build_provider_registry
 from services.WorkspaceService import get_workspace
+
+
+logger = logging.getLogger(__name__)
 
 
 class ChatNotFoundError(Exception):
@@ -107,6 +111,7 @@ def list_chat_messages(
 
 
 def _sse(event: str, payload: dict[str, object]) -> str:
+    # Los eventos 'tool' y 'aprobacion' (issue 9) se emiten desde el loop de herramientas.
     return (
         f"event: {event}\n"
         f"data: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
@@ -119,12 +124,30 @@ def _mark_message(db: Session, message: Message, status: str) -> None:
     db.refresh(message)
 
 
+def _persist_progress(
+    db: Session, message: Message, content: str, thinking: str
+) -> None:
+    message.content = content
+    message.thinking = thinking or None
+    db.commit()
+
+
+def interrupt_stale_streaming_messages(db: Session) -> int:
+    result = db.execute(
+        update(Message)
+        .where(Message.status == "streaming")
+        .values(status="interrupted")
+    )
+    db.commit()
+    return result.rowcount
+
+
 async def stream_chat(
     db: Session,
     user: User,
     chat: Chat,
     payload: ChatStreamRequest,
-    request: Request,
+    is_disconnected: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
     user_created_at = utc_now()
     user_message = Message(
@@ -145,12 +168,11 @@ async def stream_chat(
     )
     db.add_all([user_message, assistant_message])
     chat.updated_at = utc_now()
-    chat.context_tokens = None
     db.commit()
     db.refresh(assistant_message)
 
     async for event in _stream_assistant(
-        db, user, chat, assistant_message, payload, request
+        db, user, chat, assistant_message, payload, is_disconnected
     ):
         yield event
 
@@ -161,7 +183,7 @@ def regenerate_chat_response(
     chat: Chat,
     message_id: str,
     payload: ChatRegenerateRequest,
-    request: Request,
+    is_disconnected: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
     history = list(
         db.scalars(
@@ -202,7 +224,6 @@ def regenerate_chat_response(
     assistant_message.thinking = None
     assistant_message.model = model
     assistant_message.metadata_json = {}
-    chat.context_tokens = None
     chat.updated_at = utc_now()
     db.commit()
     db.refresh(assistant_message)
@@ -213,7 +234,9 @@ def regenerate_chat_response(
         num_ctx=num_ctx if isinstance(num_ctx, int) and not isinstance(num_ctx, bool) else None,
         think=payload.think,
     )
-    return _stream_assistant(db, user, chat, assistant_message, stream_payload, request)
+    return _stream_assistant(
+        db, user, chat, assistant_message, stream_payload, is_disconnected
+    )
 
 
 async def _stream_assistant(
@@ -222,7 +245,7 @@ async def _stream_assistant(
     chat: Chat,
     assistant_message: Message,
     payload: ChatStreamRequest,
-    request: Request,
+    is_disconnected: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
     thinking = ""
     content = ""
@@ -231,6 +254,14 @@ async def _stream_assistant(
     completion_tokens: int | None = None
     try:
         registry = build_provider_registry(db, user.id)
+        for skipped in registry.skipped_providers:
+            yield _sse(
+                "aviso",
+                {
+                    "tipo": "proveedor_omitido",
+                    "mensaje": f"El proveedor {skipped.name} se omitió: {skipped.reason}.",
+                },
+            )
         provider, model = registry.resolve(payload.model)
         history = list(
             db.scalars(
@@ -247,24 +278,24 @@ async def _stream_assistant(
         async for chunk in provider.generate_stream(
             model,
             messages,
-            num_ctx=payload.num_ctx,
-            think=payload.think,
+            num_ctx=payload.num_ctx if provider.supports_num_ctx else None,
+            think=payload.think if provider.supports_think else None,
         ):
-            if await request.is_disconnected():
+            if await is_disconnected():
                 interrupted = True
                 break
             if chunk.kind == "thinking":
                 thinking += chunk.content
-                assistant_message.thinking = thinking
                 yield _sse("thinking", {"content": chunk.content})
             elif chunk.kind == "token":
                 content += chunk.content
-                assistant_message.content = content
                 yield _sse("token", {"content": chunk.content})
             else:
                 prompt_tokens = chunk.prompt_tokens
                 completion_tokens = chunk.completion_tokens
-            db.commit()
+            await run_in_threadpool(
+                _persist_progress, db, assistant_message, content, thinking
+            )
 
         if interrupted:
             assistant_message.content = content
@@ -322,4 +353,18 @@ async def _stream_assistant(
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
         yield _sse("error", {"message": str(error), "message_id": assistant_message.id})
-
+    except Exception:
+        logger.exception(
+            "Error inesperado durante el streaming del chat %s", chat.id
+        )
+        assistant_message.content = content
+        assistant_message.thinking = thinking or None
+        chat.updated_at = utc_now()
+        _mark_message(db, assistant_message, "error")
+        yield _sse(
+            "error",
+            {
+                "message": "Ocurrió un error inesperado al generar la respuesta.",
+                "message_id": assistant_message.id,
+            },
+        )
