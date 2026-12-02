@@ -1,0 +1,61 @@
+import { config } from '../lib/config'
+
+function getErrorDetail(payload: unknown): string | undefined {
+  if (typeof payload !== 'object' || payload === null || !('detail' in payload)) {
+    return undefined
+  }
+
+  const detail = payload.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item !== 'object' || item === null || !('msg' in item)) return null
+        return typeof item.msg === 'string' ? item.msg : null
+      })
+      .filter((message): message is string => message !== null)
+    if (messages.length > 0) return messages.join(' ')
+  }
+  return undefined
+}
+
+export async function apiRequest(
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${config.apiUrl.replace(/\/$/, '')}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    })
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error('No se pudo conectar con el backend. Verifica que esté iniciado.', {
+        cause: error,
+      })
+    }
+    throw error
+  }
+
+  if (!response.ok) {
+    const body = await response.text()
+    let detail: string | undefined
+    if (body) {
+      try {
+        detail = getErrorDetail(JSON.parse(body) as unknown)
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+      }
+    }
+    throw new Error(detail ?? `La solicitud falló (HTTP ${response.status}).`)
+  }
+
+  return response
+}

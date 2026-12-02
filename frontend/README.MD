@@ -99,5 +99,5 @@ Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 
 ## Estado
 
-Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Tokens de diseño y `config.ts`
-listos; pendiente la interfaz visual y el cliente HTTP de `src/api/`.
+Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el modal de configuración
+MCP y el cliente HTTP de `src/api/`; el resto de la interfaz sigue pendiente.
