@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
-
 from providers.base import (
     GenerationChunk,
     ModelProvider,
@@ -80,17 +79,17 @@ class OpenAICompatibleProvider(ModelProvider):
         *,
         num_ctx: int | None = None,
         think: bool | None = None,
+        tools: Sequence[dict[str, object]] | None = None,
     ) -> AsyncIterator[GenerationChunk]:
         # num_ctx y think son opciones de Ollama; en la nube se ignoran en silencio.
         payload = {
             "model": model,
-            "messages": [
-                {"role": message.role, "content": message.content}
-                for message in messages
-            ],
+            "messages": [_serialize_message(message) for message in messages],
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if tools:
+            payload["tools"] = list(tools)
         try:
             async with self._client() as client:
                 async with client.stream(
@@ -156,6 +155,59 @@ class OpenAICompatibleProvider(ModelProvider):
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
                             yield GenerationChunk(kind="token", content=content)
+                        calls = delta.get("tool_calls", [])
+                        if not isinstance(calls, list):
+                            raise ProviderError(
+                                f"{self.provider_name} devolvió llamadas de "
+                                "herramientas inválidas."
+                            )
+                        for call in calls:
+                            if not isinstance(call, dict):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            function = call.get("function", {})
+                            if not isinstance(function, dict):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            index = call.get("index")
+                            call_id = call.get("id")
+                            name = function.get("name")
+                            arguments = function.get("arguments")
+                            if index is not None and (
+                                not isinstance(index, int) or isinstance(index, bool)
+                            ):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            if call_id is not None and not isinstance(call_id, str):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            if name is not None and not isinstance(name, str):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            if arguments is not None and not isinstance(arguments, str):
+                                raise ProviderError(
+                                    f"{self.provider_name} devolvió llamadas de "
+                                    "herramientas inválidas."
+                                )
+                            yield GenerationChunk(
+                                kind="tool_call",
+                                content=arguments or "",
+                                tool_call_index=(
+                                    index if isinstance(index, int) else None
+                                ),
+                                tool_call_id=call_id,
+                                tool_name=name,
+                            )
         except httpx.HTTPStatusError as error:
             raise ProviderError(
                 f"El proveedor {self.provider_name} respondió con HTTP "
@@ -193,3 +245,24 @@ class OpenAICompatibleProvider(ModelProvider):
             raise ProviderError(f"{self.provider_name} devolvió embeddings inválidos.")
         records.sort(key=lambda record: record.get("index", 0))
         return [record["embedding"] for record in records]
+
+
+def _serialize_message(message: ProviderMessage) -> dict[str, object]:
+    serialized: dict[str, object] = {
+        "role": message.role,
+        "content": message.content or None,
+    }
+    if message.name is not None:
+        serialized["name"] = message.name
+    if message.tool_call_id is not None:
+        serialized["tool_call_id"] = message.tool_call_id
+    if message.tool_calls:
+        serialized["tool_calls"] = [
+            {
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": call.arguments},
+            }
+            for call in message.tool_calls
+        ]
+    return serialized

@@ -1,10 +1,8 @@
-from fastapi import APIRouter, Depends, Request, Response, status
-from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
-
 from controllers.ChatController import (
     create_chat,
     delete_chat,
+    get_agent_run,
+    list_agent_runs,
     list_chats,
     list_messages,
     regenerate_message,
@@ -14,7 +12,10 @@ from controllers.ChatController import (
 from core.db.database import get_db
 from core.db.models import User
 from core.security.auth import get_current_user
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import StreamingResponse
 from models.ChatModel import (
+    AgentRunResponse,
     ChatCreateRequest,
     ChatRegenerateRequest,
     ChatResponse,
@@ -22,7 +23,7 @@ from models.ChatModel import (
     ChatUpdateRequest,
     MessageResponse,
 )
-
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/chats", tags=["chat"])
 
@@ -73,6 +74,29 @@ def list_messages_endpoint(
     db: Session = Depends(get_db),
 ) -> list[MessageResponse]:
     return list_messages(db, user.id, chat_id)
+
+
+@router.get(
+    "/{chat_id}/agent-runs", response_model=list[AgentRunResponse]
+)
+def list_agent_runs_endpoint(
+    chat_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[AgentRunResponse]:
+    return list_agent_runs(db, user.id, chat_id)
+
+
+@router.get(
+    "/{chat_id}/agent-runs/{run_id}", response_model=AgentRunResponse
+)
+def get_agent_run_endpoint(
+    chat_id: str,
+    run_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AgentRunResponse:
+    return get_agent_run(db, user.id, chat_id, run_id)
 
 
 @router.post("/{chat_id}/messages/stream")

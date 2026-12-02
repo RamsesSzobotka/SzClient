@@ -1,10 +1,9 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
-
 from core.db.models import User
+from fastapi import HTTPException
 from models.ChatModel import (
+    AgentRunResponse,
     ChatCreateRequest,
     ChatRegenerateRequest,
     ChatResponse,
@@ -14,7 +13,7 @@ from models.ChatModel import (
 )
 from services import ChatService
 from services.WorkspaceService import WorkspaceNotFoundError
-
+from sqlalchemy.orm import Session
 
 DisconnectCheck = Callable[[], Awaitable[bool]]
 
@@ -79,6 +78,26 @@ def list_messages(
     except ChatService.ChatNotFoundError as error:
         raise _http_error(error) from error
     return [MessageResponse.model_validate(message) for message in messages]
+
+
+def list_agent_runs(
+    db: Session, user_id: int, chat_id: str
+) -> list[AgentRunResponse]:
+    try:
+        runs = ChatService.list_chat_agent_runs(db, chat_id, user_id)
+    except ChatService.ChatNotFoundError as error:
+        raise _http_error(error) from error
+    return [AgentRunResponse.model_validate(run) for run in runs]
+
+
+def get_agent_run(
+    db: Session, user_id: int, chat_id: str, run_id: str
+) -> AgentRunResponse:
+    try:
+        run = ChatService.get_chat_agent_run(db, chat_id, run_id, user_id)
+    except ChatService.ChatNotFoundError as error:
+        raise _http_error(error) from error
+    return AgentRunResponse.model_validate(run)
 
 
 def stream_message(

@@ -2,9 +2,6 @@ import subprocess
 import time
 from uuid import uuid4
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from core.db.models import (
     AuthorizationRequest,
     Chat,
@@ -23,7 +20,8 @@ from services.WorkspaceService import (
     get_workspace,
     resolve_workspace_path,
 )
-
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 TOOL_NAME = "run_command"
 MAX_COMMAND_OUTPUT_CHARS = 20_000
@@ -88,6 +86,7 @@ def _record_tool_message(
                 "tool": TOOL_NAME,
                 "authorization_id": request.id,
                 "tool_call_id": request.tool_call_id,
+                "agent_run_id": request.agent_run_id,
                 "command": request.command,
                 "cwd": request.cwd,
                 "result": status,
@@ -156,7 +155,11 @@ def _execute(
 
 
 def run_command(
-    db: Session, user: User, chat_id: str, payload: CommandRunRequest
+    db: Session,
+    user: User,
+    chat_id: str,
+    payload: CommandRunRequest,
+    agent_run_id: str | None = None,
 ) -> CommandRunResponse:
     chat = get_user_chat(db, chat_id, user.id)
     if chat.workspace_id is None:
@@ -192,6 +195,7 @@ def run_command(
     request = AuthorizationRequest(
         chat_id=chat.id,
         tool_call_id=f"{TOOL_NAME}-{uuid4()}",
+        agent_run_id=agent_run_id,
         command=payload.command,
         cwd=payload.cwd,
     )

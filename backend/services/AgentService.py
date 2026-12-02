@@ -8,10 +8,6 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
-
 from core.config.settings import get_settings
 from core.db.models import (
     Agent,
@@ -36,17 +32,25 @@ from models.AgentModel import (
 )
 from services.ChatService import get_user_chat
 from services.ToolCatalog import TOOLS
-
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
 REGISTERED_TOOLS = frozenset(
-    name for name, spec in TOOLS.items() if not spec.agent_management
+    name
+    for name, spec in TOOLS.items()
+    if not spec.agent_management and not spec.agent_delegation
 )
 AGENT_MANAGEMENT_TOOLS = frozenset(
     name for name, spec in TOOLS.items() if spec.agent_management
 )
+AGENT_DELEGATION_TOOLS = frozenset(
+    name for name, spec in TOOLS.items() if spec.agent_delegation
+)
 ALLOWED_TOOLS = frozenset(TOOLS)
+SUBAGENT_FORBIDDEN_TOOLS = AGENT_MANAGEMENT_TOOLS | AGENT_DELEGATION_TOOLS
 TOOL_NAMES_BY_ACTION = {
     "create": "create_agent",
     "update": "update_agent",
@@ -82,9 +86,9 @@ def validate_allowed_tools(agent_type: str, tools: list[str]) -> None:
         raise AgentValidationError(
             f"Herramientas no registradas: {', '.join(unknown)}."
         )
-    if agent_type != "main" and any(tool in AGENT_MANAGEMENT_TOOLS for tool in tools):
+    if agent_type != "main" and any(tool in SUBAGENT_FORBIDDEN_TOOLS for tool in tools):
         raise AgentValidationError(
-            "Un subagente no puede administrar agentes."
+            "Un subagente no puede administrar agentes ni delegar tareas."
         )
 
 
@@ -158,6 +162,31 @@ def _allowed_tools(db: Session, agent: Agent) -> list[str]:
     return list(config.allowed_tools) if config is not None else []
 
 
+def effective_tools(db: Session, agent: Agent) -> list[str]:
+    allowed = _allowed_tools(db, agent)
+    if "*" in allowed:
+        allowed = sorted(ALLOWED_TOOLS)
+    if agent.agent_type == "specialized":
+        allowed = [name for name in allowed if name not in SUBAGENT_FORBIDDEN_TOOLS]
+    if agent.agent_type == "main" and (
+        agent.name.casefold() == "plan"
+        or agent.prompt_path == "mainAgents/plan.md"
+    ):
+        read_only_tools = {
+            "list_files",
+            "read_file",
+            "search_files",
+            "search_in_files",
+            "list_agents",
+            "get_agent",
+            "delegate_task",
+            "list_executions",
+            "get_execution_result",
+        }
+        allowed = [name for name in allowed if name in read_only_tools]
+    return allowed
+
+
 def _require_agent(db: Session, agent_id: str | None) -> Agent:
     agent = db.get(Agent, agent_id) if agent_id else None
     if agent is None:
@@ -213,7 +242,9 @@ def list_tools() -> list[ToolSummary]:
             name=spec.name,
             description=spec.description,
             requires_approval=spec.requires_approval,
-            available_to_subagents=not spec.agent_management,
+            available_to_subagents=(
+                not spec.agent_management and not spec.agent_delegation
+            ),
         )
         for spec in sorted(TOOLS.values(), key=lambda spec: spec.name)
     ]
@@ -374,6 +405,7 @@ def _record_tool_message(
                 "tool": tool,
                 "authorization_id": request.id,
                 "tool_call_id": request.tool_call_id,
+                "agent_run_id": request.agent_run_id,
                 "action": request.action,
                 "agent_id": agent_id,
                 "result": status,
@@ -451,6 +483,7 @@ def request_agent_change(
     acting_agent_id: str,
     target_agent_id: str | None = None,
     payload: AgentCreate | AgentUpdate | None = None,
+    agent_run_id: str | None = None,
 ) -> AgentChangeResponse:
     chat = get_user_chat(db, chat_id, user.id)
     acting = _require_agent(db, acting_agent_id)
@@ -495,6 +528,7 @@ def request_agent_change(
         tool_call_id=f"{TOOL_NAMES_BY_ACTION[action]}-{uuid4()}",
         action=action,
         target_agent_id=target_agent_id,
+        agent_run_id=agent_run_id,
         payload=payload_fields,
         request_hash=digest,
     )

@@ -90,10 +90,19 @@ contadores reales; si el proveedor no los ofrece, esos valores quedan como `null
 texto y thinking, y mantiene cada turno en el historial; el contrato de eventos está en
 [`docs/architecture.md`](../docs/architecture.md).
 
+`POST /chats/{id}/messages/stream` acepta `agent_id` para ejecutar Plan o Build. Las ejecuciones y
+delegaciones quedan en `agent_runs`, se listan con `GET /chats/{id}/agent-runs` y se consultan por
+`GET /chats/{id}/agent-runs/{run_id}`. Plan se restringe en el backend a herramientas de solo lectura;
+Build puede usar las herramientas configuradas y `run_command` espera una aprobación explícita. Los
+eventos SSE `agent_run`, `tool` y `aprobacion` describen ese flujo. Los subagentes reciben una tarea
+aislada, se vinculan a la ejecución principal y no pueden delegar; cada ejecución principal admite
+hasta tres delegaciones.
+
 Los modelos se guardan por mensaje, no por chat, para que una conversación pueda alternar entre
-proveedores sin perder el contexto anterior. Las llamadas a herramientas quedan en los mensajes del
-chat y las solicitudes de autorización se relacionan con el chat y el identificador de llamada; no
-se mantiene una tabla separada de ejecuciones.
+proveedores sin perder el contexto anterior. Los proveedores Ollama y compatibles con OpenAI
+transportan tool calls en streaming. Las llamadas y resultados de herramientas quedan en los
+mensajes del chat y las solicitudes de autorización se relacionan con la ejecución que las inició;
+no se mantiene una tabla separada de ejecuciones de comandos.
 
 ## Proveedores
 
@@ -152,5 +161,5 @@ Ollama local no requiere API key.
 ## Estado
 
 Backend operativo: autenticación, workspaces y rutas seguras, proveedores Ollama y cloud, chats con
-historial, streaming SSE y herramientas de archivos. Pendientes: agentes, comandos con aprobación,
-orquestación, MCP y RAG (SZ-09..SZ-13 y SZ-24 en [`docs/issues.md`](../docs/issues.md)).
+historial, streaming SSE, herramientas de archivos y orquestación Plan/Build. Pendientes: MCP y RAG
+(SZ-12, SZ-13 y SZ-24 en [`docs/issues.md`](../docs/issues.md)).
