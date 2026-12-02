@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from controllers.WorkspaceController import (
@@ -23,6 +23,7 @@ from controllers.WorkspaceController import (
     write_file,
 )
 from core.db.database import get_db
+from core.db.models import User
 from core.security.auth import get_current_user
 from models.WorkspaceModel import (
     WorkspaceCreate,
@@ -34,6 +35,8 @@ from models.WorkspaceModel import (
     WorkspaceFileWriteRequest,
     WorkspaceReconnect,
     WorkspaceResponse,
+    WorkspaceIndexResponse,
+    WorkspaceSemanticSearchResponse,
     WorkspaceSearchResponse,
     WorkspaceSelection,
     WorkspaceTreeEntry,
@@ -47,6 +50,8 @@ from services.WorkspaceService import (
     WorkspaceNotFoundError,
     WorkspacePathError,
 )
+from services.WorkspaceIndexService import index_workspace, search_workspace
+from providers.base import ProviderError
 
 
 router = APIRouter(
@@ -249,6 +254,46 @@ def search_endpoint(
         WorkspaceFileError,
     ) as error:
         raise_workspace_error(error)
+
+
+@router.post("/{workspace_id}/index", response_model=WorkspaceIndexResponse)
+def index_endpoint(
+    workspace_id: str,
+    model_id: str = Query(min_length=1, max_length=320),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    try:
+        return index_workspace(db, workspace_id, user.id, model_id)
+    except (WorkspaceNotFoundError, WorkspacePathError, WorkspaceFileError) as error:
+        raise_workspace_error(error)
+    except ProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+@router.get(
+    "/{workspace_id}/semantic-search",
+    response_model=WorkspaceSemanticSearchResponse,
+)
+def semantic_search_endpoint(
+    workspace_id: str,
+    query: str = Query(min_length=1, max_length=4096),
+    model_id: str = Query(min_length=1, max_length=320),
+    limit: int = Query(default=5, ge=1, le=50),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict[str, object]]]:
+    try:
+        results = search_workspace(
+            db, workspace_id, user.id, query, model_id, limit
+        )
+    except WorkspaceNotFoundError as error:
+        raise_workspace_error(error)
+    except WorkspaceFileError as error:
+        raise_workspace_error(error)
+    except ProviderError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    return {"results": results}
 
 
 @router.get("/{workspace_id}/changes", response_model=list[WorkspaceChangeResponse])

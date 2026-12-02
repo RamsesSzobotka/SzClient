@@ -113,6 +113,33 @@ class Workspace(Base):
     last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class WorkspaceIndexFile(Base):
+    __tablename__ = "workspace_index_files"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "file_path", "embedding_model_id",
+            name="uq_workspace_index_file_model",
+        ),
+        Index(
+            "ix_workspace_index_files_workspace_model",
+            "workspace_id",
+            "embedding_model_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    file_path: Mapped[str] = mapped_column(String(4096), nullable=False)
+    embedding_model_id: Mapped[str] = mapped_column(String(320), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    modified_at_ns: Mapped[int] = mapped_column(Integer, nullable=False)
+    indexed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
 class WorkspaceState(Base):
     __tablename__ = "workspace_state"
     __table_args__ = (
