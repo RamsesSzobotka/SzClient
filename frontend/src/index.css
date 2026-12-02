@@ -122,9 +122,17 @@
 }
 
 body {
+  min-width: 1024px;
+  min-height: 700px;
+  margin: 0;
   font-family: var(--sans);
   background: var(--bg);
   color: var(--text);
+}
+
+#root {
+  min-width: 1024px;
+  min-height: 700px;
 }
 
 button,
@@ -132,6 +140,34 @@ textarea,
 input,
 select {
   font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.workspace-chip {
+  justify-self: center;
+}
+
+#app-shell {
+  transition: grid-template-columns 180ms ease;
+}
+
+#app-shell aside {
+  transition: width 180ms ease;
+}
+
+@media (max-width: 1179px) {
+  .workspace-chip {
+    max-width: 220px;
+  }
+
+  .context-label {
+    display: none;
+  }
 }
 
 [hidden] {

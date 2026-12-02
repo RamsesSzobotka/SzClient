@@ -99,5 +99,6 @@ Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 
 ## Estado
 
-Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el modal de configuración
-MCP y el cliente HTTP de `src/api/`; el resto de la interfaz sigue pendiente.
+Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el shell navegable para
+`/chat`, `/workspaces`, `/agents` y `/models`, el modal de configuración MCP y el cliente HTTP de
+`src/api/`. Las funciones de cada pantalla se implementan en SZ-15..SZ-19.

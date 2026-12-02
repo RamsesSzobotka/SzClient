@@ -413,4 +413,3 @@ lugar de las palabras.
 - Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.
-- Inicializar Vite y copiar los tokens a `src/index.css`.

@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
 
 import McpSettings from './features/mcp/McpSettings'
+import AppShell from './layouts/AppShell'
+
+function RoutePlaceholder({ title, description }: { title: string; description: string }) {
+  return (
+    <main className="grid min-h-full content-center justify-items-center gap-3 px-6 text-center">
+      <h2 className="font-serif text-[clamp(24px,3vw,32px)] font-medium">{title}</h2>
+      <p className="max-w-[440px] text-sm leading-relaxed text-muted">{description}</p>
+    </main>
+  )
+}
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const [activeSection, setActiveSection] = useState<'general' | 'mcp'>('general')
@@ -92,19 +103,48 @@ function App() {
 
   return (
     <>
-      <main className="grid min-h-screen place-content-center gap-3 text-center">
-        <h1 className="font-serif text-2xl tracking-[-.02em]">
-          <span className="text-accent">✦</span> SzClient
-        </h1>
-        <p className="text-sm text-muted">Entorno listo.</p>
-        <button
-          className="mx-auto mt-2 rounded border border-line bg-surface px-4 py-2 text-sm hover:bg-surface-hover"
-          onClick={() => setSettingsOpen(true)}
-          type="button"
-        >
-          Configuración
-        </button>
-      </main>
+      <Routes>
+        <Route element={<AppShell onOpenSettings={() => setSettingsOpen(true)} />}>
+          <Route index element={<Navigate replace to="/chat" />} />
+          <Route
+            element={
+              <RoutePlaceholder
+                description="Aquí aparecerá la conversación con tu asistente."
+                title="Chat"
+              />
+            }
+            path="/chat"
+          />
+          <Route
+            element={
+              <RoutePlaceholder
+                description="Abre un espacio de trabajo para explorar y trabajar con sus archivos."
+                title="Espacios de trabajo"
+              />
+            }
+            path="/workspaces"
+          />
+          <Route
+            element={
+              <RoutePlaceholder
+                description="Administra y configura los agentes de tu equipo."
+                title="Agentes"
+              />
+            }
+            path="/agents"
+          />
+          <Route
+            element={
+              <RoutePlaceholder
+                description="Consulta los modelos disponibles para tus conversaciones."
+                title="Modelos"
+              />
+            }
+            path="/models"
+          />
+          <Route path="*" element={<Navigate replace to="/chat" />} />
+        </Route>
+      </Routes>
       {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </>
   )

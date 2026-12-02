@@ -388,6 +388,7 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Área | Estado |
 |---|---|
 | Estructura, configuración centralizada y entornos | Hecho |
+| Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
 | Esquema de base de datos y migraciones Alembic | Hecho |
 | Autenticación, workspaces y rutas seguras | Hecho (backend) |
 | Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |
