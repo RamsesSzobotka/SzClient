@@ -13,7 +13,7 @@ y las herramientas de archivos y comandos. Se consume **solo** mediante su API H
 | ORM | SQLAlchemy |
 | Migraciones | Alembic |
 | Base de datos | SQLite |
-| Búsqueda vectorial | ChromaDB (pendiente: SZ-13, RAG) |
+| Búsqueda vectorial | ChromaDB |
 | Modelos locales | Ollama |
 | Modelos cloud | APIs externas compatibles |
 
@@ -75,11 +75,17 @@ Las operaciones de archivos autenticadas usan rutas relativas al workspace:
 - `GET /workspaces/{id}/search?query=...` busca por contenido (`mode=content`, predeterminado),
   por nombre (`mode=name`) o ambos (`mode=both`), sin distinguir mayúsculas. Devuelve hasta 100
   coincidencias por defecto (ajustable con `limit`, máximo 500); `truncated` indica si hubo más.
+- `POST /workspaces/{id}/index?model_id=...` indexa los documentos permitidos y actualiza el
+  manifiesto SQLite usando tamaño y `mtime` de alta resolución; no vuelve a embeber archivos sin
+  cambios. `GET /workspaces/{id}/semantic-search?query=...&model_id=...` devuelve los fragmentos
+  más similares del workspace y, si contienen datos, de las colecciones global y de memoria del
+  modelo, con origen y distancia. Los embeddings se guardan en colecciones Chroma separadas por modelo.
   `GET /workspaces/{id}/changes` consulta el historial de acciones y diffs.
 
 Las escrituras son atómicas y solo se confirman si también se registra su cambio. Las operaciones
 rechazan rutas fuera de la raíz, symlinks y archivos excluidos por `indexing` en
-`core/config/config.json`; solo se procesan archivos de texto UTF-8 de hasta 1 MB.
+`core/config/config.json`. La indexación extrae texto plano UTF-8, PDF, DOCX y HTML de hasta 1 MB.
+Las exclusiones configuradas prevalecen; el JSON actual permite indexar PDF y DOCX.
 
 La API autenticada `/chats` permite crear y listar conversaciones, actualizar su título y workspace,
 eliminar conversaciones y consultar `GET /chats/{id}/messages`. Cada mensaje conserva rol,

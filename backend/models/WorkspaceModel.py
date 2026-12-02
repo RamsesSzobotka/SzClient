@@ -75,6 +75,25 @@ class WorkspaceSearchResponse(BaseModel):
     truncated: bool
 
 
+class WorkspaceIndexResponse(BaseModel):
+    files_indexed: int
+    files_unchanged: int
+    files_skipped: int
+    files_removed: int
+    chunks_indexed: int
+
+
+class WorkspaceSemanticSearchResult(BaseModel):
+    path: str
+    source: Literal["workspace", "global", "memory"]
+    content: str
+    distance: float
+
+
+class WorkspaceSemanticSearchResponse(BaseModel):
+    results: list[WorkspaceSemanticSearchResult]
+
+
 class WorkspaceChangeResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

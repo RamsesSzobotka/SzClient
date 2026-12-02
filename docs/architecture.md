@@ -129,6 +129,9 @@ Funciones puras reutilizables: formateo, validación, helpers genéricos. Sin l�
 
 No importan FastAPI: `ChatService` recibe `is_disconnected` como callback y el controller resuelve
 las respuestas HTTP. Chats y workspaces también pasan por controller, sin lógica en la ruta.
+`WorkspaceIndexService` conserva en SQLite el manifiesto por archivo/modelo, usa los proveedores
+para generar embeddings y persiste los fragmentos en colecciones Chroma separadas por workspace y
+modelo. La indexación aplica las exclusiones de `core/config/config.json`.
 
 ### Frontend (`frontend/`)
 
@@ -393,5 +396,5 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
 | Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
 | MCP | Definición, persistencia, API CRUD y modal de configuración hechos (SZ-12); conexión y consultas desde SzClient pendientes (SZ-24) |
-| RAG con ChromaDB | Pendiente (SZ-13) |
+| RAG con ChromaDB | Hecho (backend, SZ-13): manifiesto incremental SQLite, extractores de documentos y búsqueda vectorial |
 | Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |

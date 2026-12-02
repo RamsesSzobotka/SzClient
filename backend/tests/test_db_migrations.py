@@ -28,6 +28,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
         "providers",
         "workspaces",
         "workspace_state",
+        "workspace_index_files",
         "chats",
         "messages",
         "workspace_changes",
