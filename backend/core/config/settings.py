@@ -1,17 +1,19 @@
 from functools import lru_cache
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
+# El .env se carga una sola vez en os.environ; Settings y public_config leen de ahí.
+load_dotenv(BACKEND_ROOT / ".env")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=BACKEND_ROOT / ".env",
-        env_file_encoding="utf-8",
         extra="ignore",
     )
 
@@ -23,6 +25,8 @@ class Settings(BaseSettings):
     chroma_dir: Path = Path("./core/db/storage/chroma")
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_timeout: int = Field(default=120, ge=1)
+    cloud_provider_timeout: int = Field(default=120, ge=1)
+    startup_tasks_enabled: bool = True
     session_cookie_secure: bool = False
     session_max_age_seconds: int = Field(default=604800, ge=60)
     provider_encryption_key: SecretStr | None = None

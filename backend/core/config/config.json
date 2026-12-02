@@ -1,10 +1,4 @@
 {
-  "providers": {
-    "ollama": {
-      "base_url": "{env:OLLAMA_BASE_URL}",
-      "timeout": "{env:OLLAMA_TIMEOUT}"
-    }
-  },
   "mcp": {
     "timeout": {
       "startup": 30000,

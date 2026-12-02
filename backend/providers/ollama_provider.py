@@ -16,6 +16,8 @@ from providers.base import (
 class OllamaProvider(ModelProvider):
     provider_id = "ollama"
     provider_type = "local"
+    supports_num_ctx = True
+    supports_think = True
 
     def __init__(
         self,

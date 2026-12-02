@@ -9,7 +9,7 @@ sistema.
 
 | Parte | Stack |
 |---|---|
-| Backend | Python, FastAPI, `uv`, SQLAlchemy, Alembic, SQLite, ChromaDB, Ollama y proveedores cloud |
+| Backend | Python, FastAPI, `uv`, SQLAlchemy, Alembic, SQLite, Ollama y proveedores cloud |
 | Frontend | Vite, React, TypeScript, Tailwind CSS, React Router, TanStack Query |
 | Streaming | SSE (`text/event-stream`) |
 | Interfaz | Tema oscuro único, acento menta, escritorio (mínimo 1024×700) |
@@ -29,10 +29,10 @@ SzClient/
 |---|---|
 | [`docs/PRD.MD`](docs/PRD.MD) | Requerimientos del producto (RF-01..RF-16) |
 | [`docs/architecture.md`](docs/architecture.md) | Arquitectura, capas, streaming y convenciones |
-| [`docs/CheckList.md`](docs/CheckList.md) | Seguimiento de entregables y avance |
-| [`docs/issues.md`](docs/issues.md) | Backlog de issues del MVP |
+| [`docs/issues.md`](docs/issues.md) | Backlog de issues del MVP y su estado |
 | [`docs/Ai-Development-log.md`](docs/Ai-Development-log.md) | Registro de cambios hechos por IA |
 | [`docs/PROJECT_ANALYSIS.md`](docs/PROJECT_ANALYSIS.md) | Análisis del proyecto anterior, material de referencia |
+| [`backend/docs/mcp.md`](backend/docs/mcp.md) | Formato y ciclo de vida de los servidores MCP |
 | [`frontend/docs/ui-spec.md`](frontend/docs/ui-spec.md) | Especificación visual y mockups |
 | [`backend/README.MD`](backend/README.MD) · [`frontend/README.MD`](frontend/README.MD) | Detalle por lado |
 
@@ -68,9 +68,9 @@ Copiar `frontend/.env.example` a `frontend/.env` y ajustar `VITE_API_URL`.
 
 ## Estado
 
-Entornos de backend y frontend inicializados. El backend expone `GET /health`; el frontend arranca
-con Vite, React, TypeScript y Tailwind. La lógica de negocio, las rutas y la interfaz visual están
-pendientes.
+Backend implementado: autenticación por cookie, workspaces con rutas seguras, proveedores Ollama y
+cloud, chats con historial, streaming SSE y herramientas de archivos. El frontend está en
+scaffolding: arranca con Vite, React, TypeScript y Tailwind, pero la interfaz todavía no existe.
 
 ## Cómo trabajar en el repositorio
 

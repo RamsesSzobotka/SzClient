@@ -84,6 +84,25 @@ def test_login_rejects_invalid_password(client) -> None:
     assert response.status_code == 401
 
 
+def test_login_with_unknown_user_still_verifies_a_dummy_hash(
+    client, monkeypatch
+) -> None:
+    from services import AuthService
+
+    verified_hashes: list[str] = []
+
+    def fake_verify_password(password: str, password_hash: str) -> bool:
+        verified_hashes.append(password_hash)
+        return False
+
+    monkeypatch.setattr(AuthService, "verify_password", fake_verify_password)
+
+    with client.app.state.testing_session() as db:
+        assert AuthService.login_user(db, "nobody", "anything") is None
+
+    assert verified_hashes == [AuthService._DUMMY_PASSWORD_HASH]
+
+
 def test_session_cookie_secure_flag_follows_configuration(client, monkeypatch) -> None:
     monkeypatch.setattr(get_settings(), "session_cookie_secure", True)
 

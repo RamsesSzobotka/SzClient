@@ -1,7 +1,8 @@
 # Backlog de issues — SzClient
 
-Issues del MVP derivadas del PRD, la arquitectura y la especificación de UI. Estado: **propuesta**
-para revisión. Los identificadores `SZ-xx` son internos; cada título enlaza a su issue real en GitHub.
+Backlog del MVP derivado del PRD, la arquitectura y la especificación de UI, con su estado real en
+`main`. Son 24 issues (SZ-01..SZ-24); los identificadores `SZ-xx` son internos y cada título enlaza a
+su issue real en GitHub.
 
 Orden de ejecución recomendado = orden de dependencias. Cada issue sigue el flujo
 `issue → rama → commits → PR a main`.
@@ -10,11 +11,32 @@ Criterios comunes a todas: commits y textos de interfaz en español, código con
 definidas en `docs/architecture.md`, tests nuevos para la lógica no trivial, fila en
 `docs/Ai-Development-log.md` y documentación actualizada cuando la issue toque estructura.
 
+## Estado del backlog
+
+| Fase | Issues | Cerradas | Pendientes |
+|---|---|---|---|
+| F0 Cimientos | SZ-01..SZ-03 | 3 | 0 |
+| F1 Backend | SZ-04..SZ-13, SZ-24 | 5 | 6 |
+| F2 Frontend | SZ-14..SZ-19 | 0 | 6 |
+| F3 Calidad | SZ-20..SZ-23 | 0 | 4 |
+| **Total** | **24** | **8** | **16** |
+
+Cada issue cerrada indica su PR; las no marcadas siguen pendientes.
+
+## Ruta mínima de implementación
+
+| Prioridad | Issues |
+|---|---|
+| Núcleo | SZ-09, SZ-11, SZ-14..SZ-17, SZ-20, SZ-23 |
+| Extras | SZ-10, SZ-12, SZ-13, SZ-18, SZ-19, SZ-21, SZ-22, SZ-24 |
+
 ---
 
 ## Fase 0 — Cimientos
 
 ### [SZ-01](https://github.com/RamsesSzobotka/SzClient/issues/1) · Configuración del entorno
+**Estado:** cerrado · PR #25
+
 **Objetivo:** dejar el repositorio ejecutable de punta a punta.
 **Alcance:** inicializar el backend con `uv` (`pyproject.toml`, `uv.lock`, `Main.py` con aplicación
 FastAPI y endpoint de salud) y el frontend con Vite + React + TypeScript + Tailwind, con la
@@ -25,6 +47,8 @@ aplicación; la URL del backend se cambia solo en `.env`; los tokens se leen des
 **Depende de:** —
 
 ### [SZ-02](https://github.com/RamsesSzobotka/SzClient/issues/2) · Configuración centralizada del backend
+**Estado:** cerrado · PR #26
+
 **Objetivo:** una sola fuente de configuración para el backend.
 **Alcance:** `core/config/` con `config.json` público (accesos de tools, MCP y proveedores), carga de
 `.env` con Pydantic Settings, creación automática de directorios de datos, lista de exclusiones de
@@ -35,6 +59,8 @@ secretos (`*.pem`, `*.key`, `.env*`).
 **Depende de:** SZ-01
 
 ### [SZ-03](https://github.com/RamsesSzobotka/SzClient/issues/3) · Esquema de datos y migraciones
+**Estado:** cerrado · PR #27
+
 **Objetivo:** modelo de persistencia del MVP.
 **Alcance:** Alembic con tablas de usuarios, preferencias de cliente y proveedores (credenciales
 cifradas y asociados al usuario; Ollama local compartido); chats por usuario y mensajes con
@@ -50,6 +76,8 @@ se revierte; los índices necesarios para consultas por chat y workspace están 
 ## Fase 1 — Backend
 
 ### [SZ-04](https://github.com/RamsesSzobotka/SzClient/issues/4) · Workspaces y rutas seguras
+**Estado:** cerrado · PR #28
+
 **Objetivo:** permitir que cada usuario inicie sesión y trabaje con los workspaces compartidos de
 forma segura.
 **Alcance:** registro, login, logout y consulta del usuario autenticado; contraseñas almacenadas como
@@ -66,6 +94,8 @@ rutas protegidas responden 401 sin sesión; el workspace activo sigue siendo ún
 **Depende de:** SZ-02, SZ-03
 
 ### [SZ-05](https://github.com/RamsesSzobotka/SzClient/issues/5) · Proveedores de modelos
+**Estado:** cerrado · PR #29
+
 **Objetivo:** hablar con Ollama local y con proveedores cloud.
 **Alcance:** interfaz común de proveedor (listar modelos, `num_ctx`, chat con streaming,
 embeddings); implementación de Ollama vía HTTP; base para proveedores cloud; credenciales solo en
@@ -74,7 +104,13 @@ el backend.
 separados; ningún secreto llega al frontend.
 **Depende de:** SZ-02
 
+**Nota (backend):** el CRUD de proveedores queda cerrado (`/providers`, credenciales cifradas,
+Ollama local compartido de solo lectura, capacidades `supports_num_ctx`/`supports_think`). Siguen
+pendientes el tool-calling y la interfaz de modelos y proveedores (SZ-18, SZ-19).
+
 ### [SZ-06](https://github.com/RamsesSzobotka/SzClient/issues/6) · Streaming SSE del chat
+**Estado:** cerrado · PR #30
+
 **Objetivo:** contrato de eventos entre backend y frontend.
 **Alcance:** endpoint de chat que responde `text/event-stream` con los eventos `thinking`, `token`,
 `tool`, `aprobacion`, `uso`, `aviso`, `fin` y `error`; cancelación por abort del cliente con
@@ -83,7 +119,13 @@ persistencia del turno parcial.
 estado inconsistente; el turno interrumpido queda marcado.
 **Depende de:** SZ-03, SZ-05
 
+**Nota (backend):** el backend emite `thinking`, `token`, `uso`, `aviso`, `fin` y `error`; al arrancar
+marca como `interrupted` los mensajes que quedaron en `streaming`. `tool` y `aprobacion` no están
+implementados: dependen de SZ-09 y su consumo en la interfaz queda para SZ-15 y SZ-17.
+
 ### [SZ-07](https://github.com/RamsesSzobotka/SzClient/issues/7) · Chats e historial
+**Estado:** cerrado · PR #31
+
 **Objetivo:** conversaciones persistentes.
 **Alcance:** crear, listar, renombrar y borrar chats; guardar mensajes con rol, contenido, thinking
 y modelo; asociar chat con workspace; cálculo de uso de contexto; regenerar respuesta con el mismo
@@ -93,6 +135,8 @@ regenerar no duplica el mensaje anterior.
 **Depende de:** SZ-03, SZ-06
 
 ### [SZ-08](https://github.com/RamsesSzobotka/SzClient/issues/8) · Herramientas sobre el workspace
+**Estado:** cerrado · PR #32
+
 **Objetivo:** operar con los archivos del proyecto de forma segura y trazable.
 **Alcance:** listar, leer, escribir, editar, borrar, crear carpeta y buscar (por nombre y por
 contenido); cada cambio se registra con acción, ruta y diff unificado; escritura atómica.
@@ -100,6 +144,10 @@ contenido); cada cambio se registra con acción, ruta y diff unificado; escritur
 el historial de cambios con su diff; buscar por contenido funciona sobre el conjunto de archivos
 permitidos.
 **Depende de:** SZ-04
+
+**Nota (backend):** los cambios aceptan un `chat_id` opcional y `GET /workspaces/{id}/changes` lo
+devuelve, pero el endpoint HTTP todavía no lo recibe desde una ejecución de agente. Siguen pendientes
+las llamadas de herramienta desde el chat (SZ-09, SZ-11) y el panel de diffs (SZ-16).
 
 ### [SZ-09](https://github.com/RamsesSzobotka/SzClient/issues/9) · Comandos con aprobación humana
 **Objetivo:** ejecutar comandos solo con permiso explícito.

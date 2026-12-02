@@ -263,8 +263,8 @@ número de herramientas que expone cada uno.
 - **Probar conexión**: botón que conecta el servidor y muestra el catálogo de herramientas o el
   error concreto.
 - **Activar o desactivar** y **eliminar** el servidor.
-- Las acciones se ejecutan contra la API del backend; el backend escribe `core/config/config.json`.
-  La interfaz nunca edita el archivo.
+- Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
+  configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
 - Un servidor en `error` muestra el motivo en una línea bajo su nombre.
 
 `Esc` cierra y el foco vuelve al elemento que lo abrió. **No** configura agentes.
@@ -301,8 +301,8 @@ los tokens de advertencia, nunca rojo.
 │                │               │ Mensaje del usuario     │ │ MCP             │
 │                │               └─────────────────────────┘ │ ● ollama        │
 │                │ ┌ Aprobar comando ──────────────────────┐ │ ○ filesystem    │
-│                │ │ uv run alembic upgrade head           │ │ Subagentes      │
-│                │ │ en backend        [Denegar] [Aprobar] │ │                 │
+│                │ │ npm run build                         │ │ Subagentes      │
+│                │ │ en el workspace   [Denegar] [Aprobar] │ │                 │
 │                │ └───────────────────────────────────────┘ │                 │
 │                │ ┌───────────────────────────────────────┐ │                 │
 │                │ │ Escribe tu mensaje…                   │ │                 │
@@ -352,13 +352,13 @@ lugar de las palabras.
 
 ```
 ┌──────────────────────────────────────────────────┐
-│ backend/services/agent_service.py         [ ✕ ]  │
+│ src/features/chat/ChatView.tsx            [ ✕ ]  │
 ├──────────────────────────────────────────────────┤
 │ @@ -24,7 +24,9 @@                                │
-│  def create_agent(payload):                      │
-│ -    return repo.create(payload)                 │
-│ +    agent = repo.create(payload)                │
-│ +    return agent                                │
+│  async function send(text: string) {             │
+│ -    return post("/chats", text)                 │
+│ +    const res = await post("/chats", text)      │
+│ +    return res                                  │
 └──────────────────────────────────────────────────┘
 ```
 

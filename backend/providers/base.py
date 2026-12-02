@@ -39,6 +39,9 @@ class ProviderError(RuntimeError):
 class ModelProvider(ABC):
     provider_id: str
     provider_type: ProviderType
+    # Opciones propias de Ollama que no todos los proveedores aceptan.
+    supports_num_ctx: bool = False
+    supports_think: bool = False
 
     @abstractmethod
     async def list_models(self) -> list[ProviderModel]:

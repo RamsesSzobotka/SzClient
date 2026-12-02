@@ -13,7 +13,7 @@ y las herramientas de archivos y comandos. Se consume **solo** mediante su API H
 | ORM | SQLAlchemy |
 | Migraciones | Alembic |
 | Base de datos | SQLite |
-| Búsqueda vectorial | ChromaDB (opcional, RAG) |
+| Búsqueda vectorial | ChromaDB (pendiente: SZ-13, RAG) |
 | Modelos locales | Ollama |
 | Modelos cloud | APIs externas compatibles |
 
@@ -37,6 +37,13 @@ uv run pytest                              # ejecutar tests
 
 Comprobación del servidor: `GET http://127.0.0.1:8000/health` responde `200` con
 `{"status": "ok"}`.
+
+## Puesta en marcha
+
+Al iniciar, la aplicación ejecuta `alembic upgrade head` y marca como `interrupted` los mensajes que
+quedaron en `streaming`. `STARTUP_TASKS_ENABLED=false` desactiva ambos pasos; conviene en tests o
+cuando el esquema se migra por fuera. Los timeouts de proveedores se ajustan con `OLLAMA_TIMEOUT` y
+`CLOUD_PROVIDER_TIMEOUT` (segundos).
 
 Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.env` no se versiona.
 La configuración pública está en `core/config/config.json`; los secretos se mantienen fuera de ese
@@ -74,30 +81,57 @@ Las escrituras son atómicas y solo se confirman si también se registra su camb
 rechazan rutas fuera de la raíz, symlinks y archivos excluidos por `indexing` en
 `core/config/config.json`; solo se procesan archivos de texto UTF-8 de hasta 1 MB.
 
-Las API keys de proveedores se guardan cifradas con Fernet. Antes de registrar proveedores,
-configurar `PROVIDER_ENCRYPTION_KEY` en `.env`; se puede generar con el comando indicado en
-`.env.example`. La clave debe mantenerse estable y protegida: sin ella no es posible descifrar las
-credenciales ya guardadas. Los proveedores externos y las preferencias de cliente pertenecen a cada
-usuario; Ollama local es compartido y no requiere API key.
-
-La lista autenticada `GET /models` consulta Ollama y los proveedores cloud habilitados que pertenecen
-al usuario autenticado. Cada proveedor guarda la URL y la API key cifrada en la tabla `providers`;
-`.env` solo contiene la clave maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta
-identifica cada modelo con su proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
-El streaming de proveedores normaliza los fragmentos de texto y thinking por separado; el endpoint
-de chat/SSE mantiene cada turno en el historial persistente.
-
 La API autenticada `/chats` permite crear y listar conversaciones, actualizar su título y workspace,
 eliminar conversaciones y consultar `GET /chats/{id}/messages`. Cada mensaje conserva rol,
 contenido, thinking, estado y modelo. `POST /chats/{id}/messages/stream` guarda un turno nuevo;
 `POST /chats/{id}/messages/{message_id}/regenerate` regenera la última respuesta sin volver a crear
 el mensaje del usuario. El evento `uso` informa tokens y porcentaje solo cuando el proveedor entrega
-contadores reales; si el proveedor no los ofrece, esos valores quedan como `null`.
+contadores reales; si el proveedor no los ofrece, esos valores quedan como `null`. El streaming separa
+texto y thinking, y mantiene cada turno en el historial; el contrato de eventos está en
+[`docs/architecture.md`](../docs/architecture.md).
 
 Los modelos se guardan por mensaje, no por chat, para que una conversación pueda alternar entre
 proveedores sin perder el contexto anterior. Las llamadas a herramientas quedan en los mensajes del
 chat y las solicitudes de autorización se relacionan con el chat y el identificador de llamada; no
 se mantiene una tabla separada de ejecuciones.
+
+## Proveedores
+
+`GET /models` consulta Ollama y los proveedores cloud habilitados del usuario autenticado. Cada
+proveedor guarda la URL y la API key cifrada en la tabla `providers`; `.env` solo contiene la clave
+maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta identifica cada modelo con su
+proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /providers` | — | 200 con la lista; incluye Ollama local como compartido |
+| `POST /providers` | `{name, provider_type?, base_url, api_key}` | 201 con el proveedor creado |
+| `PATCH /providers/{id}` | `{name?, base_url?, api_key?, enabled?}` | 200 con el proveedor actualizado |
+| `DELETE /providers/{id}` | — | 204 |
+
+Cada proveedor devuelve `id`, `name`, `provider_type`, `base_url`, `enabled`, `shared`,
+`has_api_key`, `status` (`ready`, `incomplete` o `disabled`) y `warning`. La API key se guarda cifrada
+y nunca se devuelve. `ready` indica configuración completa, no conectividad verificada.
+
+| Código | Cuándo |
+|---|---|
+| 401 | Falta la sesión |
+| 403 | Se intenta modificar o borrar Ollama local compartido |
+| 404 | El proveedor no existe o pertenece a otro usuario |
+| 409 | Ya existe un proveedor con ese nombre |
+| 422 | Validación: `provider_type` inválido u `ollama`, URL sin `http(s)://`, nombre o API key vacíos |
+
+`POST /providers` crea proveedores cloud por usuario (`provider_type` por defecto
+`openai_compatible`). Ollama local es compartido y de solo lectura, y `PATCH` no cambia el tipo de
+proveedor.
+
+Los proveedores cloud con configuración incompleta o credenciales ilegibles se omiten de `/models` y
+del chat; el stream lo informa con el evento `aviso` sin cortarlo.
+
+Las API keys se cifran con Fernet usando `PROVIDER_ENCRYPTION_KEY` de `.env`; se puede generar con el
+comando indicado en `.env.example`. La clave debe mantenerse estable y protegida: sin ella no es
+posible descifrar las credenciales ya guardadas. Los proveedores externos son de cada usuario y
+Ollama local no requiere API key.
 
 ## Reglas
 
@@ -117,6 +151,6 @@ se mantiene una tabla separada de ejecuciones.
 
 ## Estado
 
-Entorno inicial listo: dependencias resueltas con `uv`, aplicación FastAPI arrancable desde
-`Main.py` con `GET /health`. La configuración centralizada de backend está disponible en
-`core/config/`.
+Backend operativo: autenticación, workspaces y rutas seguras, proveedores Ollama y cloud, chats con
+historial, streaming SSE y herramientas de archivos. Pendientes: agentes, comandos con aprobación,
+orquestación, MCP y RAG (SZ-09..SZ-13 y SZ-24 en [`docs/issues.md`](../docs/issues.md)).

@@ -55,12 +55,3 @@ def test_public_config_resolves_env_placeholders(tmp_path: Path, monkeypatch) ->
 
     assert config["mcp"]["servers"]["demo"]["headers"]["Authorization"] == "secret-from-env"
 
-
-def test_default_public_config_resolves_ollama_from_environment(monkeypatch) -> None:
-    monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama.local:11434")
-    monkeypatch.setenv("OLLAMA_TIMEOUT", "180")
-
-    config = load_public_config()
-
-    assert config["providers"]["ollama"]["base_url"] == "http://ollama.local:11434"
-    assert config["providers"]["ollama"]["timeout"] == 180
