@@ -120,8 +120,9 @@ estado inconsistente; el turno interrumpido queda marcado.
 **Depende de:** SZ-03, SZ-05
 
 **Nota (backend):** el backend emite `thinking`, `token`, `uso`, `aviso`, `fin` y `error`; al arrancar
-marca como `interrupted` los mensajes que quedaron en `streaming`. `tool` y `aprobacion` no están
-implementados: dependen de SZ-09 y su consumo en la interfaz queda para SZ-15 y SZ-17.
+marca como `interrupted` los mensajes que quedaron en `streaming`. Los eventos `tool` y `aprobacion`
+se emitirán desde el loop de herramientas (SZ-11), que usará la API de aprobaciones de SZ-09; su
+consumo en la interfaz queda para SZ-15 y SZ-17.
 
 ### [SZ-07](https://github.com/RamsesSzobotka/SzClient/issues/7) · Chats e historial
 **Estado:** cerrado · PR #31
@@ -147,7 +148,7 @@ permitidos.
 
 **Nota (backend):** los cambios aceptan un `chat_id` opcional y `GET /workspaces/{id}/changes` lo
 devuelve, pero el endpoint HTTP todavía no lo recibe desde una ejecución de agente. Siguen pendientes
-las llamadas de herramienta desde el chat (SZ-09, SZ-11) y el panel de diffs (SZ-16).
+las llamadas de herramienta desde el chat (SZ-11) y el panel de diffs (SZ-16).
 
 ### [SZ-09](https://github.com/RamsesSzobotka/SzClient/issues/9) · Comandos con aprobación humana
 **Objetivo:** ejecutar comandos solo con permiso explícito.
@@ -157,6 +158,11 @@ trazable de la decisión.
 **Criterios:** sin aprobación el comando no se ejecuta; un comando distinto genera una nueva
 solicitud; la denegación devuelve un motivo al agente; todo queda en el historial de ejecuciones.
 **Depende de:** SZ-04, SZ-06
+
+**Nota (backend):** la herramienta `run_command` (`POST /chats/{chat_id}/commands`) crea la solicitud
+y ejecuta solo con una aprobación exacta y sin consumir; `POST /authorizations/{id}/decision` la
+resuelve. Cada intento queda como mensaje `tool` del chat. Faltan los eventos `tool`/`aprobacion` del
+loop de herramientas (SZ-11) y la tarjeta de la interfaz (SZ-17).
 
 ### [SZ-10](https://github.com/RamsesSzobotka/SzClient/issues/10) · Agentes
 **Objetivo:** crear y administrar agentes especializados.
