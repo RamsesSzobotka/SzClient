@@ -66,7 +66,7 @@ class OllamaProvider(ModelProvider):
             if isinstance(model, dict) and isinstance(model.get("name"), str)
         ]
 
-    async def get_context_length(self, model: str) -> int | None:
+    async def get_model_context(self, model: str) -> tuple[int | None, int | None]:
         try:
             async with self._client() as client:
                 response = await client.post("/api/show", json={"model": model})
@@ -82,10 +82,26 @@ class OllamaProvider(ModelProvider):
         model_info: Any = payload.get("model_info") if isinstance(payload, dict) else None
         if not isinstance(model_info, dict):
             raise ProviderError("Ollama devolvió información de modelo inválida.")
+        context_length = None
         for key, value in model_info.items():
             if key.endswith(".context_length") and isinstance(value, int):
-                return value
-        return None
+                context_length = value
+                break
+
+        num_ctx = None
+        parameters = payload.get("parameters")
+        if isinstance(parameters, str):
+            for line in parameters.splitlines():
+                name, separator, value = line.strip().partition(" ")
+                if name == "num_ctx" and separator:
+                    try:
+                        num_ctx = int(value.strip())
+                    except ValueError as error:
+                        raise ProviderError(
+                            "Ollama devolvió un num_ctx inválido para el modelo."
+                        ) from error
+                    break
+        return context_length, num_ctx
 
     async def generate_stream(
         self,

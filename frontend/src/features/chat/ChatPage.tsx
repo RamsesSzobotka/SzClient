@@ -1,66 +1,699 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
-export default function ChatPage() {
-  const [modelPickerOpen, setModelPickerOpen] = useState(false)
+import { listAgents, type AgentSummary } from '../../api/agents'
+import {
+  createChat,
+  listMessages,
+  regenerateChatMessage,
+  streamChat,
+  type ChatMessage,
+  type ChatStreamEvent,
+} from '../../api/chat'
+import { listModels, type ProviderModel } from '../../api/models'
+
+interface ChatOutletContext {
+  refreshChats: () => Promise<void>
+}
+
+interface Toast {
+  kind: 'error' | 'warning'
+  message: string
+}
+
+interface ContextUsage {
+  tokens: number | null
+  percentage: number | null
+}
+
+const MODEL_SELECTION_STORAGE_KEY = 'szclient.chat.model'
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Ocurrió un error inesperado. Inténtalo de nuevo.'
+}
+
+function readAgentId(message: ChatMessage): string | null {
+  const agentId = message.metadata_json.agent_id
+  return typeof agentId === 'string' ? agentId : null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readUsage(message: ChatMessage): ContextUsage | null {
+  const usage = message.metadata_json.usage
+  if (!isRecord(usage)) return null
+
+  const tokens = typeof usage.tokens === 'number' ? usage.tokens : null
+  const numCtx = typeof usage.num_ctx === 'number' ? usage.num_ctx : null
+  const percentage =
+    typeof usage.percentage === 'number'
+      ? usage.percentage
+      : tokens !== null && numCtx
+        ? (tokens / numCtx) * 100
+        : null
+
+  return { tokens, percentage }
+}
+
+function lastMessageUsage(messages: ChatMessage[]): ContextUsage | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'assistant') {
+      const usage = readUsage(messages[index])
+      if (usage) return usage
+    }
+  }
+  return null
+}
+
+function formatTokens(tokens: number | null): string {
+  if (tokens === null) return '—'
+  return tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 10000 ? 0 : 1)}k` : String(tokens)
+}
+
+function ChatMessageItem({
+  message,
+  isLast,
+  onRegenerate,
+  regenerating,
+}: {
+  message: ChatMessage
+  isLast: boolean
+  onRegenerate: (messageId: string) => void
+  regenerating: boolean
+}) {
+  const [thinkingOpen, setThinkingOpen] = useState(false)
+  const isUser = message.role === 'user'
+  const canRegenerate =
+    !isUser &&
+    isLast &&
+    (message.status === 'completed' ||
+      message.status === 'interrupted' ||
+      message.status === 'error')
+  const thinkingId = `thinking-${message.id}`
 
   return (
-    <main className="flex min-h-full flex-col px-[var(--pad-panel)]">
-      <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <h2 className="font-serif text-[clamp(24px,3vw,32px)] font-medium">
-          ¿En qué puedo ayudarte?
-        </h2>
-        <p className="max-w-[440px] text-sm leading-relaxed text-muted">
-          Esta conversación comienza sin proyecto. Puedes asociarlo cuando el selector esté disponible.
-        </p>
+    <article
+      className={`group flex w-full gap-3 ${isUser ? 'flex-row-reverse' : 'animate-[aparece_.28s_ease-out]'}`}
+    >
+      {!isUser && (
+        <div
+          aria-label="SzAI"
+          className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[var(--radio)] bg-accent/10 font-serif text-accent"
+          role="img"
+        >
+          ✦
+        </div>
+      )}
+      <div className={`min-w-0 ${isUser ? 'max-w-[560px]' : 'max-w-[var(--ancho-lectura)] flex-1'}`}>
+        {message.thinking && (
+          <div className="mb-2">
+            <button
+              aria-controls={thinkingId}
+              aria-expanded={thinkingOpen}
+              className="flex items-center gap-2 text-xs text-muted transition-colors hover:text-text"
+              onClick={() => setThinkingOpen((open) => !open)}
+              type="button"
+            >
+              Pensando <span aria-hidden="true">{thinkingOpen ? '▼' : '▶'}</span>
+            </button>
+            {thinkingOpen && (
+              <pre
+                className="mt-2 max-h-[15em] overflow-auto whitespace-pre-wrap rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-xs text-muted"
+                id={thinkingId}
+              >
+                {message.thinking}
+              </pre>
+            )}
+          </div>
+        )}
+        {isUser ? (
+          <div className="whitespace-pre-wrap rounded-[var(--radio-bubble)] bg-user px-4 py-3 text-sm leading-[1.55] text-user-text">
+            {message.content}
+          </div>
+        ) : (
+          <div className="assistant-markdown text-[15px] leading-[1.62] text-assistant-text">
+            {message.content ? (
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  a: ({ href, children }) => (
+                    <a href={href} rel="noopener noreferrer" target="_blank">
+                      {children}
+                    </a>
+                  ),
+                }}
+              >
+                {message.content}
+              </ReactMarkdown>
+            ) : message.status === 'streaming' ? (
+              <div aria-label="El asistente está pensando" className="flex h-7 items-center gap-1" role="status">
+                {[0, 1, 2].map((bubble) => (
+                  <span
+                    className="h-2 w-2 animate-[burbuja_1s_ease-in-out_infinite] rounded-full bg-loading-dot"
+                    key={bubble}
+                    style={{ animationDelay: `${bubble * 0.15}s` }}
+                  />
+                ))}
+              </div>
+            ) : message.status === 'interrupted' ? (
+              <p className="text-sm text-muted">La respuesta se interrumpió.</p>
+            ) : message.status === 'error' ? (
+              <p className="text-sm text-danger">No se pudo completar la respuesta.</p>
+            ) : null}
+          </div>
+        )}
+        {!isUser && (message.content || message.status !== 'streaming') && (
+          <div className="mt-2 flex items-center gap-3 text-[11px] text-muted">
+            {typeof message.metadata_json.agent_name === 'string' && (
+              <span>{message.metadata_json.agent_name}</span>
+            )}
+            {message.model && <span>{message.model}</span>}
+            {canRegenerate && (
+              <button
+                aria-label="Regenerar respuesta"
+                className="rounded-[var(--radio-s)] px-1.5 py-1 opacity-0 transition-opacity hover:bg-surface-hover hover:text-text focus:opacity-100 group-hover:opacity-100"
+                disabled={regenerating}
+                onClick={() => onRegenerate(message.id)}
+                title="Regenerar respuesta"
+                type="button"
+              >
+                Regenerar
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  )
+}
+
+function ChatPage({ chatId }: { chatId?: string }) {
+  const navigate = useNavigate()
+  const { refreshChats } = useOutletContext<ChatOutletContext>()
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [models, setModels] = useState<ProviderModel[]>([])
+  const [agents, setAgents] = useState<AgentSummary[]>([])
+  const [selectedModelId, setSelectedModelId] = useState(
+    () => window.localStorage.getItem(MODEL_SELECTION_STORAGE_KEY) ?? '',
+  )
+  const [selectedAgentId, setSelectedAgentId] = useState('')
+  const [draft, setDraft] = useState('')
+  const [usage, setUsage] = useState<ContextUsage | null>(null)
+  const [usageModelId, setUsageModelId] = useState<string | null>(null)
+  const [loadedMessagesChatId, setLoadedMessagesChatId] = useState<string | null>(null)
+  const [isStreaming, setIsStreaming] = useState(false)
+  const [modelPickerOpen, setModelPickerOpen] = useState(false)
+  const [agentPickerOpen, setAgentPickerOpen] = useState(false)
+  const [toast, setToast] = useState<Toast | null>(null)
+  const [regenerating, setRegenerating] = useState(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
+  const pendingMessageCounterRef = useRef(0)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  const messagesLoading = Boolean(chatId && loadedMessagesChatId !== chatId)
+  const mainAgents = agents.filter((agent) => agent.agent_type === 'main' && agent.enabled)
+  const defaultAgentId =
+    mainAgents.find((agent) => agent.name.toLowerCase() === 'plan')?.id ??
+    mainAgents[0]?.id ??
+    ''
+  const selectedModel = models.find((model) => model.id === selectedModelId)
+  const selectedAgent = mainAgents.find((agent) => agent.id === selectedAgentId)
+  const visibleMessages = messages.filter(
+    (message) => message.role === 'user' || message.role === 'assistant',
+  )
+
+  useEffect(() => {
+    let active = true
+    void listModels()
+      .then((availableModels) => {
+        if (!active) return
+        setModels(availableModels)
+        setSelectedModelId((current) => {
+          const selected =
+            availableModels.find((model) => model.id === current)?.id ??
+            availableModels[0]?.id ??
+            ''
+          if (selected) window.localStorage.setItem(MODEL_SELECTION_STORAGE_KEY, selected)
+          return selected
+        })
+      })
+      .catch((error: unknown) => {
+        if (active) setToast({ kind: 'error', message: errorMessage(error) })
+      })
+    void listAgents()
+      .then((availableAgents) => {
+        if (!active) return
+        setAgents(availableAgents)
+        const enabledMainAgents = availableAgents.filter(
+          (agent) => agent.agent_type === 'main' && agent.enabled,
+        )
+        setSelectedAgentId((current) => {
+          if (current && enabledMainAgents.some((agent) => agent.id === current)) return current
+          return (
+            enabledMainAgents.find((agent) => agent.name.toLowerCase() === 'plan')?.id ??
+            enabledMainAgents[0]?.id ??
+            ''
+          )
+        })
+      })
+      .catch((error: unknown) => {
+        if (active) setToast({ kind: 'error', message: errorMessage(error) })
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!chatId) return
+
+    let active = true
+    void listMessages(chatId)
+      .then((loadedMessages) => {
+        if (!active) return
+        setMessages(loadedMessages)
+        setUsage(lastMessageUsage(loadedMessages))
+        const previousAgentId = loadedMessages
+          .slice()
+          .reverse()
+          .find((message) => message.role === 'assistant')
+        setUsageModelId(previousAgentId?.model ?? null)
+        setSelectedAgentId(
+          previousAgentId ? readAgentId(previousAgentId) ?? defaultAgentId : defaultAgentId,
+        )
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setToast({ kind: 'error', message: errorMessage(error) })
+          setMessages([])
+        }
+      })
+      .finally(() => {
+        if (active) setLoadedMessagesChatId(chatId)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [chatId, defaultAgentId])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => () => abortControllerRef.current?.abort(), [])
+
+  async function reloadMessages(id: string) {
+    try {
+      const loadedMessages = await listMessages(id)
+      setMessages(loadedMessages)
+      setUsage(lastMessageUsage(loadedMessages))
+      setLoadedMessagesChatId(id)
+      const previousAssistant = loadedMessages
+        .slice()
+        .reverse()
+        .find((message) => message.role === 'assistant')
+      if (previousAssistant) {
+        setUsageModelId(previousAssistant.model)
+        setSelectedAgentId(readAgentId(previousAssistant) ?? defaultAgentId)
+      } else {
+        setUsageModelId(null)
+      }
+    } catch (error) {
+      setToast({ kind: 'error', message: errorMessage(error) })
+    }
+  }
+
+  function handleStreamEvent(messageId: string, event: ChatStreamEvent) {
+    if (event.event === 'token' && typeof event.data.content === 'string') {
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === messageId
+            ? { ...message, content: message.content + event.data.content }
+            : message,
+        ),
+      )
+    } else if (event.event === 'thinking' && typeof event.data.content === 'string') {
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === messageId
+            ? { ...message, thinking: (message.thinking ?? '') + event.data.content }
+            : message,
+        ),
+      )
+    } else if (event.event === 'uso') {
+      const tokens = typeof event.data.tokens === 'number' ? event.data.tokens : null
+      const percentage =
+        typeof event.data.percentage === 'number'
+          ? event.data.percentage
+          : tokens !== null && selectedModel?.num_ctx
+            ? (tokens / selectedModel.num_ctx) * 100
+            : null
+      setUsage({ tokens, percentage })
+      setUsageModelId(selectedModel?.id ?? null)
+    } else if (
+      (event.event === 'aviso' || event.event === 'error') &&
+      typeof event.data.mensaje === 'string'
+    ) {
+      setToast({
+        kind: event.event === 'error' ? 'error' : 'warning',
+        message: event.data.mensaje,
+      })
+    } else if (event.event === 'error' && typeof event.data.message === 'string') {
+      setToast({ kind: 'error', message: event.data.message })
+    }
+  }
+
+  async function runStream(
+    id: string,
+    messageId: string,
+    stream: (onEvent: (event: ChatStreamEvent) => void, signal: AbortSignal) => Promise<void>,
+  ) {
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    setIsStreaming(true)
+    try {
+      await stream((event) => handleStreamEvent(messageId, event), controller.signal)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setToast({ kind: 'error', message: errorMessage(error) })
+      }
+    } finally {
+      abortControllerRef.current = null
+      setIsStreaming(false)
+      setRegenerating(false)
+      await reloadMessages(id)
+      void refreshChats()
+      if (!chatId) navigate(`/chat/${id}`, { replace: true })
+    }
+  }
+
+  async function sendMessage() {
+    const content = draft.trim()
+    if (!content || isStreaming || messagesLoading || !selectedModel || !selectedAgentId) return
+
+    try {
+      const chat =
+        chatId
+          ? { id: chatId }
+          : await createChat(content.slice(0, 80))
+      pendingMessageCounterRef.current += 1
+      const messageId = `pending-${pendingMessageCounterRef.current}`
+      const createdAt = new Date().toISOString()
+      const pendingUser: ChatMessage = {
+        id: `${messageId}-user`,
+        chat_id: chat.id,
+        role: 'user',
+        content,
+        status: 'completed',
+        thinking: null,
+        model: selectedModel.id,
+        metadata_json: {},
+        created_at: createdAt,
+      }
+      const pendingAssistant: ChatMessage = {
+        id: messageId,
+        chat_id: chat.id,
+        role: 'assistant',
+        content: '',
+        status: 'streaming',
+        thinking: null,
+        model: selectedModel.id,
+        metadata_json: { agent_name: selectedAgent?.name },
+        created_at: createdAt,
+      }
+      setMessages((current) => [...current, pendingUser, pendingAssistant])
+      setDraft('')
+      setUsage(null)
+      setUsageModelId(selectedModel.id)
+      await runStream(chat.id, messageId, (onEvent, signal) =>
+        streamChat(
+          chat.id,
+          {
+            content,
+            model: selectedModel.id,
+            agent_id: selectedAgentId,
+            ...(selectedModel.num_ctx ? { num_ctx: selectedModel.num_ctx } : {}),
+          },
+          onEvent,
+          signal,
+        ),
+      )
+    } catch (error) {
+      setToast({ kind: 'error', message: errorMessage(error) })
+    }
+  }
+
+  async function regenerate(messageId: string) {
+    if (!chatId || !selectedModel || !selectedAgentId || isStreaming) return
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === messageId
+          ? { ...message, content: '', thinking: null, status: 'streaming' }
+          : message,
+      ),
+    )
+    setRegenerating(true)
+    await runStream(chatId, messageId, (onEvent, signal) =>
+      regenerateChatMessage(
+        chatId,
+        messageId,
+        {
+          model: selectedModel.id,
+          agent_id: selectedAgentId,
+          ...(selectedModel.num_ctx ? { num_ctx: selectedModel.num_ctx } : {}),
+        },
+        onEvent,
+        signal,
+      ),
+    )
+  }
+
+  const usageContextLength =
+    models.find((model) => model.id === usageModelId)?.num_ctx ??
+    models.find((model) => model.id === usageModelId)?.context_length ??
+    null
+  const usagePercentage =
+    usage?.percentage ??
+    (usage?.tokens !== null && usage?.tokens !== undefined && usageContextLength
+      ? (usage.tokens / usageContextLength) * 100
+      : null)
+  const usageColor =
+    usagePercentage !== null
+      ? usagePercentage >= 80
+        ? 'text-danger'
+        : usagePercentage >= 50
+          ? 'text-warn'
+          : 'text-accent-strong'
+      : 'text-muted'
+
+  return (
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col px-[var(--pad-panel)]">
+      <section
+        aria-label="Mensajes de la conversación"
+        className="mx-auto flex min-h-0 w-full max-w-[var(--ancho-composer)] flex-1 flex-col gap-6 overflow-y-auto py-6"
+      >
+        {messagesLoading ? (
+          <div className="grid flex-1 place-items-center text-sm text-muted" role="status">
+            Cargando conversación…
+          </div>
+        ) : visibleMessages.length === 0 ? (
+          <div className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
+            <h2 className="font-serif text-[clamp(24px,3vw,32px)] font-medium">
+              ¿En qué puedo ayudarte?
+            </h2>
+            <p className="max-w-[440px] text-sm leading-relaxed text-muted">
+              Escribe un mensaje para comenzar la conversación con {selectedAgent?.name ?? 'Plan'}.
+            </p>
+          </div>
+        ) : (
+          visibleMessages.map((message, index) => (
+            <ChatMessageItem
+              isLast={index === visibleMessages.length - 1}
+              key={message.id}
+              message={message}
+              onRegenerate={(messageId) => void regenerate(messageId)}
+              regenerating={regenerating}
+            />
+          ))
+        )}
+        <div ref={messagesEndRef} />
       </section>
 
       <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)]">
         <div
           aria-label="Modelos disponibles"
-          className="absolute bottom-full left-0 z-10 mb-2 w-60 rounded-[var(--radio-s)] border border-line bg-surface-raised p-3 text-xs text-muted shadow-xl"
+          className="absolute bottom-full left-0 z-10 mb-2 max-h-64 w-64 overflow-y-auto rounded-[var(--radio-s)] border border-line bg-surface-raised p-1 shadow-xl"
           hidden={!modelPickerOpen}
           id="model-picker"
-          role="status"
+          role="listbox"
         >
-          Los modelos disponibles aparecerán aquí.
+          {models.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted">No hay modelos disponibles.</p>
+          ) : (
+            models.map((model) => (
+              <button
+                aria-selected={model.id === selectedModelId}
+                className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted hover:bg-surface-hover hover:text-text aria-selected:bg-surface-hover aria-selected:text-accent"
+                key={model.id}
+                onClick={() => {
+                  setSelectedModelId(model.id)
+                  window.localStorage.setItem(MODEL_SELECTION_STORAGE_KEY, model.id)
+                  setModelPickerOpen(false)
+                }}
+                role="option"
+                type="button"
+              >
+                {model.model}
+              </button>
+            ))
+          )}
+        </div>
+        <div
+          aria-label="Agentes principales disponibles"
+          className="absolute bottom-full left-0 z-10 mb-2 max-h-64 w-64 overflow-y-auto rounded-[var(--radio-s)] border border-line bg-surface-raised p-1 shadow-xl"
+          hidden={!agentPickerOpen}
+          id="agent-picker"
+          role="listbox"
+        >
+          {mainAgents.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted">No hay agentes principales disponibles.</p>
+          ) : (
+            mainAgents.map((agent) => (
+              <button
+                aria-selected={agent.id === selectedAgentId}
+                className="grid min-h-8 w-full rounded-[var(--radio-s)] px-3 py-1 text-left text-xs text-muted hover:bg-surface-hover hover:text-text aria-selected:bg-surface-hover aria-selected:text-accent"
+                key={agent.id}
+                onClick={() => {
+                  setSelectedAgentId(agent.id)
+                  setAgentPickerOpen(false)
+                }}
+                role="option"
+                type="button"
+              >
+                <span>{agent.name}</span>
+                {agent.specialty && <span className="text-[10px] text-muted">{agent.specialty}</span>}
+              </button>
+            ))
+          )}
         </div>
         <div className="grid gap-2 rounded-[var(--radio-composer)] border border-line bg-surface p-3 shadow-[0_14px_35px_rgba(0,0,0,.2)] transition-colors focus-within:border-accent/50 focus-within:ring-4 focus-within:ring-accent/5">
           <textarea
             aria-label="Escribe tu mensaje"
             className="min-h-[32px] max-h-[200px] resize-y border-0 bg-transparent px-1 py-1 text-sm text-text outline-none placeholder:text-placeholder"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void sendMessage()
+              }
+            }}
             placeholder="Escribe tu mensaje…"
             rows={1}
+            value={draft}
           />
           <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
-            <button
-              aria-controls="model-picker"
-              aria-expanded={modelPickerOpen}
-              className="flex h-8 items-center gap-2 rounded-[var(--radio-s)] px-2 text-xs text-muted transition-colors hover:text-text"
-              onClick={() => setModelPickerOpen((open) => !open)}
-              type="button"
-            >
-              Seleccionar modelo
-              <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-              </svg>
-            </button>
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-[11px] text-muted">— (—)</span>
+            <div className="flex min-w-0 items-center gap-2">
               <button
-                aria-label="Enviar mensaje"
-                className="grid h-9 w-9 place-items-center rounded-[var(--radio-s)] bg-accent text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
-                disabled
+                aria-controls="model-picker"
+                aria-expanded={modelPickerOpen}
+                className="flex h-8 min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-xs text-muted transition-colors hover:text-text focus-visible:outline"
+                disabled={models.length === 0 || isStreaming}
+                onClick={() => {
+                  setModelPickerOpen((open) => !open)
+                  setAgentPickerOpen(false)
+                }}
                 type="button"
               >
-                <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path d="m5 12 14-7-4 14-3-6-7-1Z" strokeLinejoin="round" strokeWidth="1.8" />
-                  <path d="m12 13 7-8" strokeLinecap="round" strokeWidth="1.8" />
+                <span className="max-w-36 truncate">
+                  {selectedModel?.model ?? (models.length ? 'Seleccionar modelo' : 'Sin modelos')}
+                </span>
+                <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
                 </svg>
               </button>
+              <span aria-hidden="true" className="h-4 border-l border-line" />
+              <button
+                aria-controls="agent-picker"
+                aria-expanded={agentPickerOpen}
+                className="flex h-8 min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-xs text-muted transition-colors hover:text-text focus-visible:outline"
+                disabled={mainAgents.length === 0 || isStreaming}
+                onClick={() => {
+                  setAgentPickerOpen((open) => !open)
+                  setModelPickerOpen(false)
+                }}
+                type="button"
+              >
+                <span className="max-w-24 truncate">{selectedAgent?.name ?? 'Sin agentes'}</span>
+                <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+                </svg>
+              </button>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <span className={`font-mono text-[11px] ${usageColor}`} title="Uso del contexto">
+                {formatTokens(usage?.tokens ?? null)} (
+                {usagePercentage === null
+                  ? '—'
+                  : `${Math.round(usagePercentage)}%`}
+                )
+              </span>
+              {isStreaming ? (
+                <button
+                  aria-label="Detener respuesta"
+                  className="grid h-9 w-9 place-items-center rounded-[var(--radio-s)] border border-line bg-surface-raised text-text transition-colors hover:bg-surface-hover"
+                  onClick={() => abortControllerRef.current?.abort()}
+                  type="button"
+                >
+                  <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+                    <rect height="10" rx="1" width="10" x="7" y="7" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  aria-label="Enviar mensaje"
+                  className="grid h-9 w-9 place-items-center rounded-[var(--radio-s)] bg-accent text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!draft.trim() || !selectedModel || !selectedAgentId || messagesLoading}
+                  onClick={() => void sendMessage()}
+                  type="button"
+                >
+                  <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="m5 12 14-7-4 14-3-6-7-1Z" strokeLinejoin="round" strokeWidth="1.8" />
+                    <path d="m12 13 7-8" strokeLinecap="round" strokeWidth="1.8" />
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
         </div>
       </section>
+      {toast && (
+        <div
+          aria-live={toast.kind === 'error' ? 'assertive' : 'polite'}
+          className={`fixed bottom-5 right-5 z-20 max-w-[min(420px,calc(100vw-40px))] rounded-[var(--radio)] border border-line px-4 py-3 text-sm shadow-xl ${
+            toast.kind === 'error'
+              ? 'bg-toast-error-bg text-toast-error-text'
+              : 'bg-surface-raised text-warn'
+          }`}
+          role={toast.kind === 'error' ? 'alert' : 'status'}
+        >
+          {toast.message}
+        </div>
+      )}
     </main>
   )
 }
+
+export default ChatPage

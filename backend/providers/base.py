@@ -14,6 +14,7 @@ class ProviderModel:
     model: str
     provider_name: str | None = None
     context_length: int | None = None
+    num_ctx: int | None = None
     capabilities: frozenset[str] = frozenset()
 
 
@@ -58,6 +59,9 @@ class ModelProvider(ABC):
     @abstractmethod
     async def list_models(self) -> list[ProviderModel]:
         raise NotImplementedError
+
+    async def get_model_context(self, model: str) -> tuple[int | None, int | None]:
+        return None, None
 
     @abstractmethod
     def generate_stream(
