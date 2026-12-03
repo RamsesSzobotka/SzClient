@@ -58,4 +58,4 @@ No se construye ahora el generador de tipos desde `openapi.json`. Queda anotado 
 
 - El generador de tipos desde `openapi.json` sigue pendiente por decisión de alcance; los tipos se
   mantienen manualmente en `src/types/`.
-- Los cambios de esta revisión permanecen locales, sin commit ni push.
+- Esta revisión está propuesta en el PR #40 hacia `dev`; `main` no se modifica hasta su integración.
