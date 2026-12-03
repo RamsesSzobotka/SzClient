@@ -209,7 +209,9 @@ Dos filas dentro de la misma caja:
   derecha y botón enviar al final.
 - **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
   sube el texto a `--text`; foco con anillo menta. El menú es `--surface-raised`, radio 4px, ítems
-  de 32px con hover `--surface-hover`.
+  de 32px con hover `--surface-hover`; los modelos se agrupan por proveedor y se ordenan por nombre
+  dentro de cada grupo. El nombre del proveedor se muestra en blanco, con fondo más oscuro y dos
+  puntos al final.
 - **Selector de agente:** mismo estilo que el selector de modelo; lista solo agentes principales
   habilitados y empieza con **Plan**. Cambiarlo no crea otro chat ni elimina el historial; solo cambia
   el agente que atenderá el siguiente mensaje.
@@ -262,10 +264,14 @@ Secciones actuales:
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
 | Agentes | Crear y administrar agentes |
-| Modelos y proveedores | Ollama local, proveedores cloud, credenciales (se guardan en el backend) |
+| Modelos y proveedores | Acordeones para OpenCode Zen y NVIDIA; los conectados listan sus modelos y los pendientes solicitan API key |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
 
 La selección de modelo por conversación está en el composer, no en Configuración.
+
+En **Modelos y proveedores**, cada proveedor se presenta como un acordeón. Al abrir uno conectado
+se muestra su lista de modelos; al abrir uno pendiente se solicita únicamente su API key. El backend
+determina la URL del proveedor y conserva la credencial cifrada.
 
 ### 5.7.1 Pestaña MCP
 

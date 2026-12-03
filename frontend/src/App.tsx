@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
 import McpSettings from './features/mcp/McpSettings'
+import ProviderSettings from './features/models/ProviderSettings'
 import { useSession } from './hooks/useSession'
 import AppShell from './layouts/AppShell'
 
@@ -105,13 +106,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               </button>
             </section>
           ) : activeSection === 'models' ? (
-            <section className="grid content-start gap-3">
-              <h3 className="text-sm font-semibold">Modelos y proveedores</h3>
-              <p className="text-sm leading-relaxed text-muted">
-                El modelo se selecciona desde el cuadro de mensaje de cada conversación. La
-                configuración de proveedores estará disponible aquí.
-              </p>
-            </section>
+            <ProviderSettings />
           ) : (
             <section className="grid content-start gap-4">
               <h3 className="text-sm font-semibold">General</h3>

@@ -354,7 +354,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `users` | Cuenta de inicio de sesión; almacena `password_hash`, nunca la contraseña en texto plano. |
 | `user_sessions` | Sesiones revocables por usuario; almacena únicamente el hash SHA-256 del token, vencimiento y fecha de revocación. |
 | `user_settings` | Configuración del cliente por usuario. |
-| `providers` | Proveedores externos pertenecen a un usuario; solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
+| `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen y NVIDIA con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
@@ -404,7 +404,7 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
 | Esquema de base de datos y migraciones Alembic | Hecho |
 | Autenticación, workspaces y rutas seguras | Hecho (backend) |
-| Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |
+| Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (backend y alta/listado de modelos en configuración); Ollama continúa siendo local y compartido |
 | Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
 | Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |

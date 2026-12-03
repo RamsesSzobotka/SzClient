@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -307,6 +307,29 @@ function ChatPage({ chatId }: { chatId?: string }) {
     mainAgents.find((agent) => agent.name.toLowerCase() === 'plan')?.id ??
     mainAgents[0]?.id ??
     ''
+  const modelGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { name: string; models: ProviderModel[] }
+    >()
+    for (const model of models) {
+      const group = groups.get(model.provider_id)
+      if (group) {
+        group.models.push(model)
+      } else {
+        groups.set(model.provider_id, {
+          name: model.provider_name ?? 'Otros proveedores',
+          models: [model],
+        })
+      }
+    }
+
+    return Array.from(groups, ([providerId, group]) => ({
+      providerId,
+      name: group.name,
+      models: [...group.models].sort((a, b) => a.model.localeCompare(b.model)),
+    })).sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  }, [models])
   const selectedModel = models.find((model) => model.id === selectedModelId)
   const selectedAgent = mainAgents.find((agent) => agent.id === selectedAgentId)
   const visibleMessages = messages.filter(
@@ -726,21 +749,35 @@ function ChatPage({ chatId }: { chatId?: string }) {
           {models.length === 0 ? (
             <p className="px-3 py-2 text-xs text-muted">No hay modelos disponibles.</p>
           ) : (
-            models.map((model) => (
-              <button
-                aria-selected={model.id === selectedModelId}
-                className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted hover:bg-surface-hover hover:text-text aria-selected:bg-surface-hover aria-selected:text-accent"
-                key={model.id}
-                onClick={() => {
-                  setSelectedModelId(model.id)
-                  window.localStorage.setItem(MODEL_SELECTION_STORAGE_KEY, model.id)
-                  setModelPickerOpen(false)
-                }}
-                role="option"
-                type="button"
+            modelGroups.map((group) => (
+              <div
+                aria-labelledby={`model-provider-${group.providerId}`}
+                key={group.providerId}
+                role="group"
               >
-                {model.model}
-              </button>
+                <p
+                  className="bg-bg px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[.1em] text-text"
+                  id={`model-provider-${group.providerId}`}
+                >
+                  {group.name}:
+                </p>
+                {group.models.map((model) => (
+                  <button
+                    aria-selected={model.id === selectedModelId}
+                    className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted hover:bg-surface-hover hover:text-text aria-selected:bg-surface-hover aria-selected:text-accent"
+                    key={model.id}
+                    onClick={() => {
+                      setSelectedModelId(model.id)
+                      window.localStorage.setItem(MODEL_SELECTION_STORAGE_KEY, model.id)
+                      setModelPickerOpen(false)
+                    }}
+                    role="option"
+                    type="button"
+                  >
+                    {model.model}
+                  </button>
+                ))}
+              </div>
             ))
           )}
         </div>

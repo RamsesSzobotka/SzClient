@@ -121,7 +121,7 @@ determinarlos y nunca incluye credenciales.
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
 | `GET /providers` | — | 200 con la lista; incluye Ollama local como compartido |
-| `POST /providers` | `{name, provider_type?, base_url, api_key}` | 201 con el proveedor creado |
+| `POST /providers` | `{provider_type, api_key}` | 201 con OpenCode Zen o NVIDIA conectado |
 | `PATCH /providers/{id}` | `{name?, base_url?, api_key?, enabled?}` | 200 con el proveedor actualizado |
 | `DELETE /providers/{id}` | — | 204 |
 
@@ -137,9 +137,10 @@ y nunca se devuelve. `ready` indica configuración completa, no conectividad ver
 | 409 | Ya existe un proveedor con ese nombre |
 | 422 | Validación: `provider_type` inválido u `ollama`, URL sin `http(s)://`, nombre o API key vacíos |
 
-`POST /providers` crea proveedores cloud por usuario (`provider_type` por defecto
-`openai_compatible`). Ollama local es compartido y de solo lectura, y `PATCH` no cambia el tipo de
-proveedor.
+`POST /providers` solo acepta `provider_type="opencode_zen"` o `"nvidia"`. El backend asigna el
+nombre y la URL oficial de cada proveedor (`https://opencode.ai/zen/v1` y
+`https://integrate.api.nvidia.com/v1`), cifra la API key y no acepta URLs personalizadas durante
+el alta. Ollama local es compartido y de solo lectura; `PATCH` no cambia el tipo de proveedor.
 
 Los proveedores cloud con configuración incompleta o credenciales ilegibles se omiten de `/models` y
 del chat; el stream lo informa con el evento `aviso` sin cortarlo.

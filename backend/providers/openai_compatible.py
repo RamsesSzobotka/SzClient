@@ -12,6 +12,26 @@ from providers.base import (
 )
 
 
+def _http_status_message(
+    provider_name: str,
+    status_code: int,
+    operation: str,
+    retry_after: str | None = None,
+) -> str:
+    message = (
+        f"El proveedor {provider_name} respondió con HTTP {status_code} "
+        f"{operation}."
+    )
+    if status_code == 429:
+        message += (
+            " El servicio limitó las solicitudes o alcanzó su cuota/capacidad; "
+            "inténtalo de nuevo más tarde y revisa la cuota si persiste."
+        )
+        if retry_after and retry_after.isdigit():
+            message += f" Espera al menos {retry_after} segundos."
+    return message
+
+
 class OpenAICompatibleProvider(ModelProvider):
     provider_type = "cloud"
 
@@ -49,8 +69,12 @@ class OpenAICompatibleProvider(ModelProvider):
                 models = response.json()["data"]
         except httpx.HTTPStatusError as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al listar modelos."
+                _http_status_message(
+                    self.provider_name,
+                    error.response.status_code,
+                    "al listar modelos",
+                    error.response.headers.get("Retry-After"),
+                )
             ) from error
         except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
             raise ProviderError(
@@ -210,8 +234,12 @@ class OpenAICompatibleProvider(ModelProvider):
                             )
         except httpx.HTTPStatusError as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al generar texto."
+                _http_status_message(
+                    self.provider_name,
+                    error.response.status_code,
+                    "al generar texto",
+                    error.response.headers.get("Retry-After"),
+                )
             ) from error
         except httpx.RequestError as error:
             raise ProviderError(
@@ -229,8 +257,12 @@ class OpenAICompatibleProvider(ModelProvider):
                 records: list[dict[str, Any]] = response.json()["data"]
         except httpx.HTTPStatusError as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al generar embeddings."
+                _http_status_message(
+                    self.provider_name,
+                    error.response.status_code,
+                    "al generar embeddings",
+                    error.response.headers.get("Retry-After"),
+                )
             ) from error
         except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
             raise ProviderError(
