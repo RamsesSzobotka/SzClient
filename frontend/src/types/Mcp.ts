@@ -1,3 +1,6 @@
+// TODO: tipos escritos a mano. Pendiente generarlos desde /openapi.json con
+// openapi-typescript (docs/architecture.md); no editar a mano cuando exista el generador.
+
 export interface McpTimeout {
   startup?: number
   catalog?: number

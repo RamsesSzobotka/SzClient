@@ -1,19 +1,35 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import replace
 from datetime import timedelta
 
-from core.db.models import AgentRun, Chat, Message, User, utc_now
-from models.ChatModel import ChatRegenerateRequest, ChatStreamRequest
-from providers.base import ProviderError, ProviderMessage
-from providers.registry import build_provider_registry
-from services.WorkspaceService import get_workspace
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from core.config.settings import get_settings
+from core.db.models import AgentRun, Chat, Message, User, utc_now
+from models.ChatModel import ChatRegenerateRequest, ChatStreamRequest
+from providers.base import ProviderError, ProviderMessage
+from providers.registry import build_provider_registry
+from services.ToolCatalog import TOOLS
+from services.WorkspaceService import get_workspace
+
 logger = logging.getLogger(__name__)
+
+# Herramientas que ya tienen un flujo de aprobación implementado en este módulo.
+APPROVAL_HANDLERS = frozenset(
+    {
+        "run_command",
+        "delete_file",
+        "create_agent",
+        "update_agent",
+        "delete_agent",
+    }
+)
 
 
 class ChatNotFoundError(Exception):
@@ -158,6 +174,198 @@ def _persist_progress(
     db.commit()
 
 
+HISTORY_TRUNCATED_MARKER = "\n[recortado]"
+DEFAULT_HISTORY_MAX_CHARS = 48000
+
+
+def _provider_message_size(message: ProviderMessage) -> int:
+    return (
+        len(message.role)
+        + len(message.content)
+        + len(message.name or "")
+        + len(message.tool_call_id or "")
+        + sum(
+            len(call.id) + len(call.name) + len(call.arguments) + 4
+            for call in message.tool_calls
+        )
+        + 4
+    )
+
+
+def _truncate_provider_message(
+    message: ProviderMessage, max_size: int
+) -> ProviderMessage:
+    content_budget = max(0, max_size - _provider_message_size(message) + len(message.content))
+    if len(message.content) <= content_budget:
+        return message
+    if content_budget <= len(HISTORY_TRUNCATED_MARKER):
+        content = message.content[:content_budget]
+    else:
+        content = (
+            message.content[: content_budget - len(HISTORY_TRUNCATED_MARKER)]
+            + HISTORY_TRUNCATED_MARKER
+        )
+    return replace(message, content=content)
+
+
+def _history_messages(history: Sequence[Message]) -> list[ProviderMessage]:
+    """Convierte mensajes persistidos en mensajes de proveedor conservando los de herramienta."""
+    messages: list[ProviderMessage] = []
+    for message in history:
+        metadata = message.metadata_json or {}
+        is_tool = message.role == "tool"
+        name = metadata.get("tool") if is_tool else None
+        tool_call_id = metadata.get("tool_call_id") if is_tool else None
+        messages.append(
+            ProviderMessage(
+                role=message.role,
+                content=message.content,
+                name=name if isinstance(name, str) else None,
+                tool_call_id=tool_call_id if isinstance(tool_call_id, str) else None,
+            )
+        )
+    return messages
+
+
+def _bounded_history(
+    messages: Sequence[ProviderMessage], max_chars: int | None = None
+) -> list[ProviderMessage]:
+    """Recorta el historial al presupuesto descartando primero lo más antiguo.
+
+    El presupuesto es en caracteres (estimación chars/4 por token, sin tokenizador).
+    Los mensajes de sistema y el último turno del usuario nunca se descartan.
+    Las llamadas y respuestas de herramientas se conservan como una unidad para no
+    enviar secuencias incompletas que los proveedores rechacen.
+    """
+    budget = (
+        max_chars
+        if max_chars is not None
+        else getattr(get_settings(), "history_max_chars", DEFAULT_HISTORY_MAX_CHARS)
+    )
+    budget = max(budget, 1)
+
+    system_messages = [message for message in messages if message.role == "system"]
+    first_system = next(
+        (index for index, message in enumerate(messages) if message.role == "system"),
+        None,
+    )
+    system = (
+        ProviderMessage(
+            role="system",
+            content="\n\n".join(message.content for message in system_messages),
+        )
+        if system_messages
+        else None
+    )
+    normalized: list[ProviderMessage] = []
+    system_index: int | None = None
+    for index, message in enumerate(messages):
+        if message.role == "system":
+            if index == first_system and system is not None:
+                system_index = len(normalized)
+                normalized.append(system)
+            continue
+        normalized.append(message)
+
+    latest_user = max(
+        (index for index, message in enumerate(normalized) if message.role == "user"),
+        default=None,
+    )
+    required = {
+        index
+        for index in (system_index, latest_user)
+        if index is not None
+    }
+
+    required_messages = [normalized[index] for index in sorted(required)]
+    required_fixed_size = sum(
+        _provider_message_size(message) - len(message.content)
+        for message in required_messages
+    )
+    available_content = max(0, budget - required_fixed_size)
+    content_limits = [0] * len(required_messages)
+    if len(required_messages) == 1:
+        content_limits[0] = min(
+            len(required_messages[0].content), available_content
+        )
+    elif required_messages:
+        for index, message in enumerate(required_messages):
+            content_limits[index] = min(
+                len(message.content), available_content // len(required_messages)
+            )
+        remaining = available_content - sum(content_limits)
+        for index in reversed(range(len(required_messages))):
+            extra = min(
+                remaining,
+                len(required_messages[index].content) - content_limits[index],
+            )
+            content_limits[index] += extra
+            remaining -= extra
+
+    selected_messages: dict[int, ProviderMessage] = {}
+    used = 0
+    for index, content_limit in zip(sorted(required), content_limits):
+        message = normalized[index]
+        fixed_size = _provider_message_size(message) - len(message.content)
+        bounded = _truncate_provider_message(message, fixed_size + content_limit)
+        selected_messages[index] = bounded
+        used += _provider_message_size(bounded)
+
+    units: list[tuple[list[int], list[ProviderMessage]]] = []
+    index = 0
+    while index < len(normalized):
+        if index in required:
+            index += 1
+            continue
+        message = normalized[index]
+        if message.role == "assistant" and message.tool_calls:
+            tool_end = index + 1
+            while tool_end < len(normalized) and normalized[tool_end].role == "tool":
+                tool_end += 1
+            tool_messages = normalized[index + 1 : tool_end]
+            expected_ids = {call.id for call in message.tool_calls}
+            actual_ids = [item.tool_call_id for item in tool_messages]
+            if (
+                expected_ids
+                and len(actual_ids) == len(expected_ids)
+                and set(actual_ids) == expected_ids
+            ):
+                unit_indices = list(range(index, tool_end))
+                units.append((unit_indices, normalized[index:tool_end]))
+                index = tool_end
+                continue
+            if message.content:
+                units.append(([index], [replace(message, tool_calls=())]))
+            index += 1
+            continue
+        if message.role == "tool":
+            message = ProviderMessage(
+                role="system",
+                content=(
+                    "Resultado de la herramienta "
+                    f"{message.name or 'desconocida'}: {message.content}"
+                ),
+            )
+        units.append(([index], [message]))
+        index += 1
+
+    for unit_indices, unit_messages in reversed(units):
+        size = sum(_provider_message_size(message) for message in unit_messages)
+        if used + size > budget:
+            continue
+        selected_messages.update(zip(unit_indices, unit_messages))
+        used += size
+
+    return [selected_messages[index] for index in sorted(selected_messages)]
+
+
+def _effective_agent_tools(chat: Chat, allowed_tools: list[str]) -> list[str]:
+    """La búsqueda semántica solo existe si el chat tiene un workspace indexable."""
+    if chat.workspace_id is not None:
+        return allowed_tools
+    return [name for name in allowed_tools if name != "search_documents"]
+
+
 def interrupt_stale_streaming_messages(db: Session) -> int:
     result = db.execute(
         update(Message)
@@ -226,11 +434,12 @@ def regenerate_chat_response(
         raise ChatNotFoundError("No se encontró la respuesta del chat.")
     if assistant_message.status == "streaming":
         raise ChatConflictError("La respuesta todavía se está generando.")
+    conversation = [message for message in history if message.role != "tool"]
     if (
-        not history
-        or history[-1].id != assistant_message.id
-        or len(history) < 2
-        or history[-2].role != "user"
+        not conversation
+        or conversation[-1].id != assistant_message.id
+        or len(conversation) < 2
+        or conversation[-2].role != "user"
     ):
         raise ChatConflictError(
             "Solo se puede regenerar la última respuesta del chat."
@@ -257,7 +466,7 @@ def regenerate_chat_response(
     db.refresh(assistant_message)
 
     stream_payload = ChatStreamRequest(
-        content=history[-2].content,
+        content=conversation[-2].content,
         model=model,
         num_ctx=num_ctx if isinstance(num_ctx, int) and not isinstance(num_ctx, bool) else None,
         think=payload.think,
@@ -269,8 +478,17 @@ def regenerate_chat_response(
             else None
         ),
     )
+    assistant_index = next(
+        index for index, message in enumerate(history) if message.id == assistant_message.id
+    )
     return _stream_assistant(
-        db, user, chat, assistant_message, stream_payload, is_disconnected
+        db,
+        user,
+        chat,
+        assistant_message,
+        stream_payload,
+        is_disconnected,
+        history_override=history[:assistant_index],
     )
 
 
@@ -281,10 +499,17 @@ async def _stream_assistant(
     assistant_message: Message,
     payload: ChatStreamRequest,
     is_disconnected: Callable[[], Awaitable[bool]],
+    history_override: Sequence[Message] | None = None,
 ) -> AsyncIterator[str]:
     if payload.agent_id is not None:
         async for event in _stream_agent_assistant(
-            db, user, chat, assistant_message, payload, is_disconnected
+            db,
+            user,
+            chat,
+            assistant_message,
+            payload,
+            is_disconnected,
+            history_override=history_override,
         ):
             yield event
         return
@@ -294,6 +519,8 @@ async def _stream_assistant(
     interrupted = False
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    last_persist = 0.0
+    last_length = 0
     try:
         registry = build_provider_registry(db, user.id)
         for skipped in registry.skipped_providers:
@@ -307,18 +534,21 @@ async def _stream_assistant(
                 },
             )
         provider, model = registry.resolve(payload.model)
-        history = list(
-            db.scalars(
-                select(Message)
-                .where(Message.chat_id == chat.id, Message.id != assistant_message.id)
-                .order_by(Message.created_at, Message.id)
+        history = (
+            list(history_override)
+            if history_override is not None
+            else list(
+                db.scalars(
+                    select(Message)
+                    .where(
+                        Message.chat_id == chat.id,
+                        Message.id != assistant_message.id,
+                    )
+                    .order_by(Message.created_at, Message.id)
+                )
             )
         )
-        messages = [
-            ProviderMessage(role=message.role, content=message.content)
-            for message in history
-            if message.role in {"user", "assistant", "system"}
-        ]
+        messages = _bounded_history(_history_messages(history))
         async for chunk in provider.generate_stream(
             model,
             messages,
@@ -337,9 +567,14 @@ async def _stream_assistant(
             else:
                 prompt_tokens = chunk.prompt_tokens
                 completion_tokens = chunk.completion_tokens
-            await run_in_threadpool(
-                _persist_progress, db, assistant_message, content, thinking
-            )
+            now = time.monotonic()
+            length = len(content) + len(thinking)
+            if now - last_persist >= 0.5 or length - last_length >= 200:
+                await run_in_threadpool(
+                    _persist_progress, db, assistant_message, content, thinking
+                )
+                last_persist = now
+                last_length = length
 
         if interrupted:
             assistant_message.content = content
@@ -418,6 +653,120 @@ class AgentRunInterrupted(Exception):
     pass
 
 
+class ApprovalExpiredError(Exception):
+    pass
+
+
+SEARCH_DOCUMENTS_MAX_LIMIT = 20
+SEARCH_DOCUMENTS_SNIPPET_CHARS = 400
+
+
+async def _search_documents(
+    db: Session,
+    user: User,
+    chat: Chat,
+    model_id: str,
+    arguments: dict[str, object],
+) -> dict[str, object]:
+    """Consulta el índice semántico del workspace y devuelve resultados compactos."""
+    from services import WorkspaceIndexService
+    from services.WorkspaceService import (
+        WorkspaceFileError,
+        WorkspaceNotFoundError,
+    )
+
+    if chat.workspace_id is None:
+        return {
+            "status": "error",
+            "message": "Este chat no tiene un workspace para buscar documentos.",
+        }
+    query = arguments.get("query")
+    if not isinstance(query, str) or not query.strip():
+        return {"status": "error", "message": "La consulta no puede estar vacía."}
+    limit = arguments.get("limit", 5)
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        return {"status": "error", "message": "El límite debe ser un entero."}
+    limit = min(max(limit, 1), SEARCH_DOCUMENTS_MAX_LIMIT)
+    try:
+        if not WorkspaceIndexService.workspace_has_index(chat.workspace_id, model_id):
+            return {
+                "status": "error",
+                "message": (
+                    "El workspace no tiene documentos indexados para este modelo. "
+                    "Indexa el workspace antes de buscar."
+                ),
+            }
+        results = await WorkspaceIndexService.search_workspace(
+            db,
+            chat.workspace_id,
+            user.id,
+            query.strip(),
+            model_id,
+            limit,
+            include_shared=False,
+        )
+    except ProviderError as error:
+        return {
+            "status": "error",
+            "message": f"No se pudo generar la búsqueda semántica: {error}",
+        }
+    except (WorkspaceFileError, WorkspaceNotFoundError) as error:
+        return {"status": "error", "message": str(error)}
+
+    documents = [
+        {
+            "path": str(result["path"]),
+            "snippet": str(result["content"])[:SEARCH_DOCUMENTS_SNIPPET_CHARS],
+            "score": round(1 - float(result["distance"]), 3),
+        }
+        for result in results
+    ]
+    if not documents:
+        return {
+            "query": query.strip(),
+            "results": [],
+            "message": "No se encontraron fragmentos relevantes en el índice.",
+        }
+    return {"query": query.strip(), "results": documents}
+
+
+def _refresh_authorization(
+    db: Session, model: type, authorization_id: str
+) -> object | None:
+    request = db.get(model, authorization_id)
+    if request is not None:
+        db.refresh(request)
+    return request
+
+
+async def _wait_for_authorization(
+    db: Session,
+    model: type,
+    authorization_id: str,
+    is_disconnected: Callable[[], Awaitable[bool]],
+) -> object:
+    from services import AgentRunService
+
+    deadline = time.monotonic() + get_settings().approval_timeout_seconds
+    while True:
+        if await is_disconnected():
+            raise AgentRunInterrupted()
+        request = await run_in_threadpool(
+            _refresh_authorization, db, model, authorization_id
+        )
+        if request is None:
+            raise AgentRunService.AgentRunValidationError(
+                "La solicitud de autorización dejó de estar disponible."
+            )
+        if request.status != "pending":
+            return request
+        if time.monotonic() >= deadline:
+            raise ApprovalExpiredError(
+                "La solicitud de aprobación expiró. Vuelve a intentarlo."
+            )
+        await asyncio.sleep(0.25)
+
+
 async def _stream_agent_assistant(
     db: Session,
     user: User,
@@ -425,6 +774,7 @@ async def _stream_agent_assistant(
     assistant_message: Message,
     payload: ChatStreamRequest,
     is_disconnected: Callable[[], Awaitable[bool]],
+    history_override: Sequence[Message] | None = None,
 ) -> AsyncIterator[str]:
     from services import AgentRunService
 
@@ -437,6 +787,7 @@ async def _stream_agent_assistant(
         agent, system_prompt, allowed_tools = AgentRunService.get_agent_for_run(
             db, payload.agent_id or ""
         )
+        allowed_tools = _effective_agent_tools(chat, allowed_tools)
         if agent.agent_type != "main":
             raise AgentRunService.AgentRunValidationError(
                 "Selecciona un agente principal para iniciar la ejecución."
@@ -473,21 +824,26 @@ async def _stream_agent_assistant(
             },
         )
 
-        history = list(
-            db.scalars(
-                select(Message)
-                .where(Message.chat_id == chat.id, Message.id != assistant_message.id)
-                .order_by(Message.created_at, Message.id)
+        history = (
+            list(history_override)
+            if history_override is not None
+            else list(
+                db.scalars(
+                    select(Message)
+                    .where(
+                        Message.chat_id == chat.id,
+                        Message.id != assistant_message.id,
+                    )
+                    .order_by(Message.created_at, Message.id)
+                )
             )
         )
-        messages = [
-            ProviderMessage(role="system", content=system_prompt),
-            *[
-                ProviderMessage(role=message.role, content=message.content)
-                for message in history
-                if message.role in {"user", "assistant", "system"}
-            ],
-        ]
+        messages = _bounded_history(
+            [
+                ProviderMessage(role="system", content=system_prompt),
+                *_history_messages(history),
+            ]
+        )
         tool_definitions = AgentRunService.provider_tool_definitions(allowed_tools)
         delegation_state = {"rounds": 0}
         usage_stats: dict[str, int | None] = {
@@ -597,6 +953,16 @@ async def _stream_agent_assistant(
         yield _sse(
             "error", {"message": str(error), "message_id": assistant_message.id}
         )
+    except ApprovalExpiredError as error:
+        if run is not None:
+            AgentRunService.finish_agent_run(db, run, "error", content, str(error))
+        assistant_message.content = content
+        assistant_message.thinking = thinking or None
+        chat.updated_at = utc_now()
+        _mark_message(db, assistant_message, "error")
+        yield _sse(
+            "error", {"message": str(error), "message_id": assistant_message.id}
+        )
     except ProviderError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
@@ -666,9 +1032,12 @@ async def _run_agent_loop(
 
     output: list[str] = []
     thinking: list[str] = []
+    last_persist = 0.0
+    last_length = 0
     for round_index in range(AgentRunService.MAX_TOOL_CALL_ROUNDS):
         partial_calls: dict[int, dict[str, str]] = {}
         round_content = ""
+        messages = _bounded_history(messages)
         async for chunk in provider.generate_stream(
             model,
             messages,
@@ -688,8 +1057,14 @@ async def _run_agent_loop(
                 if emit_text:
                     yield _sse("token", {"content": chunk.content})
             elif chunk.kind == "usage":
-                usage_stats["prompt_tokens"] = chunk.prompt_tokens
-                usage_stats["completion_tokens"] = chunk.completion_tokens
+                if chunk.prompt_tokens is not None:
+                    usage_stats["prompt_tokens"] = (
+                        usage_stats["prompt_tokens"] or 0
+                    ) + chunk.prompt_tokens
+                if chunk.completion_tokens is not None:
+                    usage_stats["completion_tokens"] = (
+                        usage_stats["completion_tokens"] or 0
+                    ) + chunk.completion_tokens
             elif chunk.kind == "tool_call":
                 index = (
                     chunk.tool_call_index
@@ -709,13 +1084,18 @@ async def _run_agent_loop(
                 root_content["thinking"] = "".join(thinking)
                 root_message.content = root_content["content"]
                 root_message.thinking = root_content["thinking"] or None
-                await run_in_threadpool(
-                    _persist_progress,
-                    db,
-                    root_message,
-                    root_content["content"],
-                    root_content["thinking"],
-                )
+                now = time.monotonic()
+                length = len(root_content["content"]) + len(root_content["thinking"])
+                if now - last_persist >= 0.5 or length - last_length >= 200:
+                    await run_in_threadpool(
+                        _persist_progress,
+                        db,
+                        root_message,
+                        root_content["content"],
+                        root_content["thinking"],
+                    )
+                    last_persist = now
+                    last_length = length
         if not partial_calls:
             break
         calls = [
@@ -794,13 +1174,8 @@ async def _run_agent_loop(
                 ) as error:
                     result = {"status": "error", "message": str(error)}
                     status = "error"
-            if tool_call.name not in {
-                "run_command",
-                "propose_agent",
-                "create_agent",
-                "update_agent",
-                "delete_agent",
-            }:
+            spec = TOOLS.get(tool_call.name)
+            if spec is None or not spec.requires_approval:
                 AgentRunService.record_tool_message(
                     db, chat, run, tool_call, status, result
                 )
@@ -857,8 +1232,31 @@ async def _execute_agent_tool(
     from providers.base import ProviderMessage
     from services import AgentRunService, AgentService, CommandService
     from services.AgentProposalService import propose_agent
+    from services.WorkspaceService import (
+        WorkspaceFileError,
+        WorkspaceFileNotFoundError,
+        WorkspacePathError,
+    )
 
     name = tool_call.name
+    spec = TOOLS.get(name)
+    if (
+        spec is not None
+        and spec.requires_approval
+        and name not in APPROVAL_HANDLERS
+    ):
+        result = {
+            "status": "denied",
+            "message": (
+                "La herramienta requiere aprobación del usuario y no está disponible."
+            ),
+        }
+        AgentRunService.record_tool_message(
+            db, chat, run, tool_call, "denied", result
+        )
+        outcome["result"] = result
+        outcome["status"] = "denied"
+        return
     if name == "delegate_task":
         delegation_state["rounds"] += 1
         if delegation_state["rounds"] > AgentRunService.MAX_DELEGATION_ROUNDS:
@@ -890,6 +1288,7 @@ async def _execute_agent_tool(
             raise AgentRunService.AgentRunValidationError(
                 "Solo se pueden delegar tareas a agentes especializados."
             )
+        child_tools = _effective_agent_tools(chat, child_tools)
         child_run = AgentRunService.create_agent_run(
             db, chat, child, task, parent_run_id=run.id
         )
@@ -972,21 +1371,64 @@ async def _execute_agent_tool(
                     "cwd": response.cwd,
                 },
             )
-            while True:
-                if await is_disconnected():
-                    raise AgentRunInterrupted()
-                request = db.get(AuthorizationRequest, response.authorization_id)
-                if request is None:
-                    raise AgentRunService.AgentRunValidationError(
-                        "La solicitud de autorización dejó de estar disponible."
-                    )
-                db.refresh(request)
-                if request.status != "pending":
-                    break
-                await asyncio.sleep(0.25)
+            await _wait_for_authorization(
+                db, AuthorizationRequest, response.authorization_id, is_disconnected
+            )
             response = CommandService.run_command(db, user, chat.id, payload, run.id)
         outcome["result"] = response.model_dump(mode="json")
         outcome["status"] = response.status
+        return
+    if name == "delete_file":
+        path = arguments.get("path")
+        if not isinstance(path, str):
+            raise AgentRunService.AgentRunValidationError(
+                "La ruta del archivo debe ser texto."
+            )
+        request = CommandService.request_file_deletion(
+            db, user, chat.id, path, run.id
+        )
+        while request.status == "pending":
+            yield _sse(
+                "aprobacion",
+                {
+                    "kind": "delete_file",
+                    "authorization_id": request.id,
+                    "run_id": run.id,
+                    "path": request.command,
+                },
+            )
+            await _wait_for_authorization(
+                db, AuthorizationRequest, request.id, is_disconnected
+            )
+            request = CommandService.request_file_deletion(
+                db, user, chat.id, path, run.id
+            )
+        if request.status != "approved":
+            outcome["result"] = {
+                "status": "denied",
+                "message": request.denial_reason
+                or "El usuario denegó la eliminación del archivo.",
+            }
+            outcome["status"] = "denied"
+            return
+        try:
+            outcome["result"] = CommandService.execute_file_deletion(
+                db, user, chat.id, request.id
+            )
+            outcome["status"] = "completed"
+        except (
+            CommandService.CommandConflictError,
+            CommandService.CommandValidationError,
+            AgentRunService.AgentRunValidationError,
+            WorkspaceFileError,
+            WorkspaceFileNotFoundError,
+            WorkspacePathError,
+        ) as error:
+            outcome["result"] = {"status": "error", "message": str(error)}
+            outcome["status"] = "error"
+            AgentRunService.record_tool_message(
+                db, chat, run, tool_call, "error", outcome["result"]
+            )
         return
     if name == "propose_agent":
         description = arguments.get("description")
@@ -1056,20 +1498,12 @@ async def _execute_agent_tool(
                     "agent_id": response.agent_id,
                 },
             )
-            while True:
-                if await is_disconnected():
-                    raise AgentRunInterrupted()
-                request = db.get(
-                    AgentAuthorizationRequest, response.authorization_id
-                )
-                if request is None:
-                    raise AgentRunService.AgentRunValidationError(
-                        "La solicitud de autorización dejó de estar disponible."
-                    )
-                db.refresh(request)
-                if request.status != "pending":
-                    break
-                await asyncio.sleep(0.25)
+            await _wait_for_authorization(
+                db,
+                AgentAuthorizationRequest,
+                response.authorization_id,
+                is_disconnected,
+            )
             response = AgentService.request_agent_change(
                 db,
                 user,
@@ -1084,6 +1518,11 @@ async def _execute_agent_tool(
             )
         outcome["result"] = response.model_dump(mode="json")
         outcome["status"] = response.status
+        return
+    if name == "search_documents":
+        result = await _search_documents(db, user, chat, model_id, arguments)
+        outcome["result"] = result
+        outcome["status"] = str(result.get("status", "completed"))
         return
     outcome["result"] = AgentRunService.execute_read_or_workspace_tool(
         db, chat, run, tool_call, arguments

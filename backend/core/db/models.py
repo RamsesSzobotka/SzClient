@@ -365,6 +365,9 @@ class AuthorizationRequest(Base):
         ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
     )
     tool_call_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(20), default="command", nullable=False
+    )
     command: Mapped[str] = mapped_column(Text, nullable=False)
     cwd: Mapped[str] = mapped_column(String(4096), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)

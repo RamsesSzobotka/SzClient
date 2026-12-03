@@ -1,6 +1,7 @@
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from core.db.models import (
@@ -12,9 +13,15 @@ from core.db.models import (
     Workspace,
 )
 from models.ChatModel import ChatStreamRequest
-from providers.base import GenerationChunk, ModelProvider, ProviderModel
+from providers.base import (
+    GenerationChunk,
+    ModelProvider,
+    ProviderModel,
+    ProviderToolCall,
+)
 from providers.registry import ProviderRegistry
-from services.ChatService import stream_chat
+from services.ChatService import _execute_agent_tool, stream_chat
+from services.ToolCatalog import TOOLS, ToolSpec
 from sqlalchemy import select
 
 
@@ -102,6 +109,63 @@ def _collect(
             ]
 
     return asyncio.run(collect())
+
+
+def test_approval_required_tool_without_handler_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_name = "unhandled_approval_tool"
+    monkeypatch.setitem(
+        TOOLS,
+        tool_name,
+        ToolSpec(
+            name=tool_name,
+            description="Requires approval",
+            parameters={"type": "object"},
+            requires_approval=True,
+        ),
+    )
+    recorded: list[tuple] = []
+    monkeypatch.setattr(
+        "services.AgentRunService.record_tool_message",
+        lambda *args: recorded.append(args),
+    )
+    outcome: dict[str, object] = {}
+
+    async def execute() -> None:
+        async for _ in _execute_agent_tool(
+            db=None,
+            user=None,
+            chat=None,
+            agent=None,
+            run=None,
+            tool_call=ProviderToolCall(
+                id="call-unhandled", name=tool_name, arguments="{}"
+            ),
+            arguments={},
+            provider=None,
+            model="",
+            model_id="",
+            num_ctx=None,
+            think=None,
+            is_disconnected=lambda: asyncio.sleep(0, result=False),
+            delegation_state={},
+            outcome=outcome,
+        ):
+            pass
+
+    asyncio.run(execute())
+
+    assert outcome == {
+        "result": {
+            "status": "denied",
+            "message": (
+                "La herramienta requiere aprobación del usuario y no está disponible."
+            ),
+        },
+        "status": "denied",
+    }
+    assert len(recorded) == 1
 
 
 @pytest.fixture
@@ -366,6 +430,253 @@ def test_agent_command_waits_for_approval_and_records_its_run(
         )
         assert tool_message is not None
         assert tool_message.metadata_json["result"] == "pending_approval"
+
+
+def test_agent_usage_accumulates_across_tool_rounds(
+    client, prompt_directory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = _register(client)
+    agent = _create_agent(
+        client,
+        name="Build",
+        agent_type="main",
+        allowed_tools=["list_executions"],
+        prompt="Build.",
+    )
+    chat_id = _chat(client, user.id)
+    provider = ScriptedProvider(
+        [
+            [
+                GenerationChunk(
+                    kind="usage", content="", prompt_tokens=10, completion_tokens=2
+                ),
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-list",
+                    tool_name="list_executions",
+                    content="{}",
+                ),
+            ],
+            [
+                GenerationChunk(kind="token", content="listo"),
+                GenerationChunk(
+                    kind="usage", content="", prompt_tokens=5, completion_tokens=1
+                ),
+            ],
+        ]
+    )
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+
+    events = _collect(
+        client,
+        user.id,
+        chat_id,
+        ChatStreamRequest(
+            content="Lista las ejecuciones.",
+            model="scripted:model",
+            agent_id=agent["id"],
+            num_ctx=100,
+        ),
+    )
+
+    usage_event = next(
+        event for event in events if event.startswith("event: uso")
+    )
+    assert '"tokens":18' in usage_event
+    assert '"prompt_tokens":15' in usage_event
+    assert '"completion_tokens":3' in usage_event
+    assert '"percentage":18.0' in usage_event
+    with client.app.state.testing_session() as db:
+        message = db.scalar(
+            select(Message).where(
+                Message.chat_id == chat_id, Message.role == "assistant"
+            )
+        )
+        assert message is not None
+        assert message.metadata_json["usage"]["tokens"] == 18
+        assert db.get(Chat, chat_id).context_tokens == 18
+
+
+def test_approval_polling_times_out_with_a_clear_message(
+    client, prompt_directory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    user = _register(client)
+    agent = _create_agent(
+        client,
+        name="Build",
+        agent_type="main",
+        allowed_tools=["run_command"],
+        prompt="Build.",
+    )
+    workspace_path = tmp_path / "workspace"
+    workspace_path.mkdir()
+    with client.app.state.testing_session() as db:
+        workspace = Workspace(name="Project", path=str(workspace_path))
+        db.add(workspace)
+        db.commit()
+        workspace_id = workspace.id
+    chat_id = _chat(client, user.id, workspace_id)
+    provider = ScriptedProvider(
+        [
+            [
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-command-timeout",
+                    tool_name="run_command",
+                    content='{"command":"echo hola","cwd":"."}',
+                )
+            ]
+        ]
+    )
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+    monkeypatch.setattr(
+        "services.ChatService.get_settings",
+        lambda: SimpleNamespace(approval_timeout_seconds=0),
+    )
+
+    events = _collect(
+        client,
+        user.id,
+        chat_id,
+        ChatStreamRequest(
+            content="Ejecuta un comando.",
+            model="scripted:model",
+            agent_id=agent["id"],
+        ),
+    )
+
+    error = next(event for event in events if event.startswith("event: error"))
+    assert "expiró" in error
+    assert not any(event.startswith("event: fin") for event in events)
+    with client.app.state.testing_session() as db:
+        message = db.scalar(
+            select(Message).where(
+                Message.chat_id == chat_id, Message.role == "assistant"
+            )
+        )
+        assert message is not None
+        assert message.status == "error"
+        run = db.scalar(select(AgentRun).where(AgentRun.chat_id == chat_id))
+        assert run is not None
+        assert run.status == "error"
+
+
+def test_agent_delete_file_runs_only_after_approval(
+    client, prompt_directory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    user = _register(client)
+    agent = _create_agent(
+        client,
+        name="Build",
+        agent_type="main",
+        allowed_tools=["delete_file"],
+        prompt="Build.",
+    )
+    workspace_path = tmp_path / "workspace"
+    workspace_path.mkdir()
+    target = workspace_path / "borrar.txt"
+    target.write_text("contenido", encoding="utf-8")
+    with client.app.state.testing_session() as db:
+        workspace = Workspace(name="Project", path=str(workspace_path))
+        db.add(workspace)
+        db.commit()
+        workspace_id = workspace.id
+    chat_id = _chat(client, user.id, workspace_id)
+    provider = ScriptedProvider(
+        [
+            [
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-delete",
+                    tool_name="delete_file",
+                    content='{"path":"borrar.txt"}',
+                )
+            ],
+            [
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-delete-2",
+                    tool_name="delete_file",
+                    content='{"path":"borrar.txt"}',
+                )
+            ],
+            [GenerationChunk(kind="token", content="Archivo eliminado.")],
+        ]
+    )
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+    payload = ChatStreamRequest(
+        content="Borra borrar.txt.",
+        model="scripted:model",
+        agent_id=agent["id"],
+    )
+
+    disconnect_checks = 0
+
+    async def disconnect_while_pending() -> bool:
+        nonlocal disconnect_checks
+        disconnect_checks += 1
+        return disconnect_checks >= 3
+
+    async def collect(disconnect) -> list[str]:
+        with client.app.state.testing_session() as db:
+            return [
+                event
+                async for event in stream_chat(
+                    db,
+                    db.get(User, user.id),
+                    db.get(Chat, chat_id),
+                    payload,
+                    disconnect,
+                )
+            ]
+
+    first_events = asyncio.run(collect(disconnect_while_pending))
+
+    approval = next(
+        event for event in first_events if event.startswith("event: aprobacion")
+    )
+    assert '"kind":"delete_file"' in approval
+    assert target.exists()
+    with client.app.state.testing_session() as db:
+        authorization = db.scalar(
+            select(AuthorizationRequest).where(
+                AuthorizationRequest.chat_id == chat_id
+            )
+        )
+        assert authorization is not None
+        assert authorization.kind == "delete_file"
+        assert authorization.status == "pending"
+        authorization_id = authorization.id
+
+    decision = client.post(
+        f"/authorizations/{authorization_id}/decision",
+        json={"approved": True},
+    )
+    assert decision.status_code == 200
+
+    second_events = asyncio.run(
+        collect(lambda: asyncio.sleep(0, result=False))
+    )
+
+    assert any(event.startswith("event: fin") for event in second_events)
+    assert not target.exists()
+    with client.app.state.testing_session() as db:
+        authorization = db.get(AuthorizationRequest, authorization_id)
+        assert authorization is not None
+        assert authorization.consumed_at is not None
 
 
 def test_delegation_is_capped_and_specialists_cannot_delegate_recursively(

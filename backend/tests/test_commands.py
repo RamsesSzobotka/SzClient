@@ -1,7 +1,11 @@
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from Main import app
-from core.db.models import AuthorizationRequest
+from core.db.models import AuthorizationRequest, Message, User
+from services import CommandService
+from sqlalchemy import select
 
 
 def _register(
@@ -128,6 +132,117 @@ def test_denied_command_returns_the_reason_and_does_not_execute(
         json={"approved": True},
     )
     assert resolved_again.status_code == 409
+
+
+def test_approved_command_expires_before_execution(
+    client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat_id, root = _chat_with_workspace(client, tmp_path)
+    pending = _run(client, chat_id, "echo hola > marker.txt").json()
+    client.post(
+        f"/authorizations/{pending['authorization_id']}/decision",
+        json={"approved": True},
+    )
+    monkeypatch.setattr(
+        "services.CommandService.get_settings",
+        lambda: SimpleNamespace(approval_timeout_seconds=0),
+    )
+
+    expired = _run(client, chat_id, "echo hola > marker.txt").json()
+
+    assert expired["status"] == "denied"
+    assert "expiró" in expired["denial_reason"]
+    assert not (root / "marker.txt").exists()
+
+
+def test_denied_command_records_the_denial_only_once(client, tmp_path: Path) -> None:
+    chat_id, _ = _chat_with_workspace(client, tmp_path)
+    pending = _run(client, chat_id, "echo hola").json()
+    client.post(
+        f"/authorizations/{pending['authorization_id']}/decision",
+        json={"approved": False, "reason": "No se autoriza"},
+    )
+
+    assert _run(client, chat_id, "echo hola").json()["status"] == "denied"
+    assert _run(client, chat_id, "echo hola").json()["status"] == "denied"
+
+    with app.state.testing_session() as db:
+        denied = [
+            message
+            for message in db.scalars(
+                select(Message).where(Message.chat_id == chat_id)
+            )
+            if message.role == "tool"
+            and message.metadata_json.get("result") == "denied"
+        ]
+        assert len(denied) == 1
+
+
+def test_file_deletion_requires_approval_and_cannot_be_replayed(
+    client, tmp_path: Path
+) -> None:
+    chat_id, root = _chat_with_workspace(client, tmp_path)
+    target = root / "nota.txt"
+    target.write_text("contenido", encoding="utf-8")
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        request = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        authorization_id = request.id
+        assert request.status == "pending"
+    assert target.exists()
+
+    decision = client.post(
+        f"/authorizations/{authorization_id}/decision",
+        json={"approved": True},
+    )
+    assert decision.status_code == 200
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        result = CommandService.execute_file_deletion(
+            db, user, chat_id, authorization_id
+        )
+        assert result == {"deleted": True, "path": "nota.txt"}
+    assert not target.exists()
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        with pytest.raises(CommandService.CommandConflictError):
+            CommandService.execute_file_deletion(db, user, chat_id, authorization_id)
+
+
+def test_denied_file_deletion_keeps_the_file(client, tmp_path: Path) -> None:
+    chat_id, root = _chat_with_workspace(client, tmp_path)
+    target = root / "nota.txt"
+    target.write_text("contenido", encoding="utf-8")
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        request = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        authorization_id = request.id
+
+    client.post(
+        f"/authorizations/{authorization_id}/decision",
+        json={"approved": False, "reason": "No borres ese archivo"},
+    )
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        with pytest.raises(CommandService.CommandConflictError):
+            CommandService.execute_file_deletion(
+                db, user, chat_id, authorization_id
+            )
+        denied = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        assert denied.status == "denied"
+        assert denied.denial_reason == "No borres ese archivo"
+
+    assert target.exists()
 
 
 def test_command_directory_must_stay_inside_the_workspace(

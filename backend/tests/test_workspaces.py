@@ -1,3 +1,5 @@
+import json
+import os
 from pathlib import Path
 
 import pytest
@@ -6,6 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from Main import app
 from core.db.models import Chat, User, WorkspaceChange
+from services import WorkspaceService
 from services.WorkspaceService import (
     MAX_WORKSPACE_FILE_BYTES,
     write_workspace_file,
@@ -22,6 +25,40 @@ def _register(client) -> None:
         },
     )
     assert response.status_code == 201
+
+
+def test_file_exclusions_are_cached_until_config_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps({"indexing": {"exclude_directories": ["a"]}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(WorkspaceService, "CONFIG_PATH", config_path)
+    monkeypatch.setattr(WorkspaceService, "_exclusions_cache", None)
+    calls = 0
+    original_load = WorkspaceService.load_public_config
+
+    def counting_load(path=None):
+        nonlocal calls
+        calls += 1
+        return original_load(path or config_path)
+
+    monkeypatch.setattr(WorkspaceService, "load_public_config", counting_load)
+
+    assert WorkspaceService._file_exclusions()["directories"] == {"a"}
+    assert WorkspaceService._file_exclusions()["directories"] == {"a"}
+    assert calls == 1
+
+    modified_ns = config_path.stat().st_mtime_ns
+    config_path.write_text(
+        json.dumps({"indexing": {"exclude_directories": ["b"]}}), encoding="utf-8"
+    )
+    stat = config_path.stat()
+    os.utime(config_path, ns=(stat.st_atime_ns, modified_ns + 1_000_000_000))
+
+    assert WorkspaceService._file_exclusions()["directories"] == {"b"}
+    assert calls == 2
 
 
 def test_workspace_lifecycle_preserves_files_when_deleted(client, tmp_path: Path) -> None:

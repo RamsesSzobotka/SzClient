@@ -123,7 +123,7 @@ def execute_read_or_workspace_tool(
         return [
             AgentService.serialize_summary(db, agent).model_dump(mode="json")
             for agent in AgentService.list_agents(db)
-            if agent.enabled
+            if agent.enabled and agent.agent_type == "specialized"
         ]
     if name == "get_agent":
         agent = AgentService.get_agent(db, _string_argument(arguments, "agent_id"))

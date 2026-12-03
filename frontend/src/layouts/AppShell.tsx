@@ -1,30 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 
+import { useSession } from '../hooks/useSession'
+
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
 
-const chatSessions = [
-  { id: 'conversation-1', title: 'Conversación 1' },
-  { id: 'conversation-2', title: 'Conversación 2' },
-  { id: 'conversation-3', title: 'Conversación 3' },
-  { id: 'conversation-4', title: 'Conversación 4' },
-  { id: 'conversation-5', title: 'Conversación 5' },
-  { id: 'conversation-6', title: 'Conversación 6' },
-  { id: 'conversation-7', title: 'Conversación 7' },
-  { id: 'conversation-8', title: 'Conversación 8' },
-  { id: 'conversation-9', title: 'Conversación 9' },
-  { id: 'conversation-10', title: 'Conversación 10' },
-  { id: 'conversation-11', title: 'Conversación 11' },
-  { id: 'conversation-12', title: 'Conversación 12' },
-] as const
-
-function NavigationIcon({ name }: { name: 'plus' | 'settings' }) {
+function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
   const paths = {
     plus: <path d="M12 5v14M5 12h14" />,
     settings: (
       <>
         <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
         <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
+      </>
+    ),
+    logout: (
+      <>
+        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+        <path d="m10 17-5-5 5-5M5 12h11" />
       </>
     ),
   }
@@ -47,10 +40,10 @@ function NavigationIcon({ name }: { name: 'plus' | 'settings' }) {
 
 function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
   const navigate = useNavigate()
+  const { user, logout } = useSession()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true',
   )
-  const [activeChatId, setActiveChatId] = useState<string | null>(null)
   const [projectPickerOpen, setProjectPickerOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(true)
 
@@ -59,20 +52,13 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
   }, [sidebarCollapsed])
 
   function startNewChat() {
-    setActiveChatId(null)
-    setProjectPickerOpen(false)
-    navigate('/chat')
-  }
-
-  function openChat(chatId: string) {
-    setActiveChatId(chatId)
     setProjectPickerOpen(false)
     navigate('/chat')
   }
 
   return (
     <div
-      className="grid h-full min-h-0 min-w-[1024px] overflow-hidden bg-bg"
+      className="grid h-full min-h-0 min-w-[1024px] overflow-auto bg-bg"
       id="app-shell"
       style={{
         gridTemplateColumns: `${sidebarCollapsed ? '68px' : '264px'} minmax(0, 1fr) ${contextOpen ? '264px' : '0px'}`,
@@ -120,32 +106,21 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
               Historial de chats
             </h2>
             <nav aria-label="Historial de chats" className="grid gap-1">
-              {chatSessions.map((chat) => (
-                <button
-                  aria-pressed={activeChatId === chat.id}
-                  className={`flex h-[38px] min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-left text-[13px] transition-colors hover:bg-surface-hover ${
-                    activeChatId === chat.id
-                      ? 'bg-surface-raised text-text'
-                      : 'text-muted'
-                  }`}
-                  key={chat.id}
-                  onClick={() => openChat(chat.id)}
-                  type="button"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      activeChatId === chat.id ? 'bg-accent' : 'bg-muted'
-                    }`}
-                  />
-                  <span className="truncate">{chat.title}</span>
-                </button>
-              ))}
+              <p className="px-2 py-1 text-xs leading-relaxed text-muted">
+                Sin conversaciones todavía.
+                <br />
+                Inicia un chat nuevo para empezar.
+              </p>
             </nav>
           </div>
         )}
 
         <div className="mt-auto shrink-0 border-t border-line p-3">
+          {!sidebarCollapsed && user && (
+            <p className="mb-1 truncate px-3 text-[11px] text-muted" title={user.username}>
+              {user.username}
+            </p>
+          )}
           <button
             aria-label="Configuración"
             className={`flex h-[38px] w-full items-center gap-3 rounded-[var(--radio-s)] px-3 text-[13px] text-muted transition-colors hover:bg-surface-hover hover:text-text ${
@@ -157,6 +132,18 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
           >
             <NavigationIcon name="settings" />
             {!sidebarCollapsed && <span>Configuración</span>}
+          </button>
+          <button
+            aria-label="Cerrar sesión"
+            className={`flex h-[38px] w-full items-center gap-3 rounded-[var(--radio-s)] px-3 text-[13px] text-muted transition-colors hover:bg-surface-hover hover:text-text ${
+              sidebarCollapsed ? 'justify-center px-0' : ''
+            }`}
+            onClick={() => void logout()}
+            title={sidebarCollapsed ? 'Cerrar sesión' : undefined}
+            type="button"
+          >
+            <NavigationIcon name="logout" />
+            {!sidebarCollapsed && <span>Cerrar sesión</span>}
           </button>
         </div>
       </aside>

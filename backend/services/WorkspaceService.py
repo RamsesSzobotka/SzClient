@@ -11,12 +11,14 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from core.config.public_config import load_public_config
+from core.config.public_config import CONFIG_PATH, load_public_config
 from core.db.models import Workspace, WorkspaceChange, WorkspaceState, utc_now
 
 
 MAX_WORKSPACE_FILE_BYTES = 1_000_000
 MAX_SEARCH_RESULTS = 500
+
+_exclusions_cache: tuple[int, dict[str, set[str]]] | None = None
 
 
 class WorkspaceNotFoundError(Exception):
@@ -52,8 +54,13 @@ class UnsafeWorkspacePathError(WorkspacePathError):
 
 
 def _file_exclusions() -> dict[str, set[str]]:
+    global _exclusions_cache
+    modified_ns = CONFIG_PATH.stat().st_mtime_ns
+    if _exclusions_cache is not None and _exclusions_cache[0] == modified_ns:
+        return _exclusions_cache[1]
+
     indexing = load_public_config().get("indexing", {})
-    return {
+    exclusions = {
         "directories": {
             directory.casefold()
             for directory in indexing.get("exclude_directories", [])
@@ -63,6 +70,8 @@ def _file_exclusions() -> dict[str, set[str]]:
         },
         "patterns": set(indexing.get("exclude_patterns", [])),
     }
+    _exclusions_cache = (modified_ns, exclusions)
+    return exclusions
 
 
 def _is_excluded(relative_path: str, exclusions: dict[str, set[str]]) -> bool:

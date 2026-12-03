@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     session_max_age_seconds: int = Field(default=604800, ge=60)
     provider_encryption_key: SecretStr | None = None
     agents_prompts_dir: Path = Path("./core/config/agents")
+    approval_timeout_seconds: int = Field(default=300, ge=1)
+    # Presupuesto en caracteres del historial enviado al proveedor (~4 chars/token).
+    history_max_chars: int = Field(default=48000, ge=1000)
 
     @property
     def parsed_cors_origins(self) -> list[str]:
