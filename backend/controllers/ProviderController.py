@@ -80,9 +80,7 @@ def create_provider(
         provider = create_provider_record(
             db,
             user_id,
-            payload.name,
             payload.provider_type,
-            payload.base_url,
             payload.api_key.get_secret_value(),
         )
     except (

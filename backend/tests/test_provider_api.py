@@ -33,13 +33,13 @@ def _register(client, username: str) -> int:
     return response.json()["id"]
 
 
-def _create_provider(client, name: str = "OpenAI", api_key: str = "sk-secret"):
+def _create_provider(
+    client, provider_type: str = "opencode_zen", api_key: str = "sk-secret"
+):
     return client.post(
         "/providers",
         json={
-            "name": name,
-            "provider_type": "openai_compatible",
-            "base_url": "https://api.openai.com/v1",
+            "provider_type": provider_type,
             "api_key": api_key,
         },
     )
@@ -55,7 +55,9 @@ def test_create_cloud_provider_encrypts_key_and_never_returns_it(
 
     assert response.status_code == 201
     body = response.json()
-    assert body["name"] == "OpenAI"
+    assert body["name"] == "OpenCode Zen"
+    assert body["provider_type"] == "opencode_zen"
+    assert body["base_url"] == "https://opencode.ai/zen/v1"
     assert body["shared"] is False
     assert body["has_api_key"] is True
     assert body["status"] == "ready"
@@ -74,7 +76,7 @@ def test_create_cloud_provider_encrypts_key_and_never_returns_it(
 def test_providers_are_private_and_require_ownership(client) -> None:
     _register(client, "alice")
     owner_cookies = dict(client.cookies)
-    created = _create_provider(client, name="Privado")
+    created = _create_provider(client)
     assert created.status_code == 201
     provider_id = created.json()["id"]
 
@@ -135,7 +137,7 @@ def test_incomplete_provider_is_listed_as_incomplete_without_breaking_list(
             Provider(
                 owner_user_id=user_id,
                 name="Proveedor roto",
-                provider_type="openai_compatible",
+                provider_type="opencode_zen",
                 base_url=None,
                 api_key_encrypted=None,
             )
@@ -191,6 +193,37 @@ def test_updating_provider_is_reflected_in_registry_without_restart(
         registry = build_provider_registry(db, user_id, Settings(_env_file=None))
         with pytest.raises(ProviderError):
             registry.resolve(f"{provider_id}:some-model")
+
+
+def test_provider_creation_only_accepts_supported_providers_and_sets_nvidia_url(
+    client, provider_encryption: Settings
+) -> None:
+    _register(client, "alice")
+
+    nvidia = _create_provider(client, provider_type="nvidia", api_key="nv-secret")
+
+    assert nvidia.status_code == 201
+    body = nvidia.json()
+    assert body["name"] == "NVIDIA"
+    assert body["provider_type"] == "nvidia"
+    assert body["base_url"] == "https://integrate.api.nvidia.com/v1"
+    assert body["has_api_key"] is True
+    assert "nv-secret" not in nvidia.text
+
+    unsupported = client.post(
+        "/providers",
+        json={"provider_type": "openai_compatible", "api_key": "any-key"},
+    )
+    assert unsupported.status_code == 422
+    custom_url = client.post(
+        "/providers",
+        json={
+            "provider_type": "nvidia",
+            "api_key": "another-key",
+            "base_url": "https://custom.example/v1",
+        },
+    )
+    assert custom_url.status_code == 422
 
 
 def test_models_endpoint_returns_502_when_provider_fails(

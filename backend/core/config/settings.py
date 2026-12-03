@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     sqlite_path: Path = Path("./core/db/storage/szclient.db")
     chroma_dir: Path = Path("./core/db/storage/chroma")
     ollama_base_url: str = "http://127.0.0.1:11434"
+    opencode_zen_base_url: str = "https://opencode.ai/zen/v1"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     ollama_timeout: int = Field(default=120, ge=1)
     cloud_provider_timeout: int = Field(default=120, ge=1)
     startup_tasks_enabled: bool = True

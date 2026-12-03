@@ -434,6 +434,62 @@ def test_openai_compatible_errors_do_not_include_response_body() -> None:
     assert "HTTP 401" in str(error.value)
 
 
+def test_nvidia_rate_limit_error_explains_retry_without_exposing_body() -> None:
+    api_key = "private-test-key"
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            429,
+            text=f"rate limit for {api_key}",
+            headers={"Retry-After": "30"},
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        api_key,
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(provider.list_models())
+
+    assert "NVIDIA" in str(error.value)
+    assert "HTTP 429" in str(error.value)
+    assert "30 segundos" in str(error.value)
+    assert "cuota" in str(error.value)
+    assert api_key not in str(error.value)
+    assert "rate limit" not in str(error.value)
+
+
+def test_nvidia_chat_rate_limit_error_explains_retry() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(429, headers={"Retry-After": "15"})
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        "private-test-key",
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    assert "NVIDIA respondió con HTTP 429 al generar texto." in str(error.value)
+    assert "15 segundos" in str(error.value)
+
+
 def test_provider_registry_loads_only_authenticated_users_encrypted_providers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
