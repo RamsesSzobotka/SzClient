@@ -500,7 +500,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
       : 'text-muted'
 
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col px-[var(--pad-panel)]">
+    <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col px-[var(--pad-panel)]">
       <section
         aria-label="Mensajes de la conversación"
         className="mx-auto flex min-h-0 w-full max-w-[var(--ancho-composer)] flex-1 flex-col gap-6 overflow-y-auto py-6"
@@ -532,7 +532,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
         <div ref={messagesEndRef} />
       </section>
 
-      <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)]">
+      <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)] shrink-0">
         <div
           aria-label="Modelos disponibles"
           className="absolute bottom-full left-0 z-10 mb-2 max-h-64 w-64 overflow-y-auto rounded-[var(--radio-s)] border border-line bg-surface-raised p-1 shadow-xl"
