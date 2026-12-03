@@ -114,4 +114,5 @@ class ProviderModelResponse(BaseModel):
     model: str
     provider_name: str | None
     context_length: int | None
+    num_ctx: int | None
     capabilities: list[str]

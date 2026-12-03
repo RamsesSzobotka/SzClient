@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 
 import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
@@ -124,6 +124,11 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+function ChatRoute() {
+  const { chatId } = useParams()
+  return <ChatPage chatId={chatId} key={chatId ?? 'new'} />
+}
+
 function App() {
   const { user, loading } = useSession()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -154,7 +159,7 @@ function App() {
           }
         >
           <Route index element={<Navigate replace to="/chat" />} />
-          <Route element={<ChatPage />} path="/chat" />
+          <Route element={<ChatRoute />} path="/chat/:chatId?" />
           <Route path="*" element={<Navigate replace to="/chat" />} />
         </Route>
       </Routes>

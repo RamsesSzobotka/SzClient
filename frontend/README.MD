@@ -102,5 +102,7 @@ Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 ## Estado
 
 Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el shell navegable para
-`/chat`, el historial de conversaciones, el composer con selector de modelo y el modal de
-configuración MCP/agentes. La integración funcional de esas vistas se implementa en SZ-15..SZ-19.
+`/chat`, conversaciones persistentes con streaming SSE, Markdown seguro, regeneración y parada de
+respuestas, uso de contexto y selectores de modelo y agente principal (Plan por defecto). El historial
+se conserva al cambiar de agente. La integración del panel de contexto, aprobaciones y workspaces
+corresponde a SZ-16..SZ-18.

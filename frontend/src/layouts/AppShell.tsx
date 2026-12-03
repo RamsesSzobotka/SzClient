@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Outlet, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
+import { listChats, type ChatSummary } from '../api/chat'
 import { useSession } from '../hooks/useSession'
 
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
@@ -40,16 +41,57 @@ function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
 
 function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user, logout } = useSession()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true',
   )
   const [projectPickerOpen, setProjectPickerOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(true)
+  const [chats, setChats] = useState<ChatSummary[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
 
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarCollapsed))
   }, [sidebarCollapsed])
+
+  const refreshChats = useCallback(async () => {
+    try {
+      setChats(await listChats())
+      setHistoryError(null)
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error ? error.message : 'No se pudo cargar el historial.',
+      )
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void listChats()
+      .then((loadedChats) => {
+        if (!active) return
+        setChats(loadedChats)
+        setHistoryError(null)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setHistoryError(
+            error instanceof Error ? error.message : 'No se pudo cargar el historial.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   function startNewChat() {
     setProjectPickerOpen(false)
@@ -106,11 +148,50 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
               Historial de chats
             </h2>
             <nav aria-label="Historial de chats" className="grid gap-1">
-              <p className="px-2 py-1 text-xs leading-relaxed text-muted">
-                Sin conversaciones todavía.
-                <br />
-                Inicia un chat nuevo para empezar.
-              </p>
+              {historyLoading ? (
+                <p className="px-2 py-1 text-xs text-muted" role="status">Cargando conversaciones…</p>
+              ) : historyError ? (
+                <div className="grid gap-2 px-2 py-1">
+                  <p className="text-xs leading-relaxed text-danger">{historyError}</p>
+                  <button
+                    className="w-fit text-xs text-accent hover:text-text"
+                    onClick={() => {
+                      setHistoryLoading(true)
+                      void refreshChats()
+                    }}
+                    type="button"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : chats.length === 0 ? (
+                <p className="px-2 py-1 text-xs leading-relaxed text-muted">
+                  Sin conversaciones todavía.
+                  <br />
+                  Inicia un chat nuevo para empezar.
+                </p>
+              ) : (
+                chats.map((chat) => {
+                  const active = location.pathname === `/chat/${chat.id}`
+                  return (
+                    <button
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-left text-[13px] transition-colors ${
+                        active
+                          ? 'bg-surface-raised text-text'
+                          : 'text-muted hover:bg-surface-hover hover:text-text'
+                      }`}
+                      key={chat.id}
+                      onClick={() => navigate(`/chat/${chat.id}`)}
+                      title={chat.title}
+                      type="button"
+                    >
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-muted/50'}`} />
+                      <span className="truncate">{chat.title}</span>
+                    </button>
+                  )
+                })
+              )}
             </nav>
           </div>
         )}
@@ -209,7 +290,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-auto">
-          <Outlet />
+          <Outlet context={{ refreshChats }} />
         </div>
       </div>
 

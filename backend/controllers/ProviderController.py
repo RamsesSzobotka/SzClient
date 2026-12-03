@@ -142,6 +142,7 @@ def _serialize_model(model: ProviderModel) -> ProviderModelResponse:
         model=model.model,
         provider_name=model.provider_name,
         context_length=model.context_length,
+        num_ctx=model.num_ctx,
         capabilities=sorted(model.capabilities),
     )
 

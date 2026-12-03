@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -43,7 +43,28 @@ class ProviderRegistry:
     async def list_models(self) -> list[ProviderModel]:
         models: list[ProviderModel] = []
         for provider in self._providers.values():
-            models.extend(await provider.list_models())
+            for model in await provider.list_models():
+                context_length = model.context_length
+                num_ctx = model.num_ctx
+                if context_length is None or num_ctx is None:
+                    try:
+                        discovered_context, discovered_num_ctx = (
+                            await provider.get_model_context(model.model)
+                        )
+                    except ProviderError as error:
+                        logger.warning(
+                            "Could not retrieve context settings for model %s: %s",
+                            model.id,
+                            error,
+                        )
+                    else:
+                        if context_length is None:
+                            context_length = discovered_context
+                        if num_ctx is None:
+                            num_ctx = discovered_num_ctx
+                models.append(
+                    replace(model, context_length=context_length, num_ctx=num_ctx)
+                )
         return models
 
 

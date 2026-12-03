@@ -11,7 +11,7 @@ from core.security import encryption
 from providers.base import ProviderError, ProviderMessage, ProviderToolCall
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
-from providers.registry import build_provider_registry
+from providers.registry import ProviderRegistry, build_provider_registry
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
@@ -30,6 +30,36 @@ def test_ollama_lists_models_as_local() -> None:
 
     assert models[0].id == "ollama:luna:latest"
     assert models[0].provider_type == "local"
+
+
+def test_model_catalog_includes_provider_context_length_when_available() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(
+                200,
+                json={"models": [{"name": "luna:latest"}]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "model_info": {"llama.context_length": 32768},
+                "parameters": "num_ctx 8192\ntemperature 0.6",
+            },
+        )
+
+    registry = ProviderRegistry(
+        [
+            OllamaProvider(
+                "http://ollama.test",
+                transport=httpx.MockTransport(handle),
+            )
+        ]
+    )
+
+    models = asyncio.run(registry.list_models())
+
+    assert models[0].context_length == 32768
+    assert models[0].num_ctx == 8192
 
 
 def test_ollama_embeddings_use_normalized_response() -> None:

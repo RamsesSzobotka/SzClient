@@ -199,17 +199,20 @@ Dos filas dentro de la misma caja:
 ┌──────────────────────────────────────────────────────────────┐
 │ Escribe tu mensaje…                                          │
 ├──────────────────────────────────────────────────────────────┤
-│ Luna-Latest ▼                                23k (8%)   [➤]  │
+│ Luna-Latest ▼  │  Plan ▼                  23k (8%)   [➤]   │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 - **Fila superior:** textarea sin borde, una línea inicial (32px), ampliable hasta 200px,
   placeholder `#687482`.
-- **Fila inferior:** selector de modelo a la izquierda, uso de contexto a la derecha y botón enviar
-  al final.
+- **Fila inferior:** selectores de modelo y agente principal a la izquierda, uso de contexto a la
+  derecha y botón enviar al final.
 - **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
   sube el texto a `--text`; foco con anillo menta. El menú es `--surface-raised`, radio 4px, ítems
   de 32px con hover `--surface-hover`.
+- **Selector de agente:** mismo estilo que el selector de modelo; lista solo agentes principales
+  habilitados y empieza con **Plan**. Cambiarlo no crea otro chat ni elimina el historial; solo cambia
+  el agente que atenderá el siguiente mensaje.
 - **Uso de contexto:** mono 11px con el patrón `23k (8%)`. Color por nivel: bajo
   `--accent-strong`, medio `--warn`, alto `--danger`.
 - **Botón enviar:** 36×36, radio 4px, menta. Mientras ejecuta se convierte en detener.
@@ -316,7 +319,7 @@ los tokens de advertencia, nunca rojo.
 │                │ ┌───────────────────────────────────────┐ │                 │
 │                │ │ Escribe tu mensaje…                   │ │                 │
 │                │ ├───────────────────────────────────────┤ │                 │
-│ ⚙ Configuración│ │ Luna-Latest ▼            23k (8%) [➤] │ │                 │
+│ ⚙ Configuración│ │ Luna-Latest ▼ │ Plan ▼  23k (8%) [➤] │ │                 │
 │                │ └───────────────────────────────────────┘ │                 │
 └────────────────┴───────────────────────────────────────────┴─────────────────┘
 ```

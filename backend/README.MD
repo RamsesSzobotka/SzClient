@@ -115,7 +115,8 @@ no se mantiene una tabla separada de ejecuciones de comandos.
 `GET /models` consulta Ollama y los proveedores cloud habilitados del usuario autenticado. Cada
 proveedor guarda la URL y la API key cifrada en la tabla `providers`; `.env` solo contiene la clave
 maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta identifica cada modelo con su
-proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
+proveedor y tipo (`local` o `cloud`), incluye `context_length` y `num_ctx` cuando el proveedor puede
+determinarlos y nunca incluye credenciales.
 
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
