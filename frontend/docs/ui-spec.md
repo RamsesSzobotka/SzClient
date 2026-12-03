@@ -233,14 +233,16 @@ Los títulos van en 13px mayúsculas. Cada sección vacía muestra un texto cort
 hueco. Agregar una sección = agregar una entrada a la lista, sin tocar el layout. Las tarjetas de
 archivo usan radio 4px.
 
-### 5.6 Tarjeta de aprobación de comando
+### 5.6 Tarjeta de aprobación
 
 **No es un modal.** Se dibuja encima del composer, mismo ancho, sin backdrop, sin bloquear la
 pantalla. Fondo `--surface-raised`, borde `--line`, radio 6px.
 
-- Comando en mono, con salto de línea y seleccionable.
-- Directorio de trabajo en mono 11px `--muted`.
-- Nota: la aprobación aplica solo a ese comando exacto.
+- Para comandos: comando en mono, con salto de línea y seleccionable; directorio de trabajo en mono
+  11px `--muted`; nota de que la aprobación aplica solo a ese comando exacto.
+- Para eliminar archivos: muestra la ruta seleccionable.
+- Para cambios de agentes: indica si se crea, actualiza o elimina y muestra el agente afectado cuando
+  está disponible.
 - **Aprobar** primario menta; **Denegar** fantasma con hover `--danger`.
 - Al resolver desaparece y un toast confirma el resultado.
 
