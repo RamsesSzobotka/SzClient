@@ -12,6 +12,7 @@ import {
   type ChatMessage,
   type ChatStreamEvent,
 } from '../../api/chat'
+import { decideCommandAuthorization } from '../../api/commands'
 import { listModels, type ProviderModel } from '../../api/models'
 
 interface ChatOutletContext {
@@ -19,8 +20,14 @@ interface ChatOutletContext {
 }
 
 interface Toast {
-  kind: 'error' | 'warning'
+  kind: 'error' | 'warning' | 'success'
   message: string
+}
+
+interface CommandApproval {
+  authorizationId: string
+  command: string
+  cwd: string
 }
 
 interface ContextUsage {
@@ -211,6 +218,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
   const [agentPickerOpen, setAgentPickerOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
+  const [commandApproval, setCommandApproval] = useState<CommandApproval | null>(null)
+  const [resolvingApproval, setResolvingApproval] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
   const abortControllerRef = useRef<AbortController | null>(null)
   const pendingMessageCounterRef = useRef(0)
@@ -363,6 +372,30 @@ function ChatPage({ chatId }: { chatId?: string }) {
             : null
       setUsage({ tokens, percentage })
       setUsageModelId(selectedModel?.id ?? null)
+    } else if (event.event === 'aprobacion') {
+      if (event.data.kind !== 'command') {
+        setToast({
+          kind: 'warning',
+          message: 'La interfaz solo puede resolver aprobaciones de comandos.',
+        })
+      } else if (
+        typeof event.data.authorization_id === 'string' &&
+        typeof event.data.command === 'string' &&
+        typeof event.data.cwd === 'string'
+      ) {
+        setCommandApproval({
+          authorizationId: event.data.authorization_id,
+          command: event.data.command,
+          cwd: event.data.cwd,
+        })
+        setModelPickerOpen(false)
+        setAgentPickerOpen(false)
+      } else {
+        setToast({
+          kind: 'error',
+          message: 'El backend envió una solicitud de aprobación no válida.',
+        })
+      }
     } else if (
       (event.event === 'aviso' || event.event === 'error') &&
       typeof event.data.mensaje === 'string'
@@ -373,6 +406,24 @@ function ChatPage({ chatId }: { chatId?: string }) {
       })
     } else if (event.event === 'error' && typeof event.data.message === 'string') {
       setToast({ kind: 'error', message: event.data.message })
+    }
+  }
+
+  async function resolveCommandApproval(approved: boolean) {
+    if (!commandApproval || resolvingApproval) return
+
+    setResolvingApproval(true)
+    try {
+      await decideCommandAuthorization(commandApproval.authorizationId, approved)
+      setCommandApproval(null)
+      setToast({
+        kind: 'success',
+        message: approved ? 'Comando aprobado.' : 'Comando denegado.',
+      })
+    } catch (error) {
+      setToast({ kind: 'error', message: errorMessage(error) })
+    } finally {
+      setResolvingApproval(false)
     }
   }
 
@@ -393,6 +444,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
     } finally {
       abortControllerRef.current = null
       setIsStreaming(false)
+      setCommandApproval(null)
+      setResolvingApproval(false)
       setRegenerating(false)
       await reloadMessages(id)
       void refreshChats()
@@ -533,6 +586,44 @@ function ChatPage({ chatId }: { chatId?: string }) {
       </section>
 
       <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)] shrink-0">
+        {commandApproval && (
+          <div
+            aria-label="Aprobación de comando pendiente"
+            className="mb-2 grid gap-3 rounded-[var(--radio)] border border-line bg-surface-raised p-3"
+            role="group"
+          >
+            <div className="grid gap-1">
+              <p className="text-xs font-semibold text-text">¿Autorizar este comando?</p>
+              <pre className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-[var(--radio-s)] bg-pre-bg p-2 font-mono text-sm text-pre-text">
+                {commandApproval.command}
+              </pre>
+              <p className="font-mono text-[11px] text-muted">
+                Directorio: {commandApproval.cwd}
+              </p>
+              <p className="text-xs text-warn">
+                La aprobación aplica solo a este comando exacto.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                className="h-8 rounded-[var(--radio-s)] border border-line px-3 text-xs text-muted transition-colors hover:border-danger/50 hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={resolvingApproval}
+                onClick={() => void resolveCommandApproval(false)}
+                type="button"
+              >
+                Denegar
+              </button>
+              <button
+                className="h-8 rounded-[var(--radio-s)] bg-accent px-3 text-xs font-semibold text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={resolvingApproval}
+                onClick={() => void resolveCommandApproval(true)}
+                type="button"
+              >
+                Aprobar
+              </button>
+            </div>
+          </div>
+        )}
         <div
           aria-label="Modelos disponibles"
           className="absolute bottom-full left-0 z-10 mb-2 max-h-64 w-64 overflow-y-auto rounded-[var(--radio-s)] border border-line bg-surface-raised p-1 shadow-xl"
@@ -685,7 +776,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
           className={`fixed bottom-5 right-5 z-20 max-w-[min(420px,calc(100vw-40px))] rounded-[var(--radio)] border border-line px-4 py-3 text-sm shadow-xl ${
             toast.kind === 'error'
               ? 'bg-toast-error-bg text-toast-error-text'
-              : 'bg-surface-raised text-warn'
+              : toast.kind === 'warning'
+                ? 'bg-surface-raised text-warn'
+                : 'bg-surface-raised text-accent'
           }`}
           role={toast.kind === 'error' ? 'alert' : 'status'}
         >
