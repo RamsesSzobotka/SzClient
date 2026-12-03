@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import ChatPage from './features/chat/ChatPage'
+import LoginPage from './features/auth/LoginPage'
 import McpSettings from './features/mcp/McpSettings'
+import { useSession } from './hooks/useSession'
 import AppShell from './layouts/AppShell'
 
 const settingsSections = [
@@ -123,19 +125,40 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
 }
 
 function App() {
+  const { user, loading } = useSession()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
+
+  if (loading) {
+    return (
+      <main className="grid h-full place-items-center bg-bg" role="status">
+        <p className="text-sm text-muted">Comprobando sesión…</p>
+      </main>
+    )
+  }
 
   return (
     <>
       <Routes>
-        <Route element={<AppShell onOpenSettings={() => setSettingsOpen(true)} />}>
+        <Route
+          element={user ? <Navigate replace to="/chat" /> : <LoginPage />}
+          path="/login"
+        />
+        <Route
+          element={
+            user ? (
+              <AppShell onOpenSettings={() => setSettingsOpen(true)} />
+            ) : (
+              <Navigate replace to="/login" />
+            )
+          }
+        >
           <Route index element={<Navigate replace to="/chat" />} />
           <Route element={<ChatPage />} path="/chat" />
           <Route path="*" element={<Navigate replace to="/chat" />} />
         </Route>
       </Routes>
-      {settingsOpen && <SettingsModal onClose={closeSettings} />}
+      {user && settingsOpen && <SettingsModal onClose={closeSettings} />}
     </>
   )
 }

@@ -1,12 +1,22 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from sqlalchemy import select
 
 from core.db.models import Chat, Message, User
 from models.ChatModel import ChatStreamRequest
-from providers.base import GenerationChunk, ModelProvider, ProviderModel
+from providers.base import (
+    GenerationChunk,
+    ModelProvider,
+    ProviderMessage,
+    ProviderModel,
+    ProviderToolCall,
+)
 from providers.registry import ProviderRegistry, SkippedProvider
 from services.ChatService import (
+    _bounded_history,
+    _effective_agent_tools,
     interrupt_stale_streaming_messages,
     stream_chat,
 )
@@ -207,6 +217,59 @@ def test_regenerating_last_response_does_not_duplicate_user_message(
         assert messages[1].metadata_json["usage"]["num_ctx"] is None
 
 
+def test_regenerating_after_tool_messages_is_allowed(client, monkeypatch) -> None:
+    user = _register(client)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Prueba")
+        db.add(chat)
+        db.commit()
+        chat_id = chat.id
+
+    provider = RecordingProvider()
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+    first_response = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "pregunta", "model": "fake:model", "num_ctx": 100},
+    )
+    assert first_response.status_code == 200
+    with client.app.state.testing_session() as db:
+        assistant = db.scalar(
+            select(Message).where(
+                Message.chat_id == chat_id,
+                Message.role == "assistant",
+            )
+        )
+        assert assistant is not None
+        assistant_id = assistant.id
+        db.add(
+            Message(
+                chat_id=chat_id,
+                role="tool",
+                content="resultado anterior",
+                status="completed",
+                created_at=assistant.created_at + timedelta(seconds=1),
+            )
+        )
+        db.commit()
+
+    regenerated = client.post(
+        f"/chats/{chat_id}/messages/{assistant_id}/regenerate",
+        json={"model": "fake:model"},
+    )
+
+    assert regenerated.status_code == 200
+    assert "event: fin" in regenerated.text
+    assert regenerated.text.count("event: token") == 1
+    assert len(provider.calls) == 2
+    assert all(
+        "resultado anterior" not in message.content
+        for message in provider.calls[-1]
+    )
+
+
 def test_context_usage_is_not_estimated_when_provider_omits_counts(
     client, monkeypatch
 ) -> None:
@@ -340,5 +403,185 @@ def test_chat_stream_emits_aviso_for_skipped_provider(client, monkeypatch) -> No
     aviso_data = response.text.splitlines()[1]
     assert '"tipo":"proveedor_omitido"' in aviso_data
     assert "Proveedor roto" in aviso_data
+
+
+class RecordingProvider(FakeProvider):
+    def __init__(self) -> None:
+        self.calls: list[list] = []
+
+    async def generate_stream(self, model, messages, *, num_ctx=None, think=None):
+        self.calls.append(list(messages))
+        async for chunk in super().generate_stream(model, messages):
+            yield chunk
+
+
+def _stream_with_history(
+    client, chat_id: str, content: str, monkeypatch, provider: RecordingProvider
+) -> list:
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+
+    async def collect() -> list[str]:
+        with client.app.state.testing_session() as db:
+            user = db.scalar(select(User))
+            return [
+                event
+                async for event in stream_chat(
+                    db,
+                    user,
+                    db.get(Chat, chat_id),
+                    ChatStreamRequest(content=content, model="fake:model"),
+                    lambda: asyncio.sleep(0, result=False),
+                )
+            ]
+
+    events = asyncio.run(collect())
+    assert any(event.startswith("event: fin") for event in events)
+    return provider.calls[0]
+
+
+def test_long_history_is_truncated_keeping_the_newest_user_turn(
+    client, monkeypatch
+) -> None:
+    user = _register(client)
+    base = datetime.now(timezone.utc)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Largo")
+        db.add(chat)
+        db.flush()
+        db.add_all(
+            [
+                Message(
+                    chat_id=chat.id,
+                    role="user",
+                    content="antiguo " + "a" * 200,
+                    created_at=base,
+                ),
+                Message(
+                    chat_id=chat.id,
+                    role="assistant",
+                    content="b" * 200,
+                    created_at=base + timedelta(microseconds=1),
+                ),
+            ]
+        )
+        db.commit()
+        chat_id = chat.id
+    monkeypatch.setattr(
+        "services.ChatService.get_settings",
+        lambda: SimpleNamespace(history_max_chars=260),
+    )
+    provider = RecordingProvider()
+
+    messages = _stream_with_history(
+        client, chat_id, "pregunta final", monkeypatch, provider
+    )
+
+    contents = [message.content for message in messages]
+    assert any("pregunta final" in content for content in contents)
+    assert not any("antiguo " in content for content in contents)
+
+
+def test_bounded_history_respects_budget_and_keeps_system_and_latest_user() -> None:
+    bounded = _bounded_history(
+        [
+            ProviderMessage(role="system", content="instrucciones " + "s" * 300),
+            ProviderMessage(role="user", content="consulta antigua"),
+            ProviderMessage(role="assistant", content="respuesta " + "a" * 300),
+            ProviderMessage(role="user", content="pregunta final " + "u" * 300),
+        ],
+        max_chars=120,
+    )
+
+    assert sum(
+        len(message.role) + len(message.content) + 4 for message in bounded
+    ) <= 120
+    assert bounded[0].role == "system"
+    assert bounded[-1].role == "user"
+    assert bounded[-1].content.startswith("pregunta final")
+    assert all("consulta antigua" not in message.content for message in bounded)
+
+
+def test_bounded_history_keeps_tool_calls_with_all_results_or_drops_them() -> None:
+    tool_call = ProviderToolCall(
+        id="call-1", name="read_file", arguments='{"path":"readme.md"}'
+    )
+    history = [
+        ProviderMessage(role="system", content="instrucciones"),
+        ProviderMessage(role="user", content="lee el archivo"),
+        ProviderMessage(
+            role="assistant", content="", tool_calls=[tool_call]
+        ),
+        ProviderMessage(
+            role="tool",
+            content="contenido",
+            name="read_file",
+            tool_call_id="call-1",
+        ),
+        ProviderMessage(role="user", content="pregunta final"),
+    ]
+
+    bounded = _bounded_history(history, max_chars=1000)
+    assert any(message.tool_calls for message in bounded)
+    assert any(message.role == "tool" for message in bounded)
+
+    truncated = _bounded_history(history, max_chars=80)
+    assert all(not message.tool_calls for message in truncated)
+    assert all(message.role != "tool" for message in truncated)
+    assert truncated[-1].content == "pregunta final"
+
+
+def test_recent_tool_output_reaches_the_provider(client, monkeypatch) -> None:
+    user = _register(client)
+    base = datetime.now(timezone.utc)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Herramientas")
+        db.add(chat)
+        db.flush()
+        db.add_all(
+            [
+                Message(
+                    chat_id=chat.id,
+                    role="user",
+                    content="lee el archivo",
+                    created_at=base,
+                ),
+                Message(
+                    chat_id=chat.id,
+                    role="assistant",
+                    content="",
+                    created_at=base + timedelta(microseconds=1),
+                ),
+                Message(
+                    chat_id=chat.id,
+                    role="tool",
+                    content='{"content":"resultado-de-lectura"}',
+                    metadata_json={"tool": "read_file", "tool_call_id": "call-1"},
+                    created_at=base + timedelta(microseconds=2),
+                ),
+            ]
+        )
+        db.commit()
+        chat_id = chat.id
+    provider = RecordingProvider()
+
+    messages = _stream_with_history(
+        client, chat_id, "¿qué decía?", monkeypatch, provider
+    )
+
+    assert any("resultado-de-lectura" in message.content for message in messages)
+    # Sin la llamada original, la respuesta de herramienta se pliega como sistema.
+    assert all(message.role != "tool" for message in messages)
+
+
+def test_search_documents_is_hidden_without_a_workspace() -> None:
+    assert _effective_agent_tools(
+        SimpleNamespace(workspace_id=None), ["search_documents", "read_file"]
+    ) == ["read_file"]
+    assert _effective_agent_tools(
+        SimpleNamespace(workspace_id="workspace-1"), ["search_documents"]
+    ) == ["search_documents"]
 
 

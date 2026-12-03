@@ -125,7 +125,7 @@ body {
   min-width: 1024px;
   height: 100dvh;
   margin: 0;
-  overflow: hidden;
+  overflow: auto;
   font-family: var(--sans);
   background: var(--bg);
   color: var(--text);

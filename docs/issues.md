@@ -16,10 +16,10 @@ definidas en `docs/architecture.md`, tests nuevos para la lógica no trivial, fi
 | Fase | Issues | Cerradas | Pendientes |
 |---|---|---|---|
 | F0 Cimientos | SZ-01..SZ-03 | 3 | 0 |
-| F1 Backend | SZ-04..SZ-13, SZ-24 | 5 | 6 |
-| F2 Frontend | SZ-14..SZ-19 | 0 | 6 |
+| F1 Backend | SZ-04..SZ-13, SZ-24 | 10 | 1 |
+| F2 Frontend | SZ-14..SZ-19 | 1 | 5 |
 | F3 Calidad | SZ-20..SZ-23 | 0 | 4 |
-| **Total** | **24** | **8** | **16** |
+| **Total** | **24** | **14** | **10** |
 
 Cada issue cerrada indica su PR; las no marcadas siguen pendientes.
 
@@ -187,6 +187,8 @@ habilitado y una aprobación exacta en `agent_authorization_requests`, resuelta 
 de agentes. Detalle en `backend/docs/agents.md`.
 
 ### [SZ-11](https://github.com/RamsesSzobotka/SzClient/issues/11) · Orquestación Plan y Build
+**Estado:** cerrado · PR #36
+
 **Objetivo:** ejecutar tareas con agentes Plan y Build y consultar sus ejecuciones.
 **Alcance:** agentes principales Plan (solo lectura) y Build (escritura y comandos con aprobación);
 loop de delegación a subagentes con límite de rondas; sin comunicación directa ni delegación
@@ -205,6 +207,8 @@ las ejecuciones y delegaciones. El límite es de tres delegaciones por ejecució
 aprobaciones y llamadas de herramientas se transmiten por SSE y quedan asociadas al `agent_run_id`.
 
 ### [SZ-12](https://github.com/RamsesSzobotka/SzClient/issues/12) · MCP: definición y persistencia
+**Estado:** cerrado · PR #37
+
 **Objetivo:** que los servidores MCP se definan en un solo archivo, a mano o desde la aplicación.
 **Alcance:** sección `mcp` en `core/config/config.json` con el formato `mcp.servers.<nombre>`
 (`type: "local" | "remote"`, `command`, `cwd`, `environment`, `url`, `headers`, `disabled`,
@@ -230,19 +234,26 @@ de un agente que no las tiene permitidas no están disponibles.
 **Depende de:** SZ-12, SZ-11
 
 ### [SZ-13](https://github.com/RamsesSzobotka/SzClient/issues/13) · RAG con ChromaDB
+**Estado:** cerrado · PR #38
+
 **Objetivo:** buscar en los documentos del workspace.
 **Alcance:** indexación incremental con manifiesto de `mtime` y tamaño (se reindexa solo lo que
-cambió); extracción de texto de PDF, DOCX y HTML; búsqueda por similitud combinada con memoria
-global y por modelo.
+cambió); extracción de texto de PDF, DOCX y HTML; búsqueda por similitud en el índice del workspace,
+disponible como herramienta para las ejecuciones de agentes del chat cuando el agente tiene permiso.
 **Criterios:** reindexar un proyecto sin cambios no vuelve a embeber; los secretos y directorios
 excluidos nunca se indexan; la búsqueda devuelve fragmentos con su origen.
 **Depende de:** SZ-04, SZ-05
+
+**Nota de alcance:** la búsqueda no consulta colecciones de memoria global ni por modelo; esas fuentes
+quedan fuera de esta implementación.
 
 ---
 
 ## Fase 2 — Frontend
 
 ### [SZ-14](https://github.com/RamsesSzobotka/SzClient/issues/14) · Base del frontend y AppShell
+**Estado:** cerrado · PR #39
+
 **Objetivo:** estructura navegable con la identidad visual definida.
 **Alcance:** tokens en `src/index.css` mapeados a Tailwind; `AppShell` con sidebar de nuevo chat,
 historial desplazable, cabecera con selector de proyecto y toggle de contexto; ruta de trabajo

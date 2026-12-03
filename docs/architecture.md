@@ -56,7 +56,7 @@ SzClient/
 │   │   ├── layouts/        # Estructura visual compartida (AppShell)
 │   │   ├── hooks/          # Hooks compartidos entre features
 │   │   ├── lib/            # Utilidades puras y configuración (config.ts)
-│   │   ├── types/          # Tipos generados desde el OpenAPI del backend
+│   │   ├── types/          # Tipos de API; manuales actualmente
 │   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── public/             # Assets estáticos
@@ -148,9 +148,10 @@ APIs externas, y no contiene lógica de negocio.
 | `src/lib/` | Funciones puras y configuración. `config.ts` es el **único** archivo que lee variables de entorno; el resto importa `config`. |
 | `src/types/` | Tipos generados desde `/openapi.json` del backend. No se editan a mano. |
 
-**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (ruta `/chat`; la
-configuración se presenta en un modal), TanStack Query para estado de servidor y Zustand solo si
-aparece estado global compartido. Tipos generados con `openapi-typescript`.
+**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS y React Router (ruta `/chat`; la
+configuración se presenta en un modal). El estado se gestiona actualmente con hooks de React; los
+tipos de API se mantienen manualmente. TanStack Query, Zustand y la generación con
+`openapi-typescript` quedan pendientes.
 
 **Aislamiento entre features:** una feature nunca importa de otra feature; lo compartido sube a
 `components/`, `hooks/` o `lib/`.
@@ -170,16 +171,18 @@ Request → Routes → Controllers → Services → (DB / Providers / Otros Serv
 ## Flujo del Frontend
 
 ```
-Usuario → Feature (componente) → Hook / TanStack Query → src/api/<recurso>.ts
+Usuario → Feature (componente) → Hook de React → src/api/<recurso>.ts
                                                               ↓
                                             src/api/client.ts → API HTTP del backend
 ```
 
 1. La ruta (`App.tsx` / React Router) monta la feature correspondiente dentro del `AppShell`.
 2. El componente renderiza estado y dispara acciones; no llama a `fetch` directamente.
-3. Los hooks de TanStack Query envuelven cada módulo de `src/api/`.
+3. Los hooks de React coordinan la carga y el estado; cada módulo de `src/api/` encapsula las
+   llamadas HTTP del recurso.
 4. `client.ts` centraliza la URL base (`VITE_API_URL`), los headers y la normalización de errores.
-5. Los tipos de request/response vienen de `src/types/` (generados del OpenAPI).
+5. Los tipos de request/response viven en `src/types/` y se mantienen manualmente; generarlos desde
+   el OpenAPI queda pendiente.
 
 ---
 
@@ -199,7 +202,7 @@ Tipos de evento (contrato backend ↔ frontend):
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
 | `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP / Subagentes) |
-| `aprobacion` | Tipo, identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
+| `aprobacion` | Tipo (comando o borrado de archivo), identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
 | `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
@@ -232,8 +235,18 @@ herramienta **aparte**, `run_command`, nunca implícita en las herramientas de a
 
 | Herramienta | Endpoint | Efecto |
 |---|---|---|
-| Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff, sin aprobación |
+| Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff; escribir, crear y mover sin aprobación |
+| `delete_file` | Servicio de herramientas | Solo con autorización explícita del usuario |
 | `run_command` desde el agente | Servicio `CommandService` | Ejecuta solo con aprobación humana |
+
+Solo `delete_file` pide autorización: el borrado es irreversible y el diff del historial no basta
+para revisarlo antes. Reutiliza el mecanismo de aprobación de `run_command`; los endpoints HTTP del
+workspace no cambian.
+
+`search_documents` consulta el índice semántico del workspace asociado al chat y está disponible
+para las ejecuciones de agentes que tienen permiso para usarla. Los turnos de chat sin agente no
+invocan herramientas. La búsqueda no incluye colecciones de memoria global ni por modelo; si el
+workspace aún no se indexó, la herramienta informa que no hay índice disponible.
 
 `run_command` recibe `command` y `cwd` (relativo a la raíz del workspace; `.` por defecto).
 

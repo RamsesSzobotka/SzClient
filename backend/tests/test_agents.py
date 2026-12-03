@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 
 from Main import app
-from core.db.models import Agent, AgentAuthorizationRequest, AgentConfig
-from providers.base import GenerationChunk
-from services import AgentProposalService
+from core.db.models import Agent, AgentAuthorizationRequest, AgentConfig, Chat
+from providers.base import GenerationChunk, ProviderToolCall
+from services import AgentProposalService, AgentRunService
 
 
 @pytest.fixture(autouse=True)
@@ -403,6 +403,27 @@ def test_agent_tools_only_manage_subagents(client) -> None:
 
     assert response.status_code == 422
     assert client.get(f"/agents/{other_main['id']}").status_code == 200
+
+
+def test_list_agents_tool_only_returns_delegable_agents(client) -> None:
+    _register(client)
+    _main_agent(client)
+    specialized = _create_agent(client).json()
+    chat_id = _chat(client)
+
+    with app.state.testing_session() as db:
+        chat = db.get(Chat, chat_id)
+        main = db.query(Agent).filter(Agent.agent_type == "main").one()
+        run = AgentRunService.create_agent_run(db, chat, main, "listar agentes")
+        listed = AgentRunService.execute_read_or_workspace_tool(
+            db,
+            chat,
+            run,
+            ProviderToolCall(id="call-1", name="list_agents", arguments="{}"),
+            {},
+        )
+
+    assert [agent["id"] for agent in listed] == [specialized["id"]]
 
 
 def test_permissions_view_lists_agents_and_the_tool_catalog(client) -> None:

@@ -2,7 +2,7 @@ const apiUrl = import.meta.env.VITE_API_URL;
 
 if (!apiUrl) {
   throw new Error(
-    'Falta la variable VITE_API_URL. Configúrala en frontend/.env, por ejemplo: VITE_API_URL=http://localhost:8000',
+    'Falta la variable VITE_API_URL. Configúrala en frontend/.env, por ejemplo: VITE_API_URL=http://127.0.0.1:8000',
   );
 }
 

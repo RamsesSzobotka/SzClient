@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import math
 from functools import lru_cache
@@ -93,10 +92,10 @@ def _chunks(text: str) -> list[str]:
     ]
 
 
-def _embed(
+async def _embed(
     provider: ModelProvider, model: str, texts: list[str]
 ) -> list[list[float]]:
-    embeddings = asyncio.run(provider.embed(model, texts))
+    embeddings = await provider.embed(model, texts)
     if len(embeddings) != len(texts) or any(
         not vector
         or any(
@@ -140,7 +139,7 @@ def _existing_ids(collection: Any, file_path: str) -> list[str]:
     return collection.get(where={"path": file_path}, include=[])["ids"]
 
 
-def index_workspace(
+async def index_workspace(
     db: Session,
     workspace_id: str,
     user_id: int,
@@ -211,7 +210,7 @@ def index_workspace(
         embeddings: list[list[float]] = []
         for start in range(0, len(document_chunks), EMBED_BATCH_SIZE):
             batch = document_chunks[start : start + EMBED_BATCH_SIZE]
-            embeddings.extend(_embed(provider, model, batch))
+            embeddings.extend(await _embed(provider, model, batch))
 
         old_ids = set(_existing_ids(collection, relative_path))
         ids = [
@@ -300,7 +299,21 @@ def _query_collection(
     ]
 
 
-def search_workspace(
+def workspace_has_index(
+    workspace_id: str, model_id: str, settings: Settings | None = None
+) -> bool:
+    """Indica si el workspace tiene fragmentos indexados para ese modelo."""
+    chroma = _client(settings or get_settings())
+    try:
+        collection = chroma.get_collection(
+            name=_collection_name("workspace", model_id, workspace_id)
+        )
+    except chromadb.errors.NotFoundError:
+        return False
+    return collection.count() > 0
+
+
+async def search_workspace(
     db: Session,
     workspace_id: str,
     user_id: int,
@@ -308,20 +321,25 @@ def search_workspace(
     model_id: str,
     limit: int,
     settings: Settings | None = None,
+    include_shared: bool = True,
 ) -> list[dict[str, object]]:
     if not query.strip():
         raise WorkspaceFileError("La búsqueda no puede estar vacía.")
     workspace = get_workspace(db, workspace_id)
     provider, model = build_provider_registry(db, user_id).resolve(model_id)
-    embedding = _embed(provider, model, [query])[0]
+    embedding = (await _embed(provider, model, [query]))[0]
 
     chroma = _client(settings or get_settings())
+    names = [_collection_name("workspace", model_id, workspace.id)]
+    if include_shared:
+        names.extend(
+            [
+                _collection_name("global", model_id),
+                _collection_name("memory", model_id),
+            ]
+        )
     results: list[dict[str, object]] = []
-    for name in (
-        _collection_name("workspace", model_id, workspace.id),
-        _collection_name("global", model_id),
-        _collection_name("memory", model_id),
-    ):
+    for name in names:
         results.extend(_query_collection(chroma, name, embedding, limit))
     results.sort(key=lambda result: float(result["distance"]))
     return results[:limit]

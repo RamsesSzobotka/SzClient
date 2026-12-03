@@ -1,10 +1,15 @@
+import asyncio
 from pathlib import Path
 
 from docx import Document
 from sqlalchemy.orm import Session as DbSession
 
 from core.config.settings import Settings
-from core.db.models import User, Workspace
+from core.db.models import Chat, User, Workspace
+from providers.base import ProviderError
+from services import ChatService
+from services.AgentRunService import provider_tool_definitions
+from services.ToolCatalog import TOOLS
 from services import WorkspaceIndexService as indexing
 
 
@@ -78,8 +83,10 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
         )
         settings = Settings(chroma_dir=tmp_path / "chroma")
 
-        first = indexing.index_workspace(
-            db, workspace.id, user.id, "ollama:embedding-model", settings
+        first = asyncio.run(
+            indexing.index_workspace(
+                db, workspace.id, user.id, "ollama:embedding-model", settings
+            )
         )
         chroma = indexing._client(settings)
         for scope, source, path in (
@@ -96,14 +103,16 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
                 embeddings=[[12.0, 1.0]],
                 metadatas=[{"source": source, "path": path}],
             )
-        results = indexing.search_workspace(
-            db,
-            workspace.id,
-            user.id,
-            "search query",
-            "ollama:embedding-model",
-            5,
-            settings,
+        results = asyncio.run(
+            indexing.search_workspace(
+                db,
+                workspace.id,
+                user.id,
+                "search query",
+                "ollama:embedding-model",
+                5,
+                settings,
+            )
         )
         assert first == {
             "files_indexed": 3,
@@ -133,8 +142,10 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
         }
         embed_calls = len(provider.inputs)
 
-        second = indexing.index_workspace(
-            db, workspace.id, user.id, "ollama:embedding-model", settings
+        second = asyncio.run(
+            indexing.index_workspace(
+                db, workspace.id, user.id, "ollama:embedding-model", settings
+            )
         )
 
     assert second["files_indexed"] == 0
@@ -145,15 +156,19 @@ def test_workspace_index_is_incremental_and_honors_config_exclusions(
         (root / "page.html").write_text(
             "<html><body>Updated content.</body></html>", encoding="utf-8"
         )
-        changed = indexing.index_workspace(
-            db, workspace.id, user.id, "ollama:embedding-model", settings
+        changed = asyncio.run(
+            indexing.index_workspace(
+                db, workspace.id, user.id, "ollama:embedding-model", settings
+            )
         )
         assert changed["files_indexed"] == 1
         assert changed["chunks_indexed"] == 1
 
         (root / "page.html").unlink()
-        removed = indexing.index_workspace(
-            db, workspace.id, user.id, "ollama:embedding-model", settings
+        removed = asyncio.run(
+            indexing.index_workspace(
+                db, workspace.id, user.id, "ollama:embedding-model", settings
+            )
         )
         assert removed["files_removed"] == 1
 
@@ -196,3 +211,125 @@ def test_chunk_overlap_preserves_context() -> None:
 
     assert len(chunks) == 2
     assert chunks[0][-indexing.CHUNK_OVERLAP :] == chunks[1][: indexing.CHUNK_OVERLAP]
+
+
+def test_embedding_works_inside_an_active_event_loop() -> None:
+    async def scenario() -> list[list[float]]:
+        return await indexing._embed(FakeProvider(), "embedding-model", ["text"])
+
+    assert asyncio.run(scenario()) == [[4.0, 1.0]]
+
+
+def test_search_documents_tool_is_published_in_the_catalog() -> None:
+    spec = TOOLS["search_documents"]
+
+    assert spec.requires_approval is False
+    assert "índice" in spec.description
+    definition = provider_tool_definitions(["search_documents"])[0]["function"]
+    assert definition["name"] == "search_documents"
+    assert definition["parameters"]["required"] == ["query"]
+
+
+def test_search_documents_tool_returns_results_from_an_indexed_workspace(
+    client, tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "guia.md").write_text(
+        "Contenido indexable de la guía.", encoding="utf-8"
+    )
+    with client.app.state.testing_session() as db:
+        workspace, user = _create_workspace(db, root)
+        provider = FakeProvider()
+        monkeypatch.setattr(
+            indexing,
+            "build_provider_registry",
+            lambda db, user_id: FakeRegistry(provider),
+        )
+        settings = Settings(chroma_dir=tmp_path / "chroma")
+        monkeypatch.setattr(indexing, "get_settings", lambda: settings)
+        asyncio.run(
+            indexing.index_workspace(
+                db, workspace.id, user.id, "ollama:embedding-model", settings
+            )
+        )
+        chat = Chat(
+            user_id=user.id, title="RAG", workspace_id=workspace.id
+        )
+        db.add(chat)
+        db.commit()
+
+        result = asyncio.run(
+            ChatService._search_documents(
+                db,
+                user,
+                chat,
+                "ollama:embedding-model",
+                {"query": "contenido", "limit": 3},
+            )
+        )
+
+    assert "status" not in result
+    documents = result["results"]
+    assert [document["path"] for document in documents] == ["guia.md"]
+    assert documents[0]["snippet"].startswith("Contenido indexable")
+    assert documents[0]["score"] <= 1
+
+
+def test_search_documents_tool_degrades_without_workspace_index_or_embeddings(
+    client, tmp_path: Path, monkeypatch
+) -> None:
+    with client.app.state.testing_session() as db:
+        workspace, user = _create_workspace(db, tmp_path / "workspace")
+        without_workspace = Chat(user_id=user.id, title="Sin workspace")
+        with_workspace = Chat(
+            user_id=user.id, title="Sin índice", workspace_id=workspace.id
+        )
+        db.add_all([without_workspace, with_workspace])
+        db.commit()
+        settings = Settings(chroma_dir=tmp_path / "chroma-sin-indice")
+        monkeypatch.setattr(indexing, "get_settings", lambda: settings)
+
+        missing = asyncio.run(
+            ChatService._search_documents(
+                db,
+                user,
+                without_workspace,
+                "ollama:embedding-model",
+                {"query": "contenido"},
+            )
+        )
+        no_index = asyncio.run(
+            ChatService._search_documents(
+                db,
+                user,
+                with_workspace,
+                "ollama:embedding-model",
+                {"query": "contenido"},
+            )
+        )
+
+        monkeypatch.setattr(
+            indexing, "workspace_has_index", lambda *args, **kwargs: True
+        )
+
+        def broken_registry(db, user_id):
+            raise ProviderError("El proveedor no puede generar embeddings.")
+
+        monkeypatch.setattr(indexing, "build_provider_registry", broken_registry)
+        no_embeddings = asyncio.run(
+            ChatService._search_documents(
+                db,
+                user,
+                with_workspace,
+                "ollama:embedding-model",
+                {"query": "contenido"},
+            )
+        )
+
+    assert missing["status"] == "error"
+    assert "workspace" in missing["message"]
+    assert no_index["status"] == "error"
+    assert "indexados" in no_index["message"]
+    assert no_embeddings["status"] == "error"
+    assert "embeddings" in no_embeddings["message"]

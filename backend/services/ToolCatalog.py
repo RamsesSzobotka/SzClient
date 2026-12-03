@@ -84,8 +84,11 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             name="delete_file",
-            description="Delete a workspace file.",
+            description=(
+                "Delete a workspace file. Every deletion needs the user's approval."
+            ),
             parameters=_object({"path": _PATH}, ["path"]),
+            requires_approval=True,
         ),
         ToolSpec(
             name="create_directory",
@@ -101,6 +104,29 @@ TOOLS: dict[str, ToolSpec] = {
             name="search_in_files",
             description="Search text inside workspace files and return matching lines.",
             parameters=_object({"query": _QUERY, "limit": _LIMIT}, ["query"]),
+        ),
+        ToolSpec(
+            name="search_documents",
+            description=(
+                "Busca fragmentos relevantes en el índice semántico del workspace "
+                "y devuelve ruta, fragmento y puntuación. No indexa nada."
+            ),
+            parameters=_object(
+                {
+                    "query": {
+                        "type": "string",
+                        "description": "Consulta en lenguaje natural.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "default": 5,
+                        "description": "Número máximo de fragmentos a devolver.",
+                    },
+                },
+                ["query"],
+            ),
         ),
         ToolSpec(
             name="list_agents",

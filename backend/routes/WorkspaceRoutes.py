@@ -257,14 +257,14 @@ def search_endpoint(
 
 
 @router.post("/{workspace_id}/index", response_model=WorkspaceIndexResponse)
-def index_endpoint(
+async def index_endpoint(
     workspace_id: str,
     model_id: str = Query(min_length=1, max_length=320),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     try:
-        return index_workspace(db, workspace_id, user.id, model_id)
+        return await index_workspace(db, workspace_id, user.id, model_id)
     except (WorkspaceNotFoundError, WorkspacePathError, WorkspaceFileError) as error:
         raise_workspace_error(error)
     except ProviderError as error:
@@ -275,7 +275,7 @@ def index_endpoint(
     "/{workspace_id}/semantic-search",
     response_model=WorkspaceSemanticSearchResponse,
 )
-def semantic_search_endpoint(
+async def semantic_search_endpoint(
     workspace_id: str,
     query: str = Query(min_length=1, max_length=4096),
     model_id: str = Query(min_length=1, max_length=320),
@@ -284,7 +284,7 @@ def semantic_search_endpoint(
     db: Session = Depends(get_db),
 ) -> dict[str, list[dict[str, object]]]:
     try:
-        results = search_workspace(
+        results = await search_workspace(
             db, workspace_id, user.id, query, model_id, limit
         )
     except WorkspaceNotFoundError as error:
