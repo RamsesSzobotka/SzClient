@@ -12,6 +12,7 @@ import {
   type ChatMessage,
   type ChatStreamEvent,
 } from '../../api/chat'
+import { decideAuthorization } from '../../api/approvals'
 import { listModels, type ProviderModel } from '../../api/models'
 
 interface ChatOutletContext {
@@ -19,8 +20,90 @@ interface ChatOutletContext {
 }
 
 interface Toast {
-  kind: 'error' | 'warning'
+  kind: 'error' | 'warning' | 'success'
   message: string
+}
+
+type AgentApprovalAction = 'create' | 'update' | 'delete'
+
+type ApprovalRequest =
+  | {
+      kind: 'command'
+      authorizationId: string
+      command: string
+      cwd: string
+    }
+  | {
+      kind: 'delete_file'
+      authorizationId: string
+      path: string
+    }
+  | {
+      kind: 'agent'
+      authorizationId: string
+      action: AgentApprovalAction
+      agentId?: string
+    }
+
+function readApprovalRequest(data: Record<string, unknown>): ApprovalRequest | null {
+  if (typeof data.authorization_id !== 'string') return null
+
+  if (
+    data.kind === 'command' &&
+    typeof data.command === 'string' &&
+    typeof data.cwd === 'string'
+  ) {
+    return {
+      kind: 'command',
+      authorizationId: data.authorization_id,
+      command: data.command,
+      cwd: data.cwd,
+    }
+  }
+
+  if (data.kind === 'delete_file' && typeof data.path === 'string') {
+    return {
+      kind: 'delete_file',
+      authorizationId: data.authorization_id,
+      path: data.path,
+    }
+  }
+
+  if (
+    data.kind === 'agent' &&
+    (data.action === 'create' || data.action === 'update' || data.action === 'delete')
+  ) {
+    return {
+      kind: 'agent',
+      authorizationId: data.authorization_id,
+      action: data.action,
+      ...(typeof data.agent_id === 'string' ? { agentId: data.agent_id } : {}),
+    }
+  }
+
+  return null
+}
+
+function approvalTitle(approval: ApprovalRequest): string {
+  if (approval.kind === 'command') return '¿Autorizar este comando?'
+  if (approval.kind === 'delete_file') return '¿Autorizar la eliminación de esta ruta?'
+
+  const actionTitles: Record<AgentApprovalAction, string> = {
+    create: '¿Autorizar la creación del agente?',
+    update: '¿Autorizar los cambios al agente?',
+    delete: '¿Autorizar la eliminación del agente?',
+  }
+  return actionTitles[approval.action]
+}
+
+function approvalResultMessage(approval: ApprovalRequest, approved: boolean): string {
+  const result = approved ? 'aprobada' : 'denegada'
+  if (approval.kind === 'command') {
+    return `Comando ${approved ? 'aprobado' : 'denegado'}.`
+  }
+  return approval.kind === 'delete_file'
+    ? `Eliminación ${result}.`
+    : `Operación del agente ${result}.`
 }
 
 interface ContextUsage {
@@ -211,6 +294,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
   const [agentPickerOpen, setAgentPickerOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
+  const [approval, setApproval] = useState<ApprovalRequest | null>(null)
+  const [resolvingApproval, setResolvingApproval] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
   const abortControllerRef = useRef<AbortController | null>(null)
   const pendingMessageCounterRef = useRef(0)
@@ -386,6 +471,18 @@ function ChatPage({ chatId }: { chatId?: string }) {
             : null
       setUsage({ tokens, percentage })
       setUsageModelId(selectedModel?.id ?? null)
+    } else if (event.event === 'aprobacion') {
+      const request = readApprovalRequest(event.data)
+      if (request) {
+        setApproval(request)
+        setModelPickerOpen(false)
+        setAgentPickerOpen(false)
+      } else {
+        setToast({
+          kind: 'error',
+          message: 'El backend envió una solicitud de aprobación desconocida o no válida.',
+        })
+      }
     } else if (
       (event.event === 'aviso' || event.event === 'error') &&
       typeof event.data.mensaje === 'string'
@@ -396,6 +493,24 @@ function ChatPage({ chatId }: { chatId?: string }) {
       })
     } else if (event.event === 'error' && typeof event.data.message === 'string') {
       setToast({ kind: 'error', message: event.data.message })
+    }
+  }
+
+  async function resolveApproval(approved: boolean) {
+    if (!approval || resolvingApproval) return
+
+    setResolvingApproval(true)
+    try {
+      await decideAuthorization(approval.authorizationId, approval.kind, approved)
+      setApproval(null)
+      setToast({
+        kind: 'success',
+        message: approvalResultMessage(approval, approved),
+      })
+    } catch (error) {
+      setToast({ kind: 'error', message: errorMessage(error) })
+    } finally {
+      setResolvingApproval(false)
     }
   }
 
@@ -416,6 +531,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
     } finally {
       abortControllerRef.current = null
       setIsStreaming(false)
+      setApproval(null)
+      setResolvingApproval(false)
       setRegenerating(false)
       await reloadMessages(id)
       void refreshChats()
@@ -556,6 +673,72 @@ function ChatPage({ chatId }: { chatId?: string }) {
       </section>
 
       <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)] shrink-0">
+        {approval && (
+          <div
+            aria-label="Aprobación pendiente"
+            className="mb-2 grid gap-3 rounded-[var(--radio)] border border-line bg-surface-raised p-3"
+            role="group"
+          >
+            <div className="grid gap-1">
+              <p className="text-xs font-semibold text-text">{approvalTitle(approval)}</p>
+              {approval.kind === 'command' && (
+                <>
+                  <pre className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-[var(--radio-s)] bg-pre-bg p-2 font-mono text-sm text-pre-text">
+                    {approval.command}
+                  </pre>
+                  <p className="font-mono text-[11px] text-muted">
+                    Directorio: {approval.cwd}
+                  </p>
+                  <p className="text-xs text-warn">
+                    La aprobación aplica solo a este comando exacto.
+                  </p>
+                </>
+              )}
+              {approval.kind === 'delete_file' && (
+                <>
+                  <p className="text-[11px] text-muted">Ruta a eliminar:</p>
+                  <pre className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded-[var(--radio-s)] bg-pre-bg p-2 font-mono text-sm text-pre-text">
+                    {approval.path}
+                  </pre>
+                  <p className="text-xs text-warn">
+                    La aprobación aplica solo a la ruta indicada.
+                  </p>
+                </>
+              )}
+              {approval.kind === 'agent' && (
+                <>
+                  <p className="text-sm text-text">
+                    Agente:{' '}
+                    {agents.find((agent) => agent.id === approval.agentId)?.name ??
+                      approval.agentId ??
+                      'Nuevo agente propuesto'}
+                  </p>
+                  <p className="text-xs text-warn">
+                    La aprobación aplica solo a esta operación del agente.
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                className="h-8 rounded-[var(--radio-s)] border border-line px-3 text-xs text-muted transition-colors hover:border-danger/50 hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={resolvingApproval}
+                onClick={() => void resolveApproval(false)}
+                type="button"
+              >
+                Denegar
+              </button>
+              <button
+                className="h-8 rounded-[var(--radio-s)] bg-accent px-3 text-xs font-semibold text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={resolvingApproval}
+                onClick={() => void resolveApproval(true)}
+                type="button"
+              >
+                Aprobar
+              </button>
+            </div>
+          </div>
+        )}
         <div
           aria-label="Modelos disponibles"
           className="absolute bottom-full left-0 z-10 mb-2 max-h-64 w-64 overflow-y-auto rounded-[var(--radio-s)] border border-line bg-surface-raised p-1 shadow-xl"
@@ -722,7 +905,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
           className={`fixed bottom-5 right-5 z-20 max-w-[min(420px,calc(100vw-40px))] rounded-[var(--radio)] border border-line px-4 py-3 text-sm shadow-xl ${
             toast.kind === 'error'
               ? 'bg-toast-error-bg text-toast-error-text'
-              : 'bg-surface-raised text-warn'
+              : toast.kind === 'warning'
+                ? 'bg-surface-raised text-warn'
+                : 'bg-surface-raised text-accent'
           }`}
           role={toast.kind === 'error' ? 'alert' : 'status'}
         >
