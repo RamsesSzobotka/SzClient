@@ -10,6 +10,7 @@ import {
 } from '../../api/workspaces'
 import { diffStats } from '../../lib/diff'
 import type { McpServerDefinition } from '../../types/Mcp'
+import Collapsible from './Collapsible'
 import DiffDialog from './DiffDialog'
 import SubagentDialog from './SubagentDialog'
 
@@ -44,27 +45,6 @@ function formatDuration(durationMs: number | null): string {
   return `${(durationMs / 1000).toFixed(1)} s`
 }
 
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <section aria-labelledby={`context-${id}-title`}>
-      <h3
-        className="text-[10px] font-bold uppercase tracking-[.12em] text-muted"
-        id={`context-${id}-title`}
-      >
-        {title}
-      </h3>
-      <div className="mt-3">{children}</div>
-    </section>
-  )
-}
 
 function Empty({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-relaxed text-muted">{children}</p>
@@ -191,10 +171,18 @@ export default function ContextPanel({
   }
 
   const childRuns = runs.filter((run) => run.parent_run_id !== null)
-  const sections = [
+  const runningRuns = childRuns.filter((run) => run.status === 'running').length
+  const sections: {
+    id: string
+    title: string
+    defaultOpen?: boolean
+    trailing?: ReactNode
+    content: ReactNode
+  }[] = [
     {
       id: 'project',
       title: 'Proyecto',
+      defaultOpen: true,
       content: workspace ? (
         <div className="grid gap-2">
           <p className="truncate text-xs font-medium text-text" title={workspace.name}>
@@ -236,6 +224,11 @@ export default function ContextPanel({
     {
       id: 'changes',
       title: 'Archivos cambiados',
+      defaultOpen: true,
+      trailing:
+        changes.length > 0 ? (
+          <span className="text-[10px] font-normal text-muted">{changes.length}</span>
+        ) : null,
       content: changesLoading ? (
         <p className="text-xs text-muted" role="status">
           Cargando cambios…
@@ -278,6 +271,10 @@ export default function ContextPanel({
     {
       id: 'mcp',
       title: 'MCP',
+      trailing:
+        servers.length > 0 ? (
+          <span className="text-[10px] font-normal text-muted">{servers.length}</span>
+        ) : null,
       content: (
         <div className="grid gap-1.5">
           {serversError && (
@@ -309,6 +306,15 @@ export default function ContextPanel({
     {
       id: 'runs',
       title: 'Subagentes',
+      trailing:
+        runningRuns > 0 ? (
+          <span className="flex items-center gap-1.5 text-[10px] font-normal text-warn">
+            <span className="h-2 w-2 animate-pulse rounded-[2px] bg-warn" />
+            {runningRuns}
+          </span>
+        ) : childRuns.length > 0 ? (
+          <span className="text-[10px] font-normal text-muted">{childRuns.length}</span>
+        ) : null,
       content: runsLoading ? (
         <p className="text-xs text-muted" role="status">
           Cargando ejecuciones…
@@ -372,11 +378,17 @@ export default function ContextPanel({
           Actualizar
         </button>
       </div>
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         {sections.map((section) => (
-          <Section id={section.id} key={section.id} title={section.title}>
+          <Collapsible
+            defaultOpen={section.defaultOpen}
+            id={section.id}
+            key={section.id}
+            title={section.title}
+            trailing={section.trailing}
+          >
             {section.content}
-          </Section>
+          </Collapsible>
         ))}
       </div>
       {selectedChange && (

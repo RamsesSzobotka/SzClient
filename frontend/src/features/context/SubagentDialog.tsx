@@ -6,6 +6,7 @@ import {
   type AgentRun,
   type ChatMessage,
 } from '../../api/chat'
+import Collapsible from './Collapsible'
 
 const RUN_STATUS_LABELS: Record<string, string> = {
   running: 'Ejecutando',
@@ -153,14 +154,10 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
             {loadError}
           </p>
         )}
-        <section className="grid gap-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">Tarea</h3>
+        <Collapsible defaultOpen id="task" title="Tarea">
           <p className="whitespace-pre-wrap text-xs leading-relaxed text-text">{currentRun.task}</p>
-        </section>
-        <section className="grid gap-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">
-            Razonamiento
-          </h3>
+        </Collapsible>
+        <Collapsible id="thinking" title="Razonamiento">
           {currentRun.thinking ? (
             <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-[11px] leading-relaxed text-muted">
               {currentRun.thinking}
@@ -168,11 +165,8 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
           ) : (
             <p className="text-xs text-muted">Sin razonamiento registrado.</p>
           )}
-        </section>
-        <section className="grid gap-2">
-          <h3 className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">
-            Herramientas
-          </h3>
+        </Collapsible>
+        <Collapsible id="tools" title="Herramientas">
           {messages === null ? (
             <p className="text-xs text-muted" role="status">
               Cargando llamadas…
@@ -206,12 +200,13 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
               ))}
             </ul>
           )}
-        </section>
+        </Collapsible>
         {(currentRun.result || currentRun.error) && (
-          <section className="grid gap-2">
-            <h3 className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">
-              {currentRun.error ? 'Error' : 'Resultado'}
-            </h3>
+          <Collapsible
+            defaultOpen
+            id="result"
+            title={currentRun.error ? 'Error' : 'Resultado'}
+          >
             <p
               className={`whitespace-pre-wrap text-xs leading-relaxed ${
                 currentRun.error ? 'text-danger' : 'text-text'
@@ -219,7 +214,7 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
             >
               {currentRun.error ?? currentRun.result}
             </p>
-          </section>
+          </Collapsible>
         )}
       </div>
       <footer className="flex shrink-0 justify-end border-t border-line px-4 py-3">

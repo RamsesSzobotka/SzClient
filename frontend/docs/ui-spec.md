@@ -233,11 +233,13 @@ Dos filas dentro de la misma caja:
 | MCP | Servidores con punto; habilitado en `--accent-strong` |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
-Los títulos van en 13px mayúsculas. Cada sección vacía muestra un texto corto en español, nunca un
-hueco. Agregar una sección = agregar una entrada a la lista, sin tocar el layout. Las tarjetas de
-archivo usan radio 4px. Las listas de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura
-máxima de 208px (`max-h-52`) con scroll propio, para que el panel no cambie de tamaño. Una ejecución
-en curso muestra un cuadro animado junto al estado.
+Los títulos van en 13px mayúsculas. Cada sección es un acordeón: clic en el título la expande o
+colapsa (▶ / ▼). Por defecto **Proyecto** y **Archivos cambiados** están abiertos, y **MCP** y
+**Subagentes** cerrados. Las cabeceras muestran el conteo y, si hay subagentes en curso, un cuadro
+animado. Cada sección vacía muestra un texto corto en español, nunca un hueco. Agregar una sección =
+agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
+de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
+scroll propio, para que el panel no cambie de tamaño.
 
 ### 5.6 Tarjeta de aprobación
 
@@ -304,8 +306,10 @@ cabeceras `--diff-head`.
 
 560px de ancho y altura fija de 520px, con scroll propio en el cuerpo. Cabecera con agente y estado; el
 cuerpo muestra tarea, razonamiento, llamadas a herramientas (nombre, estado, argumentos y resultado) y el
-resultado o error final. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el cuadro
-animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
+resultado o error final. Cada bloque es un acordeón; **Tarea** y **Resultado** abren por defecto y
+**Razonamiento** y **Herramientas** quedan cerrados. Mientras la ejecución sigue en curso se actualiza
+cada 2s y muestra el cuadro animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la
+conversación.
 
 ### 5.9 Toasts, menú y avisos
 
