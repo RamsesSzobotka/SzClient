@@ -50,10 +50,10 @@ export default function DiffDialog({ change, onClose }: DiffDialogProps) {
   return (
     <dialog
       aria-labelledby="diff-title"
-      className="dialog-panel w-[480px] max-w-[calc(100vw-32px)] rounded-[var(--radio-modal)] border border-line bg-surface p-0 text-text shadow-2xl"
+      className="dialog-panel flex h-[460px] max-h-[calc(100vh-48px)] w-[480px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface p-0 text-text shadow-2xl"
       ref={dialogRef}
     >
-      <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
+      <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <h2 className="truncate font-mono text-sm" id="diff-title" title={change.path}>
             {change.path}
@@ -74,13 +74,13 @@ export default function DiffDialog({ change, onClose }: DiffDialogProps) {
           </svg>
         </button>
       </header>
-      <div className="max-h-[calc(100vh-160px)] overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto">
         {lines.length === 0 ? (
           <p className="px-4 py-5 text-xs text-muted">
             Este cambio no tiene contenido de diff.
           </p>
         ) : (
-          <pre className="overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-[1.55]">
+          <pre className="w-max min-w-full px-4 py-3 font-mono text-[10.5px] leading-[1.55]">
             {lines.map((line, index) => (
               <span className={`block whitespace-pre ${LINE_CLASSES[line.kind]}`} key={index}>
                 {line.text || ' '}
