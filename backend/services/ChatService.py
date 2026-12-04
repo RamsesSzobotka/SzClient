@@ -174,6 +174,11 @@ def _persist_progress(
     db.commit()
 
 
+def _persist_run_thinking(db: Session, run: AgentRun, thinking: str) -> None:
+    run.thinking = thinking or None
+    db.commit()
+
+
 HISTORY_TRUNCATED_MARKER = "\n[recortado]"
 DEFAULT_HISTORY_MAX_CHARS = 48000
 
@@ -1093,6 +1098,17 @@ async def _run_agent_loop(
                         root_message,
                         root_content["content"],
                         root_content["thinking"],
+                    )
+                    last_persist = now
+                    last_length = length
+            elif root_message is None:
+                run_thinking = "".join(thinking)
+                run.thinking = run_thinking or None
+                now = time.monotonic()
+                length = len(run_thinking)
+                if now - last_persist >= 0.5 or length - last_length >= 200:
+                    await run_in_threadpool(
+                        _persist_run_thinking, db, run, run_thinking
                     )
                     last_persist = now
                     last_length = length

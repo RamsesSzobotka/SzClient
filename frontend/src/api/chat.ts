@@ -29,6 +29,7 @@ export interface AgentRun {
   task: string
   result: string | null
   error: string | null
+  thinking: string | null
   started_at: string
   finished_at: string | null
   duration_ms: number | null
@@ -133,6 +134,12 @@ export async function listMessages(chatId: string): Promise<ChatMessage[]> {
 
 export async function listAgentRuns(chatId: string): Promise<AgentRun[]> {
   return apiJson<AgentRun[]>(`/chats/${encodeURIComponent(chatId)}/agent-runs`)
+}
+
+export async function getAgentRun(chatId: string, runId: string): Promise<AgentRun> {
+  return apiJson<AgentRun>(
+    `/chats/${encodeURIComponent(chatId)}/agent-runs/${encodeURIComponent(runId)}`,
+  )
 }
 
 export async function streamChat(

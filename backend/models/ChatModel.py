@@ -84,6 +84,7 @@ class AgentRunResponse(BaseModel):
     task: str
     result: str | None
     error: str | None
+    thinking: str | None
     started_at: datetime
     finished_at: datetime | None
 

@@ -230,12 +230,14 @@ Dos filas dentro de la misma caja:
 |---|---|
 | Proyecto | Nombre, ruta, estado |
 | Archivos cambiados | Tarjetas con archivo y `+n −n`; clic abre el diff |
-| MCP / Herramientas | Lista con punto; habilitado en `--accent-strong` |
-| Subagentes | Ejecuciones: agente, estado, duración |
+| MCP | Servidores con punto; habilitado en `--accent-strong` |
+| Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
 Los títulos van en 13px mayúsculas. Cada sección vacía muestra un texto corto en español, nunca un
 hueco. Agregar una sección = agregar una entrada a la lista, sin tocar el layout. Las tarjetas de
-archivo usan radio 4px.
+archivo usan radio 4px. Las listas de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura
+máxima de 208px (`max-h-52`) con scroll propio, para que el panel no cambie de tamaño. Una ejecución
+en curso muestra un cuadro animado junto al estado.
 
 ### 5.6 Tarjeta de aprobación
 
@@ -294,8 +296,16 @@ conexión (`connected`, `connecting`, `error`) y el número de herramientas qued
 
 ### 5.8 Modal de diff
 
-480px de ancho, radio 10px: nombre del archivo en cabecera y diff unificado en mono 10.5px. `+` en
-`--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`, cabeceras `--diff-head`.
+480px de ancho, altura fija de 460px con scroll interno, radio 10px: nombre del archivo en cabecera y
+diff unificado en mono 10.5px. `+` en `--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`,
+cabeceras `--diff-head`.
+
+### 5.8.1 Modal de subagente
+
+560px de ancho y altura fija de 520px, con scroll propio en el cuerpo. Cabecera con agente y estado; el
+cuerpo muestra tarea, razonamiento, llamadas a herramientas (nombre, estado, argumentos y resultado) y el
+resultado o error final. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el cuadro
+animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
 
 ### 5.9 Toasts, menú y avisos
 

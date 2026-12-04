@@ -448,6 +448,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
   }
 
   function handleStreamEvent(messageId: string, event: ChatStreamEvent) {
+    if (event.event === 'agent_run' || event.event === 'tool') {
+      notifyContextRefresh()
+    }
     if (event.event === 'token' && typeof event.data.content === 'string') {
       setMessages((current) =>
         current.map((message) =>

@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { listTools, type ToolSummary } from '../../api/agents'
 import { listAgentRuns, type AgentRun } from '../../api/chat'
 import { listMcpServers } from '../../api/mcp'
 import {
@@ -12,6 +11,7 @@ import {
 import { diffStats } from '../../lib/diff'
 import type { McpServerDefinition } from '../../types/Mcp'
 import DiffDialog from './DiffDialog'
+import SubagentDialog from './SubagentDialog'
 
 const RUN_STATUS_LABELS: Record<string, string> = {
   running: 'Ejecutando',
@@ -89,15 +89,14 @@ export default function ContextPanel({
     error: string | null
   } | null>(null)
   const [servers, setServers] = useState<McpServerDefinition[]>([])
-  const [tools, setTools] = useState<ToolSummary[]>([])
-  const [toolsLoading, setToolsLoading] = useState(true)
-  const [toolsError, setToolsError] = useState<string | null>(null)
+  const [serversError, setServersError] = useState<string | null>(null)
   const [loadedRuns, setLoadedRuns] = useState<{
     key: string
     items: AgentRun[]
     error: string | null
   } | null>(null)
   const [selectedChange, setSelectedChange] = useState<WorkspaceChange | null>(null)
+  const [selectedRun, setSelectedRun] = useState<AgentRun | null>(null)
   const [revealing, setRevealing] = useState(false)
   const [revealError, setRevealError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -161,22 +160,16 @@ export default function ContextPanel({
 
   useEffect(() => {
     let active = true
-    void Promise.allSettled([listMcpServers(), listTools()])
-      .then(([serverResult, toolResult]) => {
-        if (!active) return
-        if (serverResult.status === 'fulfilled') {
-          setServers(serverResult.value)
-        } else {
-          setToolsError(errorMessage(serverResult.reason, 'No se pudieron cargar los servidores MCP.'))
-        }
-        if (toolResult.status === 'fulfilled') {
-          setTools(toolResult.value)
-        } else {
-          setToolsError(errorMessage(toolResult.reason, 'No se pudieron cargar las herramientas.'))
-        }
+    void listMcpServers()
+      .then((items) => {
+        if (active) setServers(items)
       })
-      .finally(() => {
-        if (active) setToolsLoading(false)
+      .catch((error: unknown) => {
+        if (active) {
+          setServersError(
+            errorMessage(error, 'No se pudieron cargar los servidores MCP.'),
+          )
+        }
       })
 
     return () => {
@@ -254,7 +247,7 @@ export default function ContextPanel({
       ) : changes.length === 0 ? (
         <Empty>Sin cambios registrados.</Empty>
       ) : (
-        <ul className="grid gap-1.5">
+        <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
           {changes.map((change) => {
             const stats = diffStats(change.diff)
             return (
@@ -283,25 +276,21 @@ export default function ContextPanel({
       ),
     },
     {
-      id: 'tools',
-      title: 'MCP / Herramientas',
-      content: toolsLoading ? (
-        <p className="text-xs text-muted" role="status">
-          Cargando herramientas…
-        </p>
-      ) : (
-        <div className="grid gap-3">
-          {toolsError && (
+      id: 'mcp',
+      title: 'MCP',
+      content: (
+        <div className="grid gap-1.5">
+          {serversError && (
             <p className="text-[11px] leading-relaxed text-danger" role="alert">
-              {toolsError}
+              {serversError}
             </p>
           )}
-          <div className="grid gap-1.5">
-            {servers.length === 0 ? (
-              <Empty>No hay servidores MCP configurados.</Empty>
-            ) : (
-              servers.map((server) => (
-                <p className="flex items-center gap-2 text-xs text-muted" key={server.name}>
+          {servers.length === 0 ? (
+            <Empty>No hay servidores MCP configurados.</Empty>
+          ) : (
+            <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
+              {servers.map((server) => (
+                <li className="flex items-center gap-2 text-xs text-muted" key={server.name}>
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                       server.server.disabled ? 'bg-muted/40' : 'bg-accent-strong'
@@ -310,24 +299,10 @@ export default function ContextPanel({
                   <span className="truncate" title={server.name}>
                     {server.name}
                   </span>
-                </p>
-              ))
-            )}
-          </div>
-          <div className="grid gap-1.5">
-            {tools.length === 0 ? (
-              <Empty>No hay herramientas disponibles.</Empty>
-            ) : (
-              tools.map((tool) => (
-                <p className="flex items-center gap-2 text-xs text-muted" key={tool.name}>
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-strong" />
-                  <span className="truncate" title={tool.description}>
-                    {tool.name}
-                  </span>
-                </p>
-              ))
-            )}
-          </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ),
     },
@@ -345,28 +320,34 @@ export default function ContextPanel({
       ) : childRuns.length === 0 ? (
         <Empty>Sin subagentes en esta conversación.</Empty>
       ) : (
-        <ul className="grid gap-1.5">
+        <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
           {childRuns.map((run) => (
-            <li
-              className="grid gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2"
-              key={run.id}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs text-text">{run.agent_name}</span>
-                <span
-                  className={`shrink-0 text-[10px] ${
-                    RUN_STATUS_CLASSES[run.status] ?? 'text-muted'
-                  }`}
-                >
-                  {RUN_STATUS_LABELS[run.status] ?? run.status}
+            <li key={run.id}>
+              <button
+                className="grid w-full gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                onClick={() => setSelectedRun(run)}
+                type="button"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate text-xs text-text">{run.agent_name}</span>
+                  <span
+                    className={`flex shrink-0 items-center gap-1.5 text-[10px] ${
+                      RUN_STATUS_CLASSES[run.status] ?? 'text-muted'
+                    }`}
+                  >
+                    {run.status === 'running' && (
+                      <span className="h-2.5 w-2.5 animate-pulse rounded-[2px] bg-warn" />
+                    )}
+                    {RUN_STATUS_LABELS[run.status] ?? run.status}
+                  </span>
                 </span>
-              </div>
-              <p className="truncate text-[11px] text-muted" title={run.task}>
-                {run.task}
-              </p>
-              <span className="font-mono text-[10px] text-muted">
-                {formatDuration(run.duration_ms)}
-              </span>
+                <span className="block truncate text-[11px] text-muted" title={run.task}>
+                  {run.task}
+                </span>
+                <span className="font-mono text-[10px] text-muted">
+                  {formatDuration(run.duration_ms)}
+                </span>
+              </button>
             </li>
           ))}
         </ul>
@@ -400,6 +381,13 @@ export default function ContextPanel({
       </div>
       {selectedChange && (
         <DiffDialog change={selectedChange} onClose={() => setSelectedChange(null)} />
+      )}
+      {selectedRun && chatId && (
+        <SubagentDialog
+          chatId={chatId}
+          onClose={() => setSelectedRun(null)}
+          run={selectedRun}
+        />
       )}
     </aside>
   )

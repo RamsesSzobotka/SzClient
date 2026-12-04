@@ -30,14 +30,16 @@ Las ejecuciones se guardan en `agent_runs` y se consultan con `GET /chats/{chat_
 `GET /chats/{chat_id}/agent-runs/{run_id}`. Ambas rutas verifican que el usuario sea dueño del chat.
 Cada fila conserva el agente y nombre, chat, tarea, resultado/error, estado, fechas y `parent_run_id`;
 `duration_ms` se deriva de `started_at` y `finished_at`. Los estados terminales son `completed`,
-`error` e `interrupted`.
+`error` e `interrupted`. Las ejecuciones de subagentes guardan además su `thinking` acumulado, que
+se persiste con el mismo throttling que la respuesta principal.
 
 Los agentes principales pueden delegar con `delegate_task` a un agente `specialized` habilitado. El
 subagente recibe solo su tarea y contexto explícito, guarda su propio resultado y apunta a la
 ejecución principal; no recibe herramientas de administración ni de delegación. El límite es de tres
 delegaciones por ejecución principal. La herramienta `run_command` emite `aprobacion` y espera la
 decisión del dueño del chat; el comando no se ejecuta mientras permanezca pendiente. Los mensajes
-`tool` y las solicitudes de autorización guardan el `agent_run_id`.
+`tool` y las solicitudes de autorización guardan el `agent_run_id`; los mensajes `tool` incluyen
+además el nombre de la herramienta, su estado, los argumentos recibidos y el resultado en `content`.
 
 El stream emite `agent_run` al iniciar cada ejecución, `tool` al resolver una llamada de herramienta,
 `aprobacion` al solicitar autorización, y mantiene `token`, `thinking`, `uso`, `fin` y `error` para

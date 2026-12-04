@@ -329,6 +329,22 @@ def test_main_agent_delegates_to_specialized_child_and_runs_are_queryable(
     detail = client.get(f"/chats/{chat_id}/agent-runs/{child.id}")
     assert detail.status_code == 200
     assert detail.json()["duration_ms"] is not None
+    with client.app.state.testing_session() as db:
+        tool_messages = list(
+            db.scalars(
+                select(Message).where(
+                    Message.chat_id == chat_id,
+                    Message.role == "tool",
+                )
+            )
+        )
+        delegate_message = next(
+            message
+            for message in tool_messages
+            if message.metadata_json["tool"] == "delegate_task"
+        )
+        arguments = json.loads(str(delegate_message.metadata_json["arguments"]))
+        assert arguments["task"] == "Review the proposed change."
     owner_cookies = dict(client.cookies)
     other = client.post(
         "/auth/register",
@@ -781,3 +797,77 @@ def test_delegation_is_capped_and_specialists_cannot_delegate_recursively(
     ]
     assert child_tool_sets
     assert all("delegate_task" not in tools for tools in child_tool_sets)
+
+
+def test_delegated_run_persists_its_thinking(
+    client, prompt_directory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = _register(client)
+    main = _create_agent(
+        client,
+        name="Build",
+        agent_type="main",
+        allowed_tools=["delegate_task"],
+        prompt="Build.",
+    )
+    specialist = _create_agent(
+        client,
+        name="Reviewer",
+        agent_type="specialized",
+        allowed_tools=["read_file"],
+        prompt="Review.",
+    )
+    chat_id = _chat(client, user.id)
+    provider = ScriptedProvider(
+        [
+            [
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-delegate-thinking",
+                    tool_name="delegate_task",
+                    content=json.dumps(
+                        {
+                            "agent_id": specialist["id"],
+                            "task": "Review the proposed change.",
+                        }
+                    ),
+                )
+            ],
+            [
+                GenerationChunk(kind="thinking", content="Reviso el diff."),
+                GenerationChunk(kind="token", content="Sin hallazgos."),
+            ],
+            [GenerationChunk(kind="token", content="Listo.")],
+        ]
+    )
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+
+    events = _collect(
+        client,
+        user.id,
+        chat_id,
+        ChatStreamRequest(
+            content="Implement and review.",
+            model="scripted:model",
+            agent_id=main["id"],
+        ),
+    )
+
+    assert any(event.startswith("event: fin") for event in events)
+    with client.app.state.testing_session() as db:
+        child = db.scalar(
+            select(AgentRun).where(
+                AgentRun.chat_id == chat_id,
+                AgentRun.parent_run_id.is_not(None),
+            )
+        )
+        assert child is not None
+        assert child.thinking == "Reviso el diff."
+        child_id = child.id
+    detail = client.get(f"/chats/{chat_id}/agent-runs/{child_id}")
+    assert detail.status_code == 200
+    assert detail.json()["thinking"] == "Reviso el diff."

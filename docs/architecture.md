@@ -201,7 +201,7 @@ Tipos de evento (contrato backend ↔ frontend):
 | `agent_run` | ID, agente, ejecución padre y estado | Implementado (SZ-11) | Estado del agente/subagente |
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP / Subagentes) |
+| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP y subagentes) |
 | `aprobacion` | Tipo (comando o borrado de archivo), identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
@@ -299,8 +299,9 @@ consumen en la siguiente llamada idéntica. El detalle de la API está en
 Cada `agent_run` conserva agente, chat, tarea, resultado/error, estado, fechas y un `parent_run_id`
 opcional; la duración se calcula a partir de las fechas. Un agente principal puede delegar como
 máximo tres veces por ejecución; cada subagente recibe solo tarea y contexto explícito y no puede
-delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool`;
-las solicitudes de comando y administración guardan el `agent_run_id` asociado.
+delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool` con
+su nombre, estado, argumentos y resultado; las solicitudes de comando y administración guardan el
+`agent_run_id` asociado. Cada subagente conserva además su `thinking` acumulado.
 
 ---
 
@@ -358,7 +359,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
-| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error e inicio/fin. La duración se deriva de las fechas. |
+| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error, razonamiento (`thinking`) e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |
 | `authorization_requests` | Comando exacto, directorio y decisión asociados al chat, llamada de herramienta y ejecución; `consumed_at` marca la aprobación ya usada. |
