@@ -13,7 +13,7 @@ class AgentRunValidationError(Exception):
 
 
 MAX_DELEGATION_ROUNDS = 3
-MAX_TOOL_CALL_ROUNDS = 20
+MAX_TOOL_CALL_ROUNDS = 40
 
 
 def get_agent_for_run(db: Session, agent_id: str) -> tuple[Agent, str, list[str]]:
