@@ -151,13 +151,13 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-dialog.settings-dialog {
+dialog.dialog-panel {
   margin: auto;
   padding: 0;
   color: var(--text);
 }
 
-dialog.settings-dialog::backdrop {
+dialog.dialog-panel::backdrop {
   background: rgba(3, 6, 9, .75);
   backdrop-filter: blur(4px);
 }

@@ -64,7 +64,7 @@ export default function NewWorkspaceDialog({
   return (
     <dialog
       aria-labelledby="new-workspace-title"
-      className="w-[560px] max-w-[calc(100vw-32px)] rounded-[var(--radio-modal)] border border-line bg-surface p-0 text-text shadow-2xl"
+      className="dialog-panel w-[560px] max-w-[calc(100vw-32px)] rounded-[var(--radio-modal)] border border-line bg-surface p-0 text-text shadow-2xl"
       ref={dialogRef}
     >
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">

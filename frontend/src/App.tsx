@@ -88,7 +88,7 @@ function SettingsModal({
   return (
     <dialog
       aria-labelledby="settings-title"
-      className="settings-dialog grid h-[560px] w-[760px] max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
+      className="dialog-panel grid h-[560px] w-[760px] max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
       ref={dialogRef}
     >
       <header className="flex items-center justify-between border-b border-line px-5 py-4">
