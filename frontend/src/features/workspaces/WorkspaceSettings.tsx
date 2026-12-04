@@ -15,7 +15,11 @@ function errorMessage(error: unknown): string {
     : 'Ocurrió un error inesperado. Inténtalo de nuevo.'
 }
 
-export default function WorkspaceSettings() {
+export default function WorkspaceSettings({
+  onOpenWorkspace,
+}: {
+  onOpenWorkspace: (workspaceId: string) => void
+}) {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -154,6 +158,15 @@ export default function WorkspaceSettings() {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
+                  <button
+                    className="h-8 rounded-[var(--radio-s)] border border-accent/40 px-2 text-xs text-accent transition-colors hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!workspace.available || actionsDisabled}
+                    onClick={() => onOpenWorkspace(workspace.id)}
+                    title="Abrir en un chat nuevo"
+                    type="button"
+                  >
+                    Abrir
+                  </button>
                   <button
                     className="h-8 rounded-[var(--radio-s)] border border-line px-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
                     disabled={!workspace.available || actionsDisabled}

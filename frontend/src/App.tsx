@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 
 import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
@@ -41,21 +41,29 @@ function AgentsSection() {
   )
 }
 
-const settingsSections = [
-  { id: 'general', label: 'General', content: <GeneralSection /> },
-  { id: 'workspaces', label: 'Workspaces', content: <WorkspaceSettings /> },
-  { id: 'agents', label: 'Agentes', content: <AgentsSection /> },
-  { id: 'models', label: 'Modelos y proveedores', content: <ProviderSettings /> },
-  { id: 'mcp', label: 'MCP', content: <McpSettings /> },
-]
-
-function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [activeSection, setActiveSection] = useState(settingsSections[0].id)
+function SettingsModal({
+  onClose,
+  onOpenWorkspace,
+}: {
+  onClose: () => void
+  onOpenWorkspace: (workspaceId: string) => void
+}) {
+  const sections = [
+    { id: 'general', label: 'General', content: <GeneralSection /> },
+    {
+      id: 'workspaces',
+      label: 'Workspaces',
+      content: <WorkspaceSettings onOpenWorkspace={onOpenWorkspace} />,
+    },
+    { id: 'agents', label: 'Agentes', content: <AgentsSection /> },
+    { id: 'models', label: 'Modelos y proveedores', content: <ProviderSettings /> },
+    { id: 'mcp', label: 'MCP', content: <McpSettings /> },
+  ]
+  const [activeSection, setActiveSection] = useState(sections[0].id)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const activeContent =
-    settingsSections.find((section) => section.id === activeSection)?.content ??
-    settingsSections[0].content
+    sections.find((section) => section.id === activeSection)?.content ?? sections[0].content
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -107,7 +115,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           aria-label="Secciones de configuración"
           className="flex min-h-0 flex-col gap-1 overflow-auto border-r border-line p-3"
         >
-          {settingsSections.map((section) => (
+          {sections.map((section) => (
             <button
               aria-pressed={activeSection === section.id}
               className="min-h-8 rounded-[var(--radio-s)] px-3 py-2 text-left text-xs text-muted hover:bg-surface-hover aria-pressed:bg-accent/10 aria-pressed:text-accent"
@@ -134,8 +142,18 @@ function ChatRoute() {
 
 function App() {
   const { user, loading } = useSession()
+  const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [newChatWorkspaceId, setNewChatWorkspaceId] = useState<string | null>(null)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
+  const openWorkspace = useCallback(
+    (workspaceId: string) => {
+      setNewChatWorkspaceId(workspaceId)
+      setSettingsOpen(false)
+      navigate('/chat')
+    },
+    [navigate],
+  )
 
   if (loading) {
     return (
@@ -155,7 +173,11 @@ function App() {
         <Route
           element={
             user ? (
-              <AppShell onOpenSettings={() => setSettingsOpen(true)} />
+              <AppShell
+                newChatWorkspaceId={newChatWorkspaceId}
+                onOpenSettings={() => setSettingsOpen(true)}
+                setNewChatWorkspaceId={setNewChatWorkspaceId}
+              />
             ) : (
               <Navigate replace to="/login" />
             )
@@ -166,7 +188,9 @@ function App() {
           <Route path="*" element={<Navigate replace to="/chat" />} />
         </Route>
       </Routes>
-      {user && settingsOpen && <SettingsModal onClose={closeSettings} />}
+      {user && settingsOpen && (
+        <SettingsModal onClose={closeSettings} onOpenWorkspace={openWorkspace} />
+      )}
     </>
   )
 }

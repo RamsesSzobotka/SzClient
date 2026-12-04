@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
-import { createWorkspace, listWorkspaces, type Workspace } from '../api/workspaces'
-import FolderPicker from '../features/workspaces/FolderPicker'
+import { listWorkspaces, type Workspace } from '../api/workspaces'
+import NewWorkspaceDialog from '../features/workspaces/NewWorkspaceDialog'
 import { useSession } from '../hooks/useSession'
 
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
-}
-
-function lastSegment(path: string): string {
-  const clean = path.replace(/[\\/]+$/, '')
-  return clean.split(/[\\/]/).pop() ?? clean
 }
 
 function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
@@ -50,7 +45,13 @@ function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
   )
 }
 
-function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
+interface AppShellProps {
+  onOpenSettings: () => void
+  newChatWorkspaceId: string | null
+  setNewChatWorkspaceId: Dispatch<SetStateAction<string | null>>
+}
+
+function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }: AppShellProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, logout } = useSession()
@@ -67,8 +68,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [workspacesError, setWorkspacesError] = useState<string | null>(null)
   const [projectError, setProjectError] = useState<string | null>(null)
   const [projectSaving, setProjectSaving] = useState(false)
-  const [folderPickerOpen, setFolderPickerOpen] = useState(false)
-  const [newChatWorkspaceId, setNewChatWorkspaceId] = useState<string | null>(null)
+  const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
 
   const chatId = location.pathname.startsWith('/chat/')
     ? location.pathname.slice('/chat/'.length).split('/')[0]
@@ -132,7 +132,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
     } finally {
       setWorkspacesLoading(false)
     }
-  }, [])
+  }, [setNewChatWorkspaceId])
 
   useEffect(() => {
     void (async () => {
@@ -145,15 +145,12 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
       setProjectError(null)
       void refreshWorkspaces()
       void refreshChats()
-    } else {
-      setFolderPickerOpen(false)
     }
     setProjectPickerOpen((open) => !open)
   }
 
   async function selectWorkspace(workspaceId: string | null) {
     setProjectPickerOpen(false)
-    setFolderPickerOpen(false)
     setProjectError(null)
 
     if (!chatId) {
@@ -174,40 +171,31 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
     }
   }
 
-  async function createWorkspaceFromFolder(path: string, createMissing: boolean) {
-    setProjectError(null)
-    setProjectSaving(true)
-    try {
-      const created = await createWorkspace(lastSegment(path), path, { createMissing })
-      setFolderPickerOpen(false)
-      setProjectPickerOpen(false)
-      await refreshWorkspaces()
-      if (chatId) {
-        const updated = await updateChatWorkspace(chatId, created.id)
-        setChats((current) =>
-          current.map((chat) => (chat.id === updated.id ? { ...chat, ...updated } : chat)),
-        )
-      } else {
-        setNewChatWorkspaceId(created.id)
-      }
-    } catch (error) {
-      setProjectError(errorMessage(error, 'No se pudo crear el workspace.'))
-    } finally {
-      setProjectSaving(false)
-    }
-  }
+  const closeNewWorkspace = useCallback(() => setNewWorkspaceOpen(false), [])
 
-  function openWorkspaceInNewChat(workspaceId: string) {
+  async function handleWorkspaceCreated(workspace: Workspace) {
+    setNewWorkspaceOpen(false)
     setProjectPickerOpen(false)
-    setFolderPickerOpen(false)
     setProjectError(null)
-    setNewChatWorkspaceId(workspaceId)
-    navigate('/chat')
+    await refreshWorkspaces()
+
+    if (!chatId) {
+      setNewChatWorkspaceId(workspace.id)
+      return
+    }
+
+    try {
+      const updated = await updateChatWorkspace(chatId, workspace.id)
+      setChats((current) =>
+        current.map((chat) => (chat.id === updated.id ? { ...chat, ...updated } : chat)),
+      )
+    } catch (error) {
+      setProjectError(errorMessage(error, 'No se pudo asociar el proyecto al chat.'))
+    }
   }
 
   function startNewChat() {
     setProjectPickerOpen(false)
-    setFolderPickerOpen(false)
     setProjectError(null)
     setNewChatWorkspaceId(null)
     navigate('/chat')
@@ -405,14 +393,6 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
             hidden={!projectPickerOpen}
             id="project-picker"
           >
-            {projectError && (
-              <p
-                className="mx-1 mb-1 rounded-[var(--radio-s)] border border-danger/40 bg-toast-error-bg px-3 py-2 text-xs text-toast-error-text"
-                role="alert"
-              >
-                {projectError}
-              </p>
-            )}
             <button
               aria-pressed={currentWorkspaceId === null}
               className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text aria-pressed:bg-surface-hover aria-pressed:text-accent"
@@ -448,54 +428,37 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
               </p>
             ) : (
               workspaces.map((workspace) => (
-                <div className="flex items-center gap-1" key={workspace.id}>
-                  <button
-                    aria-pressed={workspace.id === currentWorkspaceId}
-                    className="grid min-h-9 min-w-0 flex-1 items-center rounded-[var(--radio-s)] px-3 py-1 text-left transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-surface-hover"
-                    disabled={!workspace.available || projectSaving}
-                    onClick={() => void selectWorkspace(workspace.id)}
-                    title={workspace.path}
-                    type="button"
-                  >
-                    <span className="truncate text-xs text-text">{workspace.name}</span>
-                    <span className="truncate font-mono text-[10px] text-muted">
-                      {workspace.available ? workspace.path : 'No disponible'}
-                    </span>
-                  </button>
-                  <button
-                    className="h-7 shrink-0 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-                    disabled={!workspace.available || projectSaving}
-                    onClick={() => openWorkspaceInNewChat(workspace.id)}
-                    title={`Abrir ${workspace.name} en un chat nuevo`}
-                    type="button"
-                  >
-                    Abrir
-                  </button>
-                </div>
+                <button
+                  aria-pressed={workspace.id === currentWorkspaceId}
+                  className="grid min-h-9 w-full items-center rounded-[var(--radio-s)] px-3 py-1 text-left transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-surface-hover"
+                  disabled={!workspace.available || projectSaving}
+                  key={workspace.id}
+                  onClick={() => void selectWorkspace(workspace.id)}
+                  title={workspace.path}
+                  type="button"
+                >
+                  <span className="truncate text-xs text-text">{workspace.name}</span>
+                  <span className="truncate font-mono text-[10px] text-muted">
+                    {workspace.available ? workspace.path : 'No disponible'}
+                  </span>
+                </button>
               ))
             )}
             <div className="mt-1 border-t border-line pt-1">
-              {folderPickerOpen ? (
-                <FolderPicker
-                  initialPath={currentWorkspace?.path}
-                  onCancel={() => setFolderPickerOpen(false)}
-                  onSelect={(path, createMissing) =>
-                    void createWorkspaceFromFolder(path, createMissing)
-                  }
-                />
-              ) : (
-                <button
-                  className="flex min-h-8 w-full items-center gap-2 rounded-[var(--radio-s)] px-3 text-left text-xs text-accent transition-colors hover:bg-surface-hover disabled:opacity-50"
-                  disabled={projectSaving}
-                  onClick={() => setFolderPickerOpen(true)}
-                  type="button"
-                >
-                  <span aria-hidden="true" className="text-sm leading-none">
-                    +
-                  </span>
-                  Nuevo workspace desde carpeta
-                </button>
-              )}
+              <button
+                className="flex min-h-8 w-full items-center gap-2 rounded-[var(--radio-s)] px-3 text-left text-xs text-accent transition-colors hover:bg-surface-hover disabled:opacity-50"
+                disabled={projectSaving}
+                onClick={() => {
+                  setProjectPickerOpen(false)
+                  setNewWorkspaceOpen(true)
+                }}
+                type="button"
+              >
+                <span aria-hidden="true" className="text-sm leading-none">
+                  +
+                </span>
+                Nuevo workspace desde carpeta
+              </button>
             </div>
           </div>
         </header>
@@ -528,6 +491,13 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
             )}
           </section>
         </aside>
+      )}
+      {newWorkspaceOpen && (
+        <NewWorkspaceDialog
+          initialPath={currentWorkspace?.path}
+          onClose={closeNewWorkspace}
+          onCreated={(workspace) => void handleWorkspaceCreated(workspace)}
+        />
       )}
     </div>
   )
