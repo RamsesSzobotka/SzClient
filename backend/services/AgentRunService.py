@@ -104,6 +104,7 @@ def record_tool_message(
                 "tool_call_id": tool_call.id,
                 "agent_run_id": run.id,
                 "result": status,
+                "arguments": tool_call.arguments,
             },
         )
     )

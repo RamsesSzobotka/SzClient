@@ -141,7 +141,7 @@ APIs externas, y no contiene lógica de negocio.
 | Carpeta | Responsabilidad |
 |---------|-----------------|
 | `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `mcp.ts`. |
-| `src/features/` | Una carpeta por dominio (`chat/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
+| `src/features/` | Una carpeta por dominio (`chat/`, `context/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
 | `src/components/` | UI genérica y reutilizable (botones, modales, estados vacíos). Sin llamadas a la API. |
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
 | `src/hooks/` | Hooks reutilizables entre features (aprobaciones, streaming). |
@@ -201,7 +201,7 @@ Tipos de evento (contrato backend ↔ frontend):
 | `agent_run` | ID, agente, ejecución padre y estado | Implementado (SZ-11) | Estado del agente/subagente |
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP / Subagentes) |
+| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP y subagentes) |
 | `aprobacion` | Tipo (comando o borrado de archivo), identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
@@ -299,8 +299,9 @@ consumen en la siguiente llamada idéntica. El detalle de la API está en
 Cada `agent_run` conserva agente, chat, tarea, resultado/error, estado, fechas y un `parent_run_id`
 opcional; la duración se calcula a partir de las fechas. Un agente principal puede delegar como
 máximo tres veces por ejecución; cada subagente recibe solo tarea y contexto explícito y no puede
-delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool`;
-las solicitudes de comando y administración guardan el `agent_run_id` asociado.
+delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool` con
+su nombre, estado, argumentos y resultado; las solicitudes de comando y administración guardan el
+`agent_run_id` asociado. Cada subagente conserva además su `thinking` acumulado.
 
 ---
 
@@ -358,7 +359,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
-| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error e inicio/fin. La duración se deriva de las fechas. |
+| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error, razonamiento (`thinking`) e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |
 | `authorization_requests` | Comando exacto, directorio y decisión asociados al chat, llamada de herramienta y ejecución; `consumed_at` marca la aprobación ya usada. |
@@ -406,7 +407,7 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Autenticación, workspaces y rutas seguras | Hecho (backend; configuración y selector de proyecto en frontend, SZ-18) |
 | Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (backend y alta/listado de modelos en configuración); Ollama continúa siendo local y compartido |
 | Chats, historial y streaming SSE | Hecho (backend y frontend, SZ-15) |
-| Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
+| Herramientas de archivos del workspace | Hecho (backend y panel de contexto con diffs, SZ-16) |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
 | Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
 | MCP | Definición, persistencia, API CRUD y modal de configuración hechos (SZ-12); conexión y consultas desde SzClient pendientes (SZ-24) |

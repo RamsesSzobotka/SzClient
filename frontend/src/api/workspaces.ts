@@ -11,6 +11,16 @@ export interface Workspace {
   last_opened_at: string | null
 }
 
+export interface WorkspaceChange {
+  id: number
+  workspace_id: string
+  chat_id: string | null
+  path: string
+  action: string
+  diff: string | null
+  created_at: string
+}
+
 export interface WorkspaceBrowseEntry {
   name: string
   path: string
@@ -56,6 +66,16 @@ export async function deleteWorkspace(id: string): Promise<void> {
 
 export async function revealWorkspace(id: string): Promise<void> {
   await apiRequest(`/workspaces/${encodeURIComponent(id)}/reveal`, { method: 'POST' })
+}
+
+export async function listWorkspaceChanges(
+  id: string,
+  limit = 100,
+): Promise<WorkspaceChange[]> {
+  const query = new URLSearchParams({ limit: String(limit) }).toString()
+  return apiJson<WorkspaceChange[]>(
+    `/workspaces/${encodeURIComponent(id)}/changes?${query}`,
+  )
 }
 
 export async function browseDirectories(path?: string): Promise<WorkspaceBrowse> {

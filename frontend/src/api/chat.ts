@@ -19,6 +19,22 @@ export interface ChatMessage {
   created_at: string
 }
 
+export interface AgentRun {
+  id: string
+  agent_id: string | null
+  agent_name: string
+  chat_id: string
+  parent_run_id: string | null
+  status: string
+  task: string
+  result: string | null
+  error: string | null
+  thinking: string | null
+  started_at: string
+  finished_at: string | null
+  duration_ms: number | null
+}
+
 export interface ChatStreamPayload {
   content: string
   model: string
@@ -114,6 +130,16 @@ export async function updateChatWorkspace(
 
 export async function listMessages(chatId: string): Promise<ChatMessage[]> {
   return apiJson<ChatMessage[]>(`/chats/${encodeURIComponent(chatId)}/messages`)
+}
+
+export async function listAgentRuns(chatId: string): Promise<AgentRun[]> {
+  return apiJson<AgentRun[]>(`/chats/${encodeURIComponent(chatId)}/agent-runs`)
+}
+
+export async function getAgentRun(chatId: string, runId: string): Promise<AgentRun> {
+  return apiJson<AgentRun>(
+    `/chats/${encodeURIComponent(chatId)}/agent-runs/${encodeURIComponent(runId)}`,
+  )
 }
 
 export async function streamChat(
