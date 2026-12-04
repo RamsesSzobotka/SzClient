@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
 import { listWorkspaces, type Workspace } from '../api/workspaces'
+import ContextPanel from '../features/context/ContextPanel'
 import NewWorkspaceDialog from '../features/workspaces/NewWorkspaceDialog'
 import { useSession } from '../hooks/useSession'
 
@@ -69,6 +70,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const [projectError, setProjectError] = useState<string | null>(null)
   const [projectSaving, setProjectSaving] = useState(false)
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
+  const [contextVersion, setContextVersion] = useState(0)
 
   const chatId = location.pathname.startsWith('/chat/')
     ? location.pathname.slice('/chat/'.length).split('/')[0]
@@ -172,6 +174,10 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   }
 
   const closeNewWorkspace = useCallback(() => setNewWorkspaceOpen(false), [])
+  const notifyContextRefresh = useCallback(
+    () => setContextVersion((version) => version + 1),
+    [],
+  )
 
   async function handleWorkspaceCreated(workspace: Workspace) {
     setNewWorkspaceOpen(false)
@@ -463,34 +469,19 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <Outlet context={{ refreshChats, workspaceId: newChatWorkspaceId }} />
+          <Outlet
+            context={{ refreshChats, workspaceId: newChatWorkspaceId, notifyContextRefresh }}
+          />
         </div>
       </div>
 
       {contextOpen && (
-        <aside aria-label="Panel de contexto" className="min-h-0 overflow-auto border-l border-line bg-surface px-[var(--pad-panel)] py-5">
-          <h2 className="mb-5 text-[13px] font-semibold uppercase tracking-[.08em] text-text">Contexto</h2>
-          <section aria-labelledby="context-project-title">
-            <h3 className="text-[10px] font-bold uppercase tracking-[.12em] text-muted" id="context-project-title">
-              Proyecto
-            </h3>
-            {currentWorkspace ? (
-              <div className="mt-3 grid gap-1">
-                <p className="truncate text-xs font-medium text-text">{currentWorkspace.name}</p>
-                <p className="truncate font-mono text-[11px] text-muted" title={currentWorkspace.path}>
-                  {currentWorkspace.path}
-                </p>
-                <p className={`text-xs ${currentWorkspace.available ? 'text-accent-strong' : 'text-warn'}`}>
-                  {currentWorkspace.available ? 'Disponible' : 'No disponible'}
-                </p>
-              </div>
-            ) : (
-              <p className="mt-3 text-xs leading-relaxed text-muted">
-                Esta conversación aún no tiene un proyecto asignado.
-              </p>
-            )}
-          </section>
-        </aside>
+        <ContextPanel
+          chatId={chatId}
+          onOpenSettings={onOpenSettings}
+          refreshToken={contextVersion}
+          workspace={currentWorkspace}
+        />
       )}
       {newWorkspaceOpen && (
         <NewWorkspaceDialog

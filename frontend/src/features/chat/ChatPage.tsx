@@ -18,6 +18,7 @@ import { listModels, type ProviderModel } from '../../api/models'
 interface ChatOutletContext {
   refreshChats: () => Promise<void>
   workspaceId: string | null
+  notifyContextRefresh: () => void
 }
 
 interface Toast {
@@ -279,7 +280,8 @@ function ChatMessageItem({
 
 function ChatPage({ chatId }: { chatId?: string }) {
   const navigate = useNavigate()
-  const { refreshChats, workspaceId } = useOutletContext<ChatOutletContext>()
+  const { refreshChats, workspaceId, notifyContextRefresh } =
+    useOutletContext<ChatOutletContext>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [models, setModels] = useState<ProviderModel[]>([])
   const [agents, setAgents] = useState<AgentSummary[]>([])
@@ -537,6 +539,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
       setRegenerating(false)
       await reloadMessages(id)
       void refreshChats()
+      notifyContextRefresh()
       if (!chatId) navigate(`/chat/${id}`, { replace: true })
     }
   }

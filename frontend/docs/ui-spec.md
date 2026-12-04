@@ -435,6 +435,5 @@ lugar de las palabras.
 ## 10. Pendientes
 
 - Conectar la administración de agentes con su API en SZ-19.
-- Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.
