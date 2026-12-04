@@ -275,6 +275,8 @@ HTML del modelo nunca se inyecta; el porcentaje de contexto se actualiza con el 
 **Depende de:** SZ-06, SZ-07, SZ-14
 
 ### [SZ-16](https://github.com/RamsesSzobotka/SzClient/issues/16) · Panel de contexto y diffs
+**Estado:** en revisión · PR #44
+
 **Objetivo:** visualizar el estado del proyecto.
 **Alcance:** secciones Proyecto, Archivos cambiados, MCP/Herramientas y Subagentes; tarjetas con
 `+n −n` que abren el modal de diff; selector de proyecto y acciones del proyecto.
