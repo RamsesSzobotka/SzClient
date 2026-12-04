@@ -1,0 +1,64 @@
+import { apiJson, apiRequest } from './client'
+
+export interface Workspace {
+  id: string
+  name: string
+  description: string | null
+  path: string
+  available: boolean
+  created_at: string
+  updated_at: string
+  last_opened_at: string | null
+}
+
+export interface WorkspaceBrowseEntry {
+  name: string
+  path: string
+}
+
+export interface WorkspaceBrowse {
+  path: string
+  parent: string | null
+  roots: WorkspaceBrowseEntry[]
+  directories: WorkspaceBrowseEntry[]
+}
+
+export async function listWorkspaces(): Promise<Workspace[]> {
+  return apiJson<Workspace[]>('/workspaces')
+}
+
+export async function createWorkspace(
+  name: string,
+  path: string,
+  options: { description?: string | null; createMissing?: boolean } = {},
+): Promise<Workspace> {
+  return apiJson<Workspace>('/workspaces', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      path,
+      ...(options.description !== undefined ? { description: options.description } : {}),
+      ...(options.createMissing ? { create_missing: true } : {}),
+    }),
+  })
+}
+
+export async function reconnectWorkspace(id: string, path: string): Promise<Workspace> {
+  return apiJson<Workspace>(`/workspaces/${encodeURIComponent(id)}/reconnect`, {
+    method: 'POST',
+    body: JSON.stringify({ path }),
+  })
+}
+
+export async function deleteWorkspace(id: string): Promise<void> {
+  await apiRequest(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export async function revealWorkspace(id: string): Promise<void> {
+  await apiRequest(`/workspaces/${encodeURIComponent(id)}/reveal`, { method: 'POST' })
+}
+
+export async function browseDirectories(path?: string): Promise<WorkspaceBrowse> {
+  const query = path ? `?${new URLSearchParams({ path }).toString()}` : ''
+  return apiJson<WorkspaceBrowse>(`/workspaces/browse${query}`)
+}

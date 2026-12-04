@@ -1,25 +1,69 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 
 import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
 import McpSettings from './features/mcp/McpSettings'
 import ProviderSettings from './features/models/ProviderSettings'
+import WorkspaceSettings from './features/workspaces/WorkspaceSettings'
 import { useSession } from './hooks/useSession'
 import AppShell from './layouts/AppShell'
 
-const settingsSections = [
-  { id: 'general', label: 'General' },
-  { id: 'agents', label: 'Agentes' },
-  { id: 'models', label: 'Modelos y proveedores' },
-  { id: 'mcp', label: 'MCP' },
-] as const
+function GeneralSection() {
+  return (
+    <section className="grid content-start gap-4">
+      <h3 className="text-sm font-semibold">General</h3>
+      <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
+    </section>
+  )
+}
 
-function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [activeSection, setActiveSection] =
-    useState<(typeof settingsSections)[number]['id']>('general')
+function AgentsSection() {
+  return (
+    <section className="grid content-start gap-4">
+      <div>
+        <h3 className="text-sm font-semibold">Agentes</h3>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          La creación y administración de agentes estará disponible aquí.
+        </p>
+      </div>
+      <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
+        Los agentes configurados aparecerán en esta sección.
+      </div>
+      <button
+        className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
+        disabled
+        type="button"
+      >
+        Crear agente
+      </button>
+    </section>
+  )
+}
+
+function SettingsModal({
+  onClose,
+  onOpenWorkspace,
+}: {
+  onClose: () => void
+  onOpenWorkspace: (workspaceId: string) => void
+}) {
+  const sections = [
+    { id: 'general', label: 'General', content: <GeneralSection /> },
+    {
+      id: 'workspaces',
+      label: 'Workspaces',
+      content: <WorkspaceSettings onOpenWorkspace={onOpenWorkspace} />,
+    },
+    { id: 'agents', label: 'Agentes', content: <AgentsSection /> },
+    { id: 'models', label: 'Modelos y proveedores', content: <ProviderSettings /> },
+    { id: 'mcp', label: 'MCP', content: <McpSettings /> },
+  ]
+  const [activeSection, setActiveSection] = useState(sections[0].id)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const activeContent =
+    sections.find((section) => section.id === activeSection)?.content ?? sections[0].content
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -44,7 +88,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       aria-labelledby="settings-title"
-      className="settings-dialog grid h-[560px] w-[760px] max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
+      className="dialog-panel grid h-[560px] w-[760px] max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] grid-rows-[auto_1fr] overflow-hidden rounded-[var(--radio-modal)] border border-line bg-surface shadow-2xl"
       ref={dialogRef}
     >
       <header className="flex items-center justify-between border-b border-line px-5 py-4">
@@ -71,7 +115,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           aria-label="Secciones de configuración"
           className="flex min-h-0 flex-col gap-1 overflow-auto border-r border-line p-3"
         >
-          {settingsSections.map((section) => (
+          {sections.map((section) => (
             <button
               aria-pressed={activeSection === section.id}
               className="min-h-8 rounded-[var(--radio-s)] px-3 py-2 text-left text-xs text-muted hover:bg-surface-hover aria-pressed:bg-accent/10 aria-pressed:text-accent"
@@ -84,35 +128,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           ))}
         </nav>
         <div className="min-h-0 overflow-auto p-5">
-          {activeSection === 'mcp' ? (
-            <McpSettings />
-          ) : activeSection === 'agents' ? (
-            <section className="grid content-start gap-4">
-              <div>
-                <h3 className="text-sm font-semibold">Agentes</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  La creación y administración de agentes estará disponible aquí.
-                </p>
-              </div>
-              <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
-                Los agentes configurados aparecerán en esta sección.
-              </div>
-              <button
-                className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
-                disabled
-                type="button"
-              >
-                Crear agente
-              </button>
-            </section>
-          ) : activeSection === 'models' ? (
-            <ProviderSettings />
-          ) : (
-            <section className="grid content-start gap-4">
-              <h3 className="text-sm font-semibold">General</h3>
-              <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
-            </section>
-          )}
+          {activeContent}
         </div>
       </div>
     </dialog>
@@ -126,8 +142,18 @@ function ChatRoute() {
 
 function App() {
   const { user, loading } = useSession()
+  const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [newChatWorkspaceId, setNewChatWorkspaceId] = useState<string | null>(null)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
+  const openWorkspace = useCallback(
+    (workspaceId: string) => {
+      setNewChatWorkspaceId(workspaceId)
+      setSettingsOpen(false)
+      navigate('/chat')
+    },
+    [navigate],
+  )
 
   if (loading) {
     return (
@@ -147,7 +173,11 @@ function App() {
         <Route
           element={
             user ? (
-              <AppShell onOpenSettings={() => setSettingsOpen(true)} />
+              <AppShell
+                newChatWorkspaceId={newChatWorkspaceId}
+                onOpenSettings={() => setSettingsOpen(true)}
+                setNewChatWorkspaceId={setNewChatWorkspaceId}
+              />
             ) : (
               <Navigate replace to="/login" />
             )
@@ -158,7 +188,9 @@ function App() {
           <Route path="*" element={<Navigate replace to="/chat" />} />
         </Route>
       </Routes>
-      {user && settingsOpen && <SettingsModal onClose={closeSettings} />}
+      {user && settingsOpen && (
+        <SettingsModal onClose={closeSettings} onOpenWorkspace={openWorkspace} />
+      )}
     </>
   )
 }
