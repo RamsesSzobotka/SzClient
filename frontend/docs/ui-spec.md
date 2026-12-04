@@ -140,7 +140,9 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 
 Grid `1fr auto 1fr`, 56px, borde inferior. Izquierda: título de la página en 13px `--muted`.
 Centro: selector segmentado del proyecto de la conversación (dos botones separados por un borde de
-1px). Un chat nuevo muestra **Sin proyecto**; asociar un proyecto lo asigna a esa sesión. Derecha:
+1px). Un chat nuevo muestra **Sin proyecto**; asociar un proyecto lo asigna a esa sesión. El
+desplegable lista los workspaces y permite crear uno desde cualquier carpeta del sistema; cada
+workspace ofrece **Abrir** para lanzar un chat nuevo con ese proyecto asignado. Derecha:
 botón **Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `--accent`.
 
 ### 5.3 Mensajes
@@ -263,7 +265,7 @@ Secciones actuales:
 | Sección | Configurables |
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
-| Workspaces | Listado, alta con selector de carpeta, reconexión, apertura en el explorador y eliminación del registro |
+| Workspaces | Listado, reconexión, apertura en el explorador y eliminación del registro; el alta se hace desde el selector de proyecto de la cabecera |
 | Agentes | Crear y administrar agentes |
 | Modelos y proveedores | Acordeones para OpenCode Zen y NVIDIA; los conectados listan sus modelos y los pendientes solicitan API key |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |

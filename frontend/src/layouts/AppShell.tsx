@@ -2,13 +2,19 @@ import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
-import { listWorkspaces, type Workspace } from '../api/workspaces'
+import { createWorkspace, listWorkspaces, type Workspace } from '../api/workspaces'
+import FolderPicker from '../features/workspaces/FolderPicker'
 import { useSession } from '../hooks/useSession'
 
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
+}
+
+function lastSegment(path: string): string {
+  const clean = path.replace(/[\\/]+$/, '')
+  return clean.split(/[\\/]/).pop() ?? clean
 }
 
 function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
@@ -61,6 +67,7 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [workspacesError, setWorkspacesError] = useState<string | null>(null)
   const [projectError, setProjectError] = useState<string | null>(null)
   const [projectSaving, setProjectSaving] = useState(false)
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false)
   const [newChatWorkspaceId, setNewChatWorkspaceId] = useState<string | null>(null)
 
   const chatId = location.pathname.startsWith('/chat/')
@@ -135,14 +142,18 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   function toggleProjectPicker() {
     if (!projectPickerOpen) {
+      setProjectError(null)
       void refreshWorkspaces()
       void refreshChats()
+    } else {
+      setFolderPickerOpen(false)
     }
     setProjectPickerOpen((open) => !open)
   }
 
   async function selectWorkspace(workspaceId: string | null) {
     setProjectPickerOpen(false)
+    setFolderPickerOpen(false)
     setProjectError(null)
 
     if (!chatId) {
@@ -163,8 +174,40 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
     }
   }
 
+  async function createWorkspaceFromFolder(path: string, createMissing: boolean) {
+    setProjectError(null)
+    setProjectSaving(true)
+    try {
+      const created = await createWorkspace(lastSegment(path), path, { createMissing })
+      setFolderPickerOpen(false)
+      setProjectPickerOpen(false)
+      await refreshWorkspaces()
+      if (chatId) {
+        const updated = await updateChatWorkspace(chatId, created.id)
+        setChats((current) =>
+          current.map((chat) => (chat.id === updated.id ? { ...chat, ...updated } : chat)),
+        )
+      } else {
+        setNewChatWorkspaceId(created.id)
+      }
+    } catch (error) {
+      setProjectError(errorMessage(error, 'No se pudo crear el workspace.'))
+    } finally {
+      setProjectSaving(false)
+    }
+  }
+
+  function openWorkspaceInNewChat(workspaceId: string) {
+    setProjectPickerOpen(false)
+    setFolderPickerOpen(false)
+    setProjectError(null)
+    setNewChatWorkspaceId(workspaceId)
+    navigate('/chat')
+  }
+
   function startNewChat() {
     setProjectPickerOpen(false)
+    setFolderPickerOpen(false)
     setProjectError(null)
     setNewChatWorkspaceId(null)
     navigate('/chat')
@@ -327,9 +370,9 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
                 <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
               </svg>
             </button>
-            {projectError && (
+            {projectError && !projectPickerOpen && (
               <p
-                className="absolute left-1/2 top-[44px] z-10 w-[280px] -translate-x-1/2 rounded-[var(--radio-s)] border border-danger/40 bg-toast-error-bg px-3 py-2 text-xs text-toast-error-text"
+                className="absolute left-1/2 top-[44px] z-20 w-[280px] -translate-x-1/2 rounded-[var(--radio-s)] border border-danger/40 bg-toast-error-bg px-3 py-2 text-xs text-toast-error-text"
                 role="alert"
               >
                 {projectError}
@@ -358,17 +401,23 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
           </div>
           <div
             aria-label="Selector de proyecto"
-            className="absolute left-1/2 top-[52px] z-10 max-h-[320px] w-[280px] -translate-x-1/2 overflow-y-auto rounded-[var(--radio)] border border-line bg-surface-raised p-1 shadow-xl"
+            className="absolute left-1/2 top-[52px] z-10 max-h-[440px] w-[320px] -translate-x-1/2 overflow-y-auto rounded-[var(--radio)] border border-line bg-surface-raised p-1 shadow-xl"
             hidden={!projectPickerOpen}
             id="project-picker"
-            role="listbox"
           >
+            {projectError && (
+              <p
+                className="mx-1 mb-1 rounded-[var(--radio-s)] border border-danger/40 bg-toast-error-bg px-3 py-2 text-xs text-toast-error-text"
+                role="alert"
+              >
+                {projectError}
+              </p>
+            )}
             <button
-              aria-selected={currentWorkspaceId === null}
-              className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text aria-selected:bg-surface-hover aria-selected:text-accent"
+              aria-pressed={currentWorkspaceId === null}
+              className="flex min-h-8 w-full items-center rounded-[var(--radio-s)] px-3 text-left text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text aria-pressed:bg-surface-hover aria-pressed:text-accent"
               disabled={projectSaving}
               onClick={() => void selectWorkspace(null)}
-              role="option"
               type="button"
             >
               Sin proyecto
@@ -395,27 +444,59 @@ function AppShell({ onOpenSettings }: { onOpenSettings: () => void }) {
               </div>
             ) : workspaces.length === 0 ? (
               <p className="px-3 py-2 text-xs leading-relaxed text-muted">
-                No hay workspaces. Créalos en Configuración.
+                Todavía no hay workspaces. Elige una carpeta para crear el primero.
               </p>
             ) : (
               workspaces.map((workspace) => (
-                <button
-                  aria-selected={workspace.id === currentWorkspaceId}
-                  className="grid min-h-9 w-full items-center rounded-[var(--radio-s)] px-3 py-1 text-left transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 aria-selected:bg-surface-hover"
-                  disabled={!workspace.available || projectSaving}
-                  key={workspace.id}
-                  onClick={() => void selectWorkspace(workspace.id)}
-                  role="option"
-                  title={workspace.path}
-                  type="button"
-                >
-                  <span className="truncate text-xs text-text">{workspace.name}</span>
-                  <span className="truncate font-mono text-[10px] text-muted">
-                    {workspace.available ? workspace.path : 'No disponible'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-1" key={workspace.id}>
+                  <button
+                    aria-pressed={workspace.id === currentWorkspaceId}
+                    className="grid min-h-9 min-w-0 flex-1 items-center rounded-[var(--radio-s)] px-3 py-1 text-left transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-surface-hover"
+                    disabled={!workspace.available || projectSaving}
+                    onClick={() => void selectWorkspace(workspace.id)}
+                    title={workspace.path}
+                    type="button"
+                  >
+                    <span className="truncate text-xs text-text">{workspace.name}</span>
+                    <span className="truncate font-mono text-[10px] text-muted">
+                      {workspace.available ? workspace.path : 'No disponible'}
+                    </span>
+                  </button>
+                  <button
+                    className="h-7 shrink-0 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={!workspace.available || projectSaving}
+                    onClick={() => openWorkspaceInNewChat(workspace.id)}
+                    title={`Abrir ${workspace.name} en un chat nuevo`}
+                    type="button"
+                  >
+                    Abrir
+                  </button>
+                </div>
               ))
             )}
+            <div className="mt-1 border-t border-line pt-1">
+              {folderPickerOpen ? (
+                <FolderPicker
+                  initialPath={currentWorkspace?.path}
+                  onCancel={() => setFolderPickerOpen(false)}
+                  onSelect={(path, createMissing) =>
+                    void createWorkspaceFromFolder(path, createMissing)
+                  }
+                />
+              ) : (
+                <button
+                  className="flex min-h-8 w-full items-center gap-2 rounded-[var(--radio-s)] px-3 text-left text-xs text-accent transition-colors hover:bg-surface-hover disabled:opacity-50"
+                  disabled={projectSaving}
+                  onClick={() => setFolderPickerOpen(true)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="text-sm leading-none">
+                    +
+                  </span>
+                  Nuevo workspace desde carpeta
+                </button>
+              )}
+            </div>
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
