@@ -5,21 +5,57 @@ import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
 import McpSettings from './features/mcp/McpSettings'
 import ProviderSettings from './features/models/ProviderSettings'
+import WorkspaceSettings from './features/workspaces/WorkspaceSettings'
 import { useSession } from './hooks/useSession'
 import AppShell from './layouts/AppShell'
 
+function GeneralSection() {
+  return (
+    <section className="grid content-start gap-4">
+      <h3 className="text-sm font-semibold">General</h3>
+      <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
+    </section>
+  )
+}
+
+function AgentsSection() {
+  return (
+    <section className="grid content-start gap-4">
+      <div>
+        <h3 className="text-sm font-semibold">Agentes</h3>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          La creación y administración de agentes estará disponible aquí.
+        </p>
+      </div>
+      <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
+        Los agentes configurados aparecerán en esta sección.
+      </div>
+      <button
+        className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
+        disabled
+        type="button"
+      >
+        Crear agente
+      </button>
+    </section>
+  )
+}
+
 const settingsSections = [
-  { id: 'general', label: 'General' },
-  { id: 'agents', label: 'Agentes' },
-  { id: 'models', label: 'Modelos y proveedores' },
-  { id: 'mcp', label: 'MCP' },
-] as const
+  { id: 'general', label: 'General', content: <GeneralSection /> },
+  { id: 'workspaces', label: 'Workspaces', content: <WorkspaceSettings /> },
+  { id: 'agents', label: 'Agentes', content: <AgentsSection /> },
+  { id: 'models', label: 'Modelos y proveedores', content: <ProviderSettings /> },
+  { id: 'mcp', label: 'MCP', content: <McpSettings /> },
+]
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
-  const [activeSection, setActiveSection] =
-    useState<(typeof settingsSections)[number]['id']>('general')
+  const [activeSection, setActiveSection] = useState(settingsSections[0].id)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const activeContent =
+    settingsSections.find((section) => section.id === activeSection)?.content ??
+    settingsSections[0].content
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -84,35 +120,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           ))}
         </nav>
         <div className="min-h-0 overflow-auto p-5">
-          {activeSection === 'mcp' ? (
-            <McpSettings />
-          ) : activeSection === 'agents' ? (
-            <section className="grid content-start gap-4">
-              <div>
-                <h3 className="text-sm font-semibold">Agentes</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  La creación y administración de agentes estará disponible aquí.
-                </p>
-              </div>
-              <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
-                Los agentes configurados aparecerán en esta sección.
-              </div>
-              <button
-                className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
-                disabled
-                type="button"
-              >
-                Crear agente
-              </button>
-            </section>
-          ) : activeSection === 'models' ? (
-            <ProviderSettings />
-          ) : (
-            <section className="grid content-start gap-4">
-              <h3 className="text-sm font-semibold">General</h3>
-              <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
-            </section>
-          )}
+          {activeContent}
         </div>
       </div>
     </dialog>

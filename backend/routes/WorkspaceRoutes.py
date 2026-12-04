@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from controllers.WorkspaceController import (
     add_workspace,
+    browse,
     create_directory,
     delete_file,
     edit_file,
@@ -18,6 +19,7 @@ from controllers.WorkspaceController import (
     read_file,
     reconnect,
     remove_workspace,
+    reveal,
     search_files,
     select_active,
     write_file,
@@ -26,8 +28,9 @@ from core.db.database import get_db
 from core.db.models import User
 from core.security.auth import get_current_user
 from models.WorkspaceModel import (
-    WorkspaceCreate,
+    WorkspaceBrowseResponse,
     WorkspaceChangeResponse,
+    WorkspaceCreate,
     WorkspaceDirectoryCreateRequest,
     WorkspaceFileContent,
     WorkspaceFileEditRequest,
@@ -71,8 +74,24 @@ def create_endpoint(
     payload: WorkspaceCreate, db: Session = Depends(get_db)
 ) -> WorkspaceResponse:
     try:
-        return add_workspace(db, payload.name, payload.path, payload.description)
+        return add_workspace(
+            db,
+            payload.name,
+            payload.path,
+            payload.description,
+            payload.create_missing,
+        )
     except (WorkspacePathError, WorkspaceConflictError) as error:
+        raise_workspace_error(error)
+
+
+@router.get("/browse", response_model=WorkspaceBrowseResponse)
+def browse_endpoint(
+    path: str = Query(default="", max_length=4096),
+) -> dict[str, object]:
+    try:
+        return browse(path)
+    except WorkspacePathError as error:
         raise_workspace_error(error)
 
 
@@ -111,6 +130,19 @@ def reconnect_endpoint(
         return reconnect(db, workspace_id, payload.path)
     except (WorkspaceNotFoundError, WorkspaceConflictError, WorkspacePathError) as error:
         raise_workspace_error(error)
+
+
+@router.post(
+    "/{workspace_id}/reveal", status_code=status.HTTP_204_NO_CONTENT
+)
+def reveal_endpoint(
+    workspace_id: str, db: Session = Depends(get_db)
+) -> Response:
+    try:
+        reveal(db, workspace_id)
+    except (WorkspaceNotFoundError, WorkspacePathError) as error:
+        raise_workspace_error(error)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{workspace_id}/tree", response_model=list[WorkspaceTreeEntry])

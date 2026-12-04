@@ -375,3 +375,95 @@ def test_workspace_content_search_skips_files_over_the_size_limit(
         "small.txt"
     ]
 
+
+def test_workspace_browse_lists_only_directories(client, tmp_path: Path) -> None:
+    _register(client)
+    (tmp_path / "Beta").mkdir()
+    (tmp_path / "alpha").mkdir()
+    (tmp_path / "notes.txt").write_text("hola", encoding="utf-8")
+
+    response = client.get("/workspaces/browse", params={"path": str(tmp_path)})
+
+    assert response.status_code == 200
+    body = response.json()
+    resolved = tmp_path.resolve()
+    assert body["path"] == str(resolved)
+    assert body["parent"] == str(resolved.parent)
+    assert body["roots"]
+    assert body["directories"] == [
+        {"name": "alpha", "path": str(resolved / "alpha")},
+        {"name": "Beta", "path": str(resolved / "Beta")},
+    ]
+
+
+def test_workspace_browse_rejects_missing_path(client, tmp_path: Path) -> None:
+    _register(client)
+
+    response = client.get(
+        "/workspaces/browse", params={"path": str(tmp_path / "missing")}
+    )
+
+    assert response.status_code == 400
+
+
+def test_workspace_create_can_create_missing_folder(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    target = tmp_path / "new" / "project"
+
+    response = client.post(
+        "/workspaces",
+        json={"name": "New", "path": str(target), "create_missing": True},
+    )
+
+    assert response.status_code == 201
+    assert target.is_dir()
+    assert response.json()["path"] == os.path.normcase(str(target.resolve()))
+
+
+def test_workspace_create_rejects_missing_folder_without_flag(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    target = tmp_path / "missing"
+
+    response = client.post(
+        "/workspaces", json={"name": "Missing", "path": str(target)}
+    )
+
+    assert response.status_code == 400
+    assert not target.exists()
+
+
+def test_workspace_reveal_opens_the_folder(
+    client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+    calls: list[list[str]] = []
+
+    def fake_popen(args, **kwargs):
+        calls.append(list(args))
+        return None
+
+    monkeypatch.setattr(WorkspaceService.subprocess, "Popen", fake_popen)
+
+    response = client.post(f"/workspaces/{workspace_id}/reveal")
+
+    assert response.status_code == 204
+    assert len(calls) == 1
+    assert os.path.normcase(calls[0][-1]) == os.path.normcase(
+        str(root.resolve())
+    )
+
+
+def test_workspace_reveal_rejects_missing_workspace(client) -> None:
+    _register(client)
+
+    response = client.post("/workspaces/does-not-exist/reveal")
+
+    assert response.status_code == 404

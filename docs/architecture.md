@@ -403,9 +403,9 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Estructura, configuración centralizada y entornos | Hecho |
 | Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
 | Esquema de base de datos y migraciones Alembic | Hecho |
-| Autenticación, workspaces y rutas seguras | Hecho (backend) |
+| Autenticación, workspaces y rutas seguras | Hecho (backend; configuración y selector de proyecto en frontend, SZ-18) |
 | Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (backend y alta/listado de modelos en configuración); Ollama continúa siendo local y compartido |
-| Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
+| Chats, historial y streaming SSE | Hecho (backend y frontend, SZ-15) |
 | Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
 | Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |

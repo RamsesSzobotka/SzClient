@@ -15,6 +15,7 @@ from services.WorkspaceService import (
     WorkspaceFileNotFoundError,
     WorkspaceNotFoundError,
     WorkspacePathError,
+    browse_directories,
     create_workspace,
     create_workspace_directory,
     delete_workspace,
@@ -28,6 +29,7 @@ from services.WorkspaceService import (
     open_workspace,
     read_workspace_file,
     reconnect_workspace,
+    reveal_workspace,
     search_workspace_files,
     select_active_workspace,
     workspace_is_available,
@@ -82,9 +84,23 @@ def get_workspaces(db: Session) -> list[WorkspaceResponse]:
 
 
 def add_workspace(
-    db: Session, name: str, path: str, description: str | None
+    db: Session,
+    name: str,
+    path: str,
+    description: str | None,
+    create_missing: bool = False,
 ) -> WorkspaceResponse:
-    return _serialize_workspace(create_workspace(db, name, path, description))
+    return _serialize_workspace(
+        create_workspace(db, name, path, description, create_missing)
+    )
+
+
+def browse(path: str | None) -> dict[str, object]:
+    return browse_directories(path)
+
+
+def reveal(db: Session, workspace_id: str) -> None:
+    reveal_workspace(db, workspace_id)
 
 
 def get_active(db: Session) -> WorkspaceResponse | None:

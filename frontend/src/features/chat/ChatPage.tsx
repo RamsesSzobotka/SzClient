@@ -17,6 +17,7 @@ import { listModels, type ProviderModel } from '../../api/models'
 
 interface ChatOutletContext {
   refreshChats: () => Promise<void>
+  workspaceId: string | null
 }
 
 interface Toast {
@@ -278,7 +279,7 @@ function ChatMessageItem({
 
 function ChatPage({ chatId }: { chatId?: string }) {
   const navigate = useNavigate()
-  const { refreshChats } = useOutletContext<ChatOutletContext>()
+  const { refreshChats, workspaceId } = useOutletContext<ChatOutletContext>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [models, setModels] = useState<ProviderModel[]>([])
   const [agents, setAgents] = useState<AgentSummary[]>([])
@@ -548,7 +549,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
       const chat =
         chatId
           ? { id: chatId }
-          : await createChat(content.slice(0, 80))
+          : await createChat(content.slice(0, 80), workspaceId)
       pendingMessageCounterRef.current += 1
       const messageId = `pending-${pendingMessageCounterRef.current}`
       const createdAt = new Date().toISOString()

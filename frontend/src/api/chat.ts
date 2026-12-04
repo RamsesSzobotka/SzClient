@@ -3,6 +3,7 @@ import { apiJson, apiRequest } from './client'
 export interface ChatSummary {
   id: string
   title: string
+  workspace_id: string | null
   updated_at: string
 }
 
@@ -88,10 +89,26 @@ export async function listChats(): Promise<ChatSummary[]> {
   return apiJson<ChatSummary[]>('/chats')
 }
 
-export async function createChat(title: string): Promise<ChatSummary> {
+export async function createChat(
+  title: string,
+  workspaceId?: string | null,
+): Promise<ChatSummary> {
   return apiJson<ChatSummary>('/chats', {
     method: 'POST',
-    body: JSON.stringify({ title }),
+    body: JSON.stringify({
+      title,
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+    }),
+  })
+}
+
+export async function updateChatWorkspace(
+  chatId: string,
+  workspaceId: string | null,
+): Promise<ChatSummary> {
+  return apiJson<ChatSummary>(`/chats/${encodeURIComponent(chatId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ workspace_id: workspaceId }),
   })
 }
 

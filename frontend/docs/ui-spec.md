@@ -263,6 +263,7 @@ Secciones actuales:
 | Sección | Configurables |
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
+| Workspaces | Listado, alta con selector de carpeta, reconexión, apertura en el explorador y eliminación del registro |
 | Agentes | Crear y administrar agentes |
 | Modelos y proveedores | Acordeones para OpenCode Zen y NVIDIA; los conectados listan sus modelos y los pendientes solicitan API key |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
@@ -431,8 +432,7 @@ lugar de las palabras.
 
 ## 10. Pendientes
 
-- Conectar el historial, el selector de proyecto, el selector de modelos y la administración de
-  agentes con sus APIs en SZ-15, SZ-18 y SZ-19.
+- Conectar la administración de agentes con su API en SZ-19.
 - Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.

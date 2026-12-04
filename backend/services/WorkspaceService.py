@@ -1,6 +1,8 @@
 import difflib
 import fnmatch
 import os
+import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
@@ -272,9 +274,61 @@ def list_workspaces(db: Session) -> list[Workspace]:
     return list(db.scalars(select(Workspace).order_by(Workspace.name, Workspace.id)))
 
 
+def _browse_roots() -> list[dict[str, str]]:
+    if os.name == "nt":
+        try:
+            return [{"name": drive, "path": drive} for drive in os.listdrives()]
+        except OSError:
+            return []
+    root = Path("/")
+    return [{"name": str(root), "path": str(root)}]
+
+
+def browse_directories(path: str | None) -> dict[str, object]:
+    if path and path.strip():
+        try:
+            target = Path(path).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise WorkspacePathError(
+                "La carpeta no existe o no es accesible."
+            ) from error
+        if not target.is_dir():
+            raise WorkspacePathError("La ruta debe ser una carpeta.")
+    else:
+        target = Path.home().resolve()
+
+    try:
+        children = sorted(target.iterdir(), key=lambda child: child.name.casefold())
+        directories = [
+            {"name": child.name, "path": str(child)}
+            for child in children
+            if child.is_dir()
+        ]
+    except OSError as error:
+        raise WorkspacePathError("No se pudo leer la carpeta.") from error
+
+    return {
+        "path": str(target),
+        "parent": None if target.parent == target else str(target.parent),
+        "roots": _browse_roots(),
+        "directories": directories,
+    }
+
+
 def create_workspace(
-    db: Session, name: str, path: str, description: str | None
+    db: Session,
+    name: str,
+    path: str,
+    description: str | None,
+    create_missing: bool = False,
 ) -> Workspace:
+    if create_missing and not Path(path).expanduser().exists():
+        try:
+            Path(path).expanduser().mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise WorkspacePathError(
+                "No se pudo crear la carpeta del workspace."
+            ) from error
     resolved_path = _existing_directory(path)
     workspace = Workspace(
         name=name.strip(),
@@ -342,6 +396,25 @@ def open_workspace(db: Session, workspace_id: str) -> Workspace:
     db.commit()
     db.refresh(workspace)
     return workspace
+
+
+def reveal_workspace(db: Session, workspace_id: str) -> None:
+    workspace = get_workspace(db, workspace_id)
+    resolve_workspace_path(workspace.path)
+    if sys.platform == "win32":
+        command = ["explorer", workspace.path]
+    elif sys.platform == "darwin":
+        command = ["open", workspace.path]
+    else:
+        command = ["xdg-open", workspace.path]
+    try:
+        subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    except OSError as error:
+        raise WorkspacePathError(
+            "No se pudo abrir la carpeta en el explorador."
+        ) from error
 
 
 def reconnect_workspace(db: Session, workspace_id: str, path: str) -> Workspace:

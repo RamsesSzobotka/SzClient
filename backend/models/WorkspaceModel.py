@@ -8,6 +8,19 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     path: str = Field(min_length=1, max_length=4096)
     description: str | None = None
+    create_missing: bool = False
+
+
+class WorkspaceBrowseEntry(BaseModel):
+    name: str
+    path: str
+
+
+class WorkspaceBrowseResponse(BaseModel):
+    path: str
+    parent: str | None
+    roots: list[WorkspaceBrowseEntry]
+    directories: list[WorkspaceBrowseEntry]
 
 
 class WorkspaceReconnect(BaseModel):
