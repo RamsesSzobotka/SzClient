@@ -748,13 +748,18 @@ def search_workspace_files(
 
 
 def list_workspace_changes(
-    db: Session, workspace_id: str, limit: int
+    db: Session,
+    workspace_id: str,
+    limit: int,
+    chat_id: str | None = None,
 ) -> list[WorkspaceChange]:
     get_workspace(db, workspace_id)
-    statement = (
-        select(WorkspaceChange)
-        .where(WorkspaceChange.workspace_id == workspace_id)
-        .order_by(WorkspaceChange.created_at.desc(), WorkspaceChange.id.desc())
-        .limit(limit)
+    statement = select(WorkspaceChange).where(
+        WorkspaceChange.workspace_id == workspace_id
     )
+    if chat_id is not None:
+        statement = statement.where(WorkspaceChange.chat_id == chat_id)
+    statement = statement.order_by(
+        WorkspaceChange.created_at.desc(), WorkspaceChange.id.desc()
+    ).limit(limit)
     return list(db.scalars(statement))

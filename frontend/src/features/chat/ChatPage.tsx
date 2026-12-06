@@ -14,11 +14,18 @@ import {
 } from '../../api/chat'
 import { decideAuthorization } from '../../api/approvals'
 import { listModels, type ProviderModel } from '../../api/models'
+import ThinkingTimeline from '../../components/ThinkingTimeline'
+import {
+  type LiveToolActivity,
+  type LiveToolActivityMap,
+} from '../../hooks/liveToolActivity'
 
 interface ChatOutletContext {
   refreshChats: () => Promise<void>
   workspaceId: string | null
   notifyContextRefresh: () => void
+  liveTools: LiveToolActivityMap
+  recordLiveTool: (activity: LiveToolActivity) => void
 }
 
 interface Toast {
@@ -130,6 +137,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+interface ToolActivity {
+  id: string
+  name: string
+  status: string
+  thinkingOffset?: number
+}
+
+function readPersistedTool(message: ChatMessage): ToolActivity | null {
+  const metadata = message.metadata_json
+  const id = metadata.tool_call_id
+  if (typeof id !== 'string') return null
+
+  return {
+    id,
+    name: typeof metadata.tool === 'string' ? metadata.tool : 'Herramienta',
+    status: typeof metadata.result === 'string' ? metadata.result : 'completed',
+    thinkingOffset:
+      typeof metadata.thinking_offset === 'number' ? metadata.thinking_offset : undefined,
+  }
+}
+
 function readUsage(message: ChatMessage): ContextUsage | null {
   const usage = message.metadata_json.usage
   if (!isRecord(usage)) return null
@@ -163,16 +191,18 @@ function formatTokens(tokens: number | null): string {
 
 function ChatMessageItem({
   message,
+  tools,
   isLast,
   onRegenerate,
   regenerating,
 }: {
   message: ChatMessage
+  tools: ToolActivity[]
   isLast: boolean
   onRegenerate: (messageId: string) => void
   regenerating: boolean
 }) {
-  const [thinkingOpen, setThinkingOpen] = useState(false)
+  const [thinkingOpen, setThinkingOpen] = useState(message.status === 'streaming')
   const isUser = message.role === 'user'
   const canRegenerate =
     !isUser &&
@@ -181,6 +211,7 @@ function ChatMessageItem({
       message.status === 'interrupted' ||
       message.status === 'error')
   const thinkingId = `thinking-${message.id}`
+  const thinking = message.thinking ?? ''
 
   return (
     <article
@@ -196,7 +227,7 @@ function ChatMessageItem({
         </div>
       )}
       <div className={`min-w-0 ${isUser ? 'max-w-[560px]' : 'max-w-[var(--ancho-lectura)] flex-1'}`}>
-        {message.thinking && (
+        {(message.thinking || tools.length > 0) && (
           <div className="mb-2">
             <button
               aria-controls={thinkingId}
@@ -208,12 +239,12 @@ function ChatMessageItem({
               Pensando <span aria-hidden="true">{thinkingOpen ? '▼' : '▶'}</span>
             </button>
             {thinkingOpen && (
-              <pre
-                className="mt-2 max-h-[15em] overflow-auto whitespace-pre-wrap rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-xs text-muted"
+              <div
+                className="mt-2 max-h-[15em] overflow-auto rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-xs text-muted"
                 id={thinkingId}
               >
-                {message.thinking}
-              </pre>
+                <ThinkingTimeline thinking={thinking} tools={tools} />
+              </div>
             )}
           </div>
         )}
@@ -280,7 +311,7 @@ function ChatMessageItem({
 
 function ChatPage({ chatId }: { chatId?: string }) {
   const navigate = useNavigate()
-  const { refreshChats, workspaceId, notifyContextRefresh } =
+  const { refreshChats, workspaceId, notifyContextRefresh, liveTools, recordLiveTool } =
     useOutletContext<ChatOutletContext>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [models, setModels] = useState<ProviderModel[]>([])
@@ -300,8 +331,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
   const [resolvingApproval, setResolvingApproval] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
+  const [activeRootRunId, setActiveRootRunId] = useState<string | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const pendingMessageCounterRef = useRef(0)
+  const thinkingLengthRef = useRef<Record<string, number>>({})
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   const messagesLoading = Boolean(chatId && loadedMessagesChatId !== chatId)
@@ -337,6 +370,37 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const selectedAgent = mainAgents.find((agent) => agent.id === selectedAgentId)
   const visibleMessages = messages.filter(
     (message) => message.role === 'user' || message.role === 'assistant',
+  )
+  const toolsByAssistant = useMemo(() => {
+    const assistantByRun = new Map<string, string>()
+    for (const message of messages) {
+      if (message.role !== 'assistant') continue
+      const runId = message.metadata_json.agent_run_id
+      if (typeof runId === 'string') assistantByRun.set(runId, message.id)
+    }
+
+    const tools = new Map<string, ToolActivity[]>()
+    for (const message of messages) {
+      if (message.role !== 'tool') continue
+      const runId = message.metadata_json.agent_run_id
+      if (typeof runId !== 'string') continue
+      const assistantId = assistantByRun.get(runId)
+      if (!assistantId) continue
+      const tool = readPersistedTool(message)
+      if (!tool) continue
+      tools.set(assistantId, [...(tools.get(assistantId) ?? []), tool])
+    }
+    return tools
+  }, [messages])
+  const activeTools = useMemo(
+    () =>
+      (activeRootRunId ? liveTools[activeRootRunId] ?? [] : []).map((tool) => ({
+        id: tool.toolCallId,
+        name: tool.name,
+        status: tool.status,
+        thinkingOffset: tool.thinkingOffset,
+      })),
+    [activeRootRunId, liveTools],
   )
 
   useEffect(() => {
@@ -448,8 +512,30 @@ function ChatPage({ chatId }: { chatId?: string }) {
   }
 
   function handleStreamEvent(messageId: string, event: ChatStreamEvent) {
-    if (event.event === 'agent_run' || event.event === 'tool') {
+    if (event.event === 'agent_run') {
       notifyContextRefresh()
+      if (event.data.parent_run_id == null && typeof event.data.id === 'string') {
+        setActiveRootRunId(event.data.id)
+      }
+    } else if (event.event === 'tool') {
+      notifyContextRefresh()
+      if (
+        typeof event.data.tool_call_id === 'string' &&
+        typeof event.data.name === 'string'
+      ) {
+        recordLiveTool({
+          runId: String(event.data.run_id ?? ''),
+          toolCallId: event.data.tool_call_id,
+          name: event.data.name,
+          status: typeof event.data.status === 'string' ? event.data.status : 'running',
+          arguments:
+            typeof event.data.arguments === 'string' ? event.data.arguments : undefined,
+          result: event.data.result,
+          ...(event.data.status === 'running'
+            ? { thinkingOffset: thinkingLengthRef.current[messageId] ?? 0 }
+            : {}),
+        })
+      }
     }
     if (event.event === 'token' && typeof event.data.content === 'string') {
       setMessages((current) =>
@@ -467,6 +553,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
             : message,
         ),
       )
+      thinkingLengthRef.current[messageId] =
+        (thinkingLengthRef.current[messageId] ?? 0) + event.data.content.length
     } else if (event.event === 'uso') {
       const tokens = typeof event.data.tokens === 'number' ? event.data.tokens : null
       const percentage =
@@ -527,6 +615,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
   ) {
     const controller = new AbortController()
     abortControllerRef.current = controller
+    thinkingLengthRef.current[messageId] = 0
+    setActiveRootRunId(null)
     setIsStreaming(true)
     try {
       await stream((event) => handleStreamEvent(messageId, event), controller.signal)
@@ -673,6 +763,11 @@ function ChatPage({ chatId }: { chatId?: string }) {
               message={message}
               onRegenerate={(messageId) => void regenerate(messageId)}
               regenerating={regenerating}
+              tools={
+                message.status === 'streaming'
+                  ? activeTools
+                  : toolsByAssistant.get(message.id) ?? []
+              }
             />
           ))
         )}

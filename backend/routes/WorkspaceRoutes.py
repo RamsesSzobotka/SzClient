@@ -332,10 +332,11 @@ async def semantic_search_endpoint(
 def changes_endpoint(
     workspace_id: str,
     limit: int = Query(default=100, ge=1, le=500),
+    chat_id: str | None = Query(default=None, max_length=64),
     db: Session = Depends(get_db),
 ) -> list[WorkspaceChangeResponse]:
     try:
-        return get_changes(db, workspace_id, limit)
+        return get_changes(db, workspace_id, limit, chat_id)
     except WorkspaceNotFoundError as error:
         raise_workspace_error(error)
 

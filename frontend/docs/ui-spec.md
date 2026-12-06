@@ -186,6 +186,12 @@ flecha `▶` a la derecha. Toda la fila es el botón; no hay flecha suelta.
 - Al volver a hacer clic se cierra y la flecha regresa a `▶`. Es un interruptor de dos estados.
 - El cuadro usa una tipografía más técnica: mono 12px, fondo `--thinking-bg`, borde `--line`,
   radio 4px, máximo 15em con scroll propio.
+- Las llamadas a herramientas aparecen dentro del mismo cuadro, intercaladas con el razonamiento en
+  el orden real: el texto que el modelo pensó, después la herramienta y luego el razonamiento que
+  siguió. Cada llamada es una tarjeta más oscura (`--bg`, borde `--line`, radio 4px) con un icono de
+  herramienta antes del nombre en `--text` y la fuente mono 11px; mientras se ejecuta muestra un
+  cuadrado animado de 2.5px que desaparece cuando la herramienta responde. El cuadro se abre mientras
+  la respuesta está en streaming.
 - Mientras el modelo piensa y todavía no hay texto: **tres burbujas de chat animadas** dentro de la
   burbuja, con retardos escalonados. No se usan puntos sueltos ni spinner.
 - `aria-expanded` en la fila y `aria-controls` al cuadro. `Esc` no lo cierra; solo el clic.
@@ -229,7 +235,7 @@ Dos filas dentro de la misma caja:
 | Sección | Contenido |
 |---|---|
 | Proyecto | Nombre, ruta, estado |
-| Archivos cambiados | Tarjetas con archivo y `+n −n`; clic abre el diff |
+| Archivos cambiados | Cambios del chat actual: tarjetas con archivo y `+n −n`; clic abre el diff |
 | MCP | Servidores con punto; habilitado en `--accent-strong` |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
@@ -239,7 +245,8 @@ colapsa (▶ / ▼). Por defecto **Proyecto** y **Archivos cambiados** están ab
 animado. Cada sección vacía muestra un texto corto en español, nunca un hueco. Agregar una sección =
 agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
 de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
-scroll propio, para que el panel no cambie de tamaño.
+scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
+chat abierto; sin chat no muestra ninguno.
 
 ### 5.6 Tarjeta de aprobación
 
@@ -304,12 +311,14 @@ cabeceras `--diff-head`.
 
 ### 5.8.1 Modal de subagente
 
-560px de ancho y altura fija de 520px, con scroll propio en el cuerpo. Cabecera con agente y estado; el
-cuerpo muestra tarea, razonamiento, llamadas a herramientas (nombre, estado, argumentos y resultado) y el
-resultado o error final. Cada bloque es un acordeón; **Tarea** y **Resultado** abren por defecto y
-**Razonamiento** y **Herramientas** quedan cerrados. Mientras la ejecución sigue en curso se actualiza
-cada 2s y muestra el cuadro animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la
-conversación.
+560px de ancho y altura fija de 520px, con scroll propio en el cuerpo. Cabecera con agente y estado.
+El cuerpo se ve como el chat: un acordeón **Tarea** y un bloque **Pensando** con el razonamiento y,
+intercaladas en el orden real, las llamadas a herramientas. Cada herramienta es una tarjeta más oscura
+con icono, nombre, estado y un cuadrado animado mientras se ejecuta; al hacer clic en el nombre se
+despliega debajo un panel pequeño con argumentos y resultado, sin tapar el razonamiento. Fuera del
+bloque de pensamiento se muestra la respuesta en Markdown (o el error en texto plano). **Tarea** y
+**Pensando** abren por defecto. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el
+cuadro animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
 
 ### 5.9 Toasts, menú y avisos
 

@@ -178,6 +178,83 @@ def test_denied_command_records_the_denial_only_once(client, tmp_path: Path) -> 
         assert len(denied) == 1
 
 
+def test_consumed_approvals_do_not_expire(
+    client, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat_id, root = _chat_with_workspace(client, tmp_path)
+    target = root / "nota.txt"
+    target.write_text("contenido", encoding="utf-8")
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        deletion = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        deletion_id = deletion.id
+    client.post(f"/authorizations/{deletion_id}/decision", json={"approved": True})
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        CommandService.execute_file_deletion(db, user, chat_id, deletion_id)
+
+    pending = _run(client, chat_id, "echo hola > marker.txt").json()
+    client.post(
+        f"/authorizations/{pending['authorization_id']}/decision",
+        json={"approved": True},
+    )
+    assert _run(client, chat_id, "echo hola > marker.txt").json()["status"] == "executed"
+
+    monkeypatch.setattr(
+        "services.CommandService.get_settings",
+        lambda: SimpleNamespace(approval_timeout_seconds=0),
+    )
+    target.write_text("contenido", encoding="utf-8")
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        repeated = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        assert repeated.status == "pending"
+        assert repeated.id != deletion_id
+        first = db.get(AuthorizationRequest, deletion_id)
+        assert first is not None
+        assert first.status == "approved"
+        assert first.consumed_at is not None
+
+    repeated_command = _run(client, chat_id, "echo hola > marker.txt").json()
+    assert repeated_command["status"] == "pending_approval"
+    assert repeated_command["authorization_id"] != pending["authorization_id"]
+
+
+def test_expired_denial_allows_a_new_request(client, tmp_path: Path) -> None:
+    chat_id, root = _chat_with_workspace(client, tmp_path)
+    target = root / "nota.txt"
+    target.write_text("contenido", encoding="utf-8")
+
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        deletion = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        deletion_id = deletion.id
+    client.post(f"/authorizations/{deletion_id}/decision", json={"approved": True})
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        CommandService.execute_file_deletion(db, user, chat_id, deletion_id)
+        corrupted = db.get(AuthorizationRequest, deletion_id)
+        assert corrupted is not None
+        corrupted.status = "denied"
+        corrupted.denial_reason = CommandService.APPROVAL_EXPIRED_MESSAGE
+        db.commit()
+
+    target.write_text("contenido", encoding="utf-8")
+    with app.state.testing_session() as db:
+        user = db.scalar(select(User).where(User.username == "alice"))
+        assert user is not None
+        recovered = CommandService.request_file_deletion(db, user, chat_id, "nota.txt")
+        assert recovered.status == "pending"
+        assert recovered.id != deletion_id
+
+
 def test_file_deletion_requires_approval_and_cannot_be_replayed(
     client, tmp_path: Path
 ) -> None:

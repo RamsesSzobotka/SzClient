@@ -185,9 +185,12 @@ def search_files(
 
 
 def get_changes(
-    db: Session, workspace_id: str, limit: int
+    db: Session,
+    workspace_id: str,
+    limit: int,
+    chat_id: str | None = None,
 ) -> list[WorkspaceChangeResponse]:
     return [
         WorkspaceChangeResponse.model_validate(change)
-        for change in list_workspace_changes(db, workspace_id, limit)
+        for change in list_workspace_changes(db, workspace_id, limit, chat_id)
     ]

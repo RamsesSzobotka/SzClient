@@ -1132,6 +1132,17 @@ async def _run_agent_loop(
         for tool_call in calls:
             if await is_disconnected():
                 raise AgentRunInterrupted()
+            yield _sse(
+                "tool",
+                {
+                    "run_id": run.id,
+                    "tool_call_id": tool_call.id,
+                    "name": tool_call.name,
+                    "status": "running",
+                    "arguments": tool_call.arguments,
+                    "result": None,
+                },
+            )
             if tool_call.name not in allowed_tools:
                 result: object = {
                     "status": "error",
@@ -1193,7 +1204,13 @@ async def _run_agent_loop(
             spec = TOOLS.get(tool_call.name)
             if spec is None or not spec.requires_approval:
                 AgentRunService.record_tool_message(
-                    db, chat, run, tool_call, status, result
+                    db,
+                    chat,
+                    run,
+                    tool_call,
+                    status,
+                    result,
+                    thinking_offset=len("".join(thinking)),
                 )
             messages.append(
                 ProviderMessage(
@@ -1212,6 +1229,7 @@ async def _run_agent_loop(
                     "tool_call_id": tool_call.id,
                     "name": tool_call.name,
                     "status": status,
+                    "arguments": tool_call.arguments,
                     "result": result,
                 },
             )
@@ -1375,7 +1393,9 @@ async def _execute_agent_tool(
                 "El comando y su directorio deben ser texto."
             )
         payload = CommandRunRequest(command=command, cwd=cwd)
-        response = CommandService.run_command(db, user, chat.id, payload, run.id)
+        response = await run_in_threadpool(
+            CommandService.run_command, db, user, chat.id, payload, run.id
+        )
         while response.status == "pending_approval":
             yield _sse(
                 "aprobacion",
@@ -1390,7 +1410,9 @@ async def _execute_agent_tool(
             await _wait_for_authorization(
                 db, AuthorizationRequest, response.authorization_id, is_disconnected
             )
-            response = CommandService.run_command(db, user, chat.id, payload, run.id)
+            response = await run_in_threadpool(
+                CommandService.run_command, db, user, chat.id, payload, run.id
+            )
         outcome["result"] = response.model_dump(mode="json")
         outcome["status"] = response.status
         return

@@ -247,6 +247,8 @@ def test_plan_cannot_write_even_if_configuration_grants_all_tools(
         )
         assert tool_message is not None
         assert tool_message.metadata_json["result"] == "denied"
+        assert isinstance(tool_message.metadata_json["thinking_offset"], int)
+        assert tool_message.metadata_json["thinking_offset"] >= 0
 
 
 def test_main_agent_delegates_to_specialized_child_and_runs_are_queryable(

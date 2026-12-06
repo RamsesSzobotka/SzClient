@@ -71,6 +71,11 @@ def _latest_authorization(
 
 
 def _is_expired(request: AuthorizationRequest) -> bool:
+    # Una aprobación ya consumida (ejecutada o denegada) no caduca: si no,
+    # un borrado exitoso se reescribe a "denied" pasados 300s y el mismo
+    # comando o ruta queda bloqueado para siempre en ese chat.
+    if request.consumed_at is not None:
+        return False
     created_at = request.created_at
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=UTC)
@@ -268,16 +273,21 @@ def run_command(
 
     latest = _latest_authorization(db, chat.id, payload.command, payload.cwd)
     if latest is not None:
-        if _is_expired(latest) and latest.status != "denied":
+        expired_now = latest.status != "denied" and _is_expired(latest)
+        if expired_now:
             _expire_request(db, latest)
         if latest.status == "denied":
-            _record_denial_once(db, chat, latest)
-            return _denied_response(latest)
-        if latest.status == "pending":
-            return _pending_response(latest)
-        if latest.consumed_at is None and _consume_approval(db, latest.id):
-            db.refresh(latest)
-            return _execute(db, chat, latest, str(target))
+            if not expired_now and latest.denial_reason == APPROVAL_EXPIRED_MESSAGE:
+                latest = None
+            else:
+                _record_denial_once(db, chat, latest)
+                return _denied_response(latest)
+        if latest is not None:
+            if latest.status == "pending":
+                return _pending_response(latest)
+            if latest.consumed_at is None and _consume_approval(db, latest.id):
+                db.refresh(latest)
+                return _execute(db, chat, latest, str(target))
 
     request = _create_authorization(
         db, chat, payload.command, payload.cwd, "command", agent_run_id
@@ -307,15 +317,20 @@ def request_file_deletion(
         db, chat.id, normalized_path, ".", FILE_DELETE_TOOL
     )
     if latest is not None:
-        if _is_expired(latest) and latest.status != "denied":
+        expired_now = latest.status != "denied" and _is_expired(latest)
+        if expired_now:
             _expire_request(db, latest)
         if latest.status == "denied":
-            _record_denial_once(db, chat, latest)
-            return latest
-        if latest.status == "pending":
-            return latest
-        if latest.status == "approved" and latest.consumed_at is None:
-            return latest
+            if not expired_now and latest.denial_reason == APPROVAL_EXPIRED_MESSAGE:
+                latest = None
+            else:
+                _record_denial_once(db, chat, latest)
+                return latest
+        if latest is not None:
+            if latest.status == "pending":
+                return latest
+            if latest.status == "approved" and latest.consumed_at is None:
+                return latest
 
     return _create_authorization(
         db, chat, normalized_path, ".", FILE_DELETE_TOOL, agent_run_id

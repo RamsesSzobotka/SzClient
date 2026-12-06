@@ -43,7 +43,16 @@ class ProviderRegistry:
     async def list_models(self) -> list[ProviderModel]:
         models: list[ProviderModel] = []
         for provider in self._providers.values():
-            for model in await provider.list_models():
+            try:
+                provider_models = await provider.list_models()
+            except ProviderError as error:
+                logger.warning(
+                    "Skipping models for provider %s: %s",
+                    provider.provider_id,
+                    error,
+                )
+                continue
+            for model in provider_models:
                 context_length = model.context_length
                 num_ctx = model.num_ctx
                 if context_length is None or num_ctx is None:

@@ -91,21 +91,25 @@ def record_tool_message(
     tool_call: ProviderToolCall,
     status: str,
     result: object,
+    thinking_offset: int | None = None,
 ) -> None:
     serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+    metadata: dict[str, object] = {
+        "tool": tool_call.name,
+        "tool_call_id": tool_call.id,
+        "agent_run_id": run.id,
+        "result": status,
+        "arguments": tool_call.arguments,
+    }
+    if thinking_offset is not None:
+        metadata["thinking_offset"] = thinking_offset
     db.add(
         Message(
             chat_id=chat.id,
             role="tool",
             content=serialized,
             status="completed",
-            metadata_json={
-                "tool": tool_call.name,
-                "tool_call_id": tool_call.id,
-                "agent_run_id": run.id,
-                "result": status,
-                "arguments": tool_call.arguments,
-            },
+            metadata_json=metadata,
         )
     )
     chat.updated_at = utc_now()

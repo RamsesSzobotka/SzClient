@@ -353,6 +353,44 @@ def test_workspace_change_records_chat_id_when_given(client, tmp_path: Path) -> 
         assert change.path == "notes.txt"
 
 
+def test_workspace_changes_can_be_filtered_by_chat(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+
+    with app.state.testing_session() as db:
+        user = db.query(User).first()
+        assert user is not None
+        first_chat = Chat(user_id=user.id, title="Primer chat")
+        second_chat = Chat(user_id=user.id, title="Segundo chat")
+        db.add_all([first_chat, second_chat])
+        db.flush()
+        first_chat_id = first_chat.id
+        second_chat_id = second_chat.id
+
+        write_workspace_file(
+            db, workspace_id, "first.txt", "uno", chat_id=first_chat_id
+        )
+        write_workspace_file(
+            db, workspace_id, "second.txt", "dos", chat_id=second_chat_id
+        )
+
+    filtered = client.get(
+        f"/workspaces/{workspace_id}/changes", params={"chat_id": first_chat_id}
+    )
+    assert filtered.status_code == 200
+    assert [change["path"] for change in filtered.json()] == ["first.txt"]
+
+    all_changes = client.get(f"/workspaces/{workspace_id}/changes")
+    assert all_changes.status_code == 200
+    assert sorted(change["path"] for change in all_changes.json()) == [
+        "first.txt",
+        "second.txt",
+    ]
+
+
 def test_workspace_content_search_skips_files_over_the_size_limit(
     client, tmp_path: Path
 ) -> None:

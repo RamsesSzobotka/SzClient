@@ -70,11 +70,13 @@ export async function revealWorkspace(id: string): Promise<void> {
 
 export async function listWorkspaceChanges(
   id: string,
+  chatId: string | null,
   limit = 100,
 ): Promise<WorkspaceChange[]> {
-  const query = new URLSearchParams({ limit: String(limit) }).toString()
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (chatId !== null) params.set('chat_id', chatId)
   return apiJson<WorkspaceChange[]>(
-    `/workspaces/${encodeURIComponent(id)}/changes?${query}`,
+    `/workspaces/${encodeURIComponent(id)}/changes?${params.toString()}`,
   )
 }
 

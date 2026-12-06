@@ -9,6 +9,7 @@ import {
   type WorkspaceChange,
 } from '../../api/workspaces'
 import { diffStats } from '../../lib/diff'
+import type { LiveToolActivityMap } from '../../hooks/liveToolActivity'
 import type { McpServerDefinition } from '../../types/Mcp'
 import Collapsible from './Collapsible'
 import DiffDialog from './DiffDialog'
@@ -55,6 +56,7 @@ interface ContextPanelProps {
   workspace: Workspace | null
   refreshToken: number
   onOpenSettings: () => void
+  liveTools: LiveToolActivityMap
 }
 
 export default function ContextPanel({
@@ -62,6 +64,7 @@ export default function ContextPanel({
   workspace,
   refreshToken,
   onOpenSettings,
+  liveTools,
 }: ContextPanelProps) {
   const [loadedChanges, setLoadedChanges] = useState<{
     key: string
@@ -81,7 +84,8 @@ export default function ContextPanel({
   const [revealError, setRevealError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
 
-  const changesKey = workspace ? `${workspace.id}:${refreshToken}:${reload}` : null
+  const changesKey =
+    workspace && chatId ? `${workspace.id}:${chatId}:${refreshToken}:${reload}` : null
   const changes = loadedChanges?.key === changesKey ? loadedChanges.items : []
   const changesError = loadedChanges?.key === changesKey ? loadedChanges.error : null
   const changesLoading = changesKey !== null && loadedChanges?.key !== changesKey
@@ -91,11 +95,11 @@ export default function ContextPanel({
   const runsLoading = runsKey !== null && loadedRuns?.key !== runsKey
 
   useEffect(() => {
-    if (!workspace) return
+    if (!workspace || !chatId) return
 
-    const key = `${workspace.id}:${refreshToken}:${reload}`
+    const key = `${workspace.id}:${chatId}:${refreshToken}:${reload}`
     let active = true
-    void listWorkspaceChanges(workspace.id)
+    void listWorkspaceChanges(workspace.id, chatId)
       .then((items) => {
         if (active) setLoadedChanges({ key, items, error: null })
       })
@@ -112,7 +116,7 @@ export default function ContextPanel({
     return () => {
       active = false
     }
-  }, [workspace, refreshToken, reload])
+  }, [workspace, chatId, refreshToken, reload])
 
   useEffect(() => {
     if (!chatId) return
@@ -397,6 +401,7 @@ export default function ContextPanel({
       {selectedRun && chatId && (
         <SubagentDialog
           chatId={chatId}
+          liveTools={liveTools[selectedRun.id] ?? []}
           onClose={() => setSelectedRun(null)}
           run={selectedRun}
         />

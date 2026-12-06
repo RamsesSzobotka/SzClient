@@ -5,6 +5,11 @@ import { listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
 import { listWorkspaces, type Workspace } from '../api/workspaces'
 import ContextPanel from '../features/context/ContextPanel'
 import NewWorkspaceDialog from '../features/workspaces/NewWorkspaceDialog'
+import {
+  upsertLiveTool,
+  type LiveToolActivity,
+  type LiveToolActivityMap,
+} from '../hooks/liveToolActivity'
 import { useSession } from '../hooks/useSession'
 
 const SIDEBAR_STORAGE_KEY = 'szclient.sidebar.collapsed'
@@ -71,6 +76,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const [projectSaving, setProjectSaving] = useState(false)
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
   const [contextVersion, setContextVersion] = useState(0)
+  const [liveTools, setLiveTools] = useState<LiveToolActivityMap>({})
 
   const chatId = location.pathname.startsWith('/chat/')
     ? location.pathname.slice('/chat/'.length).split('/')[0]
@@ -176,6 +182,11 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const closeNewWorkspace = useCallback(() => setNewWorkspaceOpen(false), [])
   const notifyContextRefresh = useCallback(
     () => setContextVersion((version) => version + 1),
+    [],
+  )
+  const recordLiveTool = useCallback(
+    (activity: LiveToolActivity) =>
+      setLiveTools((current) => upsertLiveTool(current, activity)),
     [],
   )
 
@@ -470,7 +481,13 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet
-            context={{ refreshChats, workspaceId: newChatWorkspaceId, notifyContextRefresh }}
+            context={{
+              refreshChats,
+              workspaceId: newChatWorkspaceId,
+              notifyContextRefresh,
+              liveTools,
+              recordLiveTool,
+            }}
           />
         </div>
       </div>
@@ -478,6 +495,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
       {contextOpen && (
         <ContextPanel
           chatId={chatId}
+          liveTools={liveTools}
           onOpenSettings={onOpenSettings}
           refreshToken={contextVersion}
           workspace={currentWorkspace}

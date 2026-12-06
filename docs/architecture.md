@@ -201,7 +201,7 @@ Tipos de evento (contrato backend ↔ frontend):
 | `agent_run` | ID, agente, ejecución padre y estado | Implementado (SZ-11) | Estado del agente/subagente |
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP y subagentes) |
+| `tool` | Inicio (`running`) y fin de la herramienta, con llamada y resultado | Implementado (SZ-11) | Pensando y panel de contexto (MCP y subagentes) |
 | `aprobacion` | Tipo (comando o borrado de archivo), identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
@@ -230,8 +230,10 @@ existente.
 ## Herramientas y ejecución de comandos
 
 Las herramientas del agente operan sobre el workspace del chat: toda ruta se valida contra la raíz
-(SZ-04) y las escrituras quedan registradas en `workspace_changes`. La ejecución de comandos es una
-herramienta **aparte**, `run_command`, nunca implícita en las herramientas de archivos:
+(SZ-04) y las escrituras quedan registradas en `workspace_changes` con el `chat_id` de la conversación.
+El panel de contexto lista esos cambios filtrando por `chat_id`, no por workspace completo. La ejecución
+de comandos es una herramienta **aparte**, `run_command`, nunca implícita en las herramientas de
+archivos:
 
 | Herramienta | Endpoint | Efecto |
 |---|---|---|

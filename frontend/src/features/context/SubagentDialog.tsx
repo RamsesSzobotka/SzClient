@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 import {
   getAgentRun,
@@ -6,6 +8,8 @@ import {
   type AgentRun,
   type ChatMessage,
 } from '../../api/chat'
+import type { LiveToolActivity } from '../../hooks/liveToolActivity'
+import ThinkingTimeline, { ToolIcon } from '../../components/ThinkingTimeline'
 import Collapsible from './Collapsible'
 
 const RUN_STATUS_LABELS: Record<string, string> = {
@@ -29,25 +33,102 @@ const TOOL_STATUS_LABELS: Record<string, string> = {
   pending_approval: 'Pendiente de aprobación',
 }
 
+interface ToolActivity {
+  id: string
+  name: string
+  status: string
+  arguments?: string
+  result?: string
+  thinkingOffset?: number
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-function toolStatusLabel(value: unknown): string {
-  return typeof value === 'string' ? (TOOL_STATUS_LABELS[value] ?? value) : '—'
+function formatToolResult(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
 }
 
-function toolArguments(value: unknown): string {
-  return typeof value === 'string' && value.trim() ? value : 'Sin argumentos.'
+function readPersistedTool(message: ChatMessage): ToolActivity | null {
+  const metadata = message.metadata_json
+  const id = metadata.tool_call_id
+  if (typeof id !== 'string') return null
+
+  return {
+    id,
+    name: typeof metadata.tool === 'string' ? metadata.tool : 'Herramienta',
+    status: typeof metadata.result === 'string' ? metadata.result : 'completed',
+    arguments: typeof metadata.arguments === 'string' ? metadata.arguments : undefined,
+    result: message.content || undefined,
+    thinkingOffset:
+      typeof metadata.thinking_offset === 'number' ? metadata.thinking_offset : undefined,
+  }
+}
+
+function ToolRow({ tool }: { tool: ToolActivity }) {
+  const [open, setOpen] = useState(false)
+  const hasDetails = Boolean(tool.arguments || tool.result)
+
+  return (
+    <div className="rounded-[var(--radio-s)] border border-line bg-bg">
+      <button
+        aria-expanded={hasDetails ? open : undefined}
+        className="flex w-full items-center justify-between gap-2 px-2 py-1 text-left disabled:cursor-default"
+        disabled={!hasDetails}
+        onClick={() => setOpen((value) => !value)}
+        type="button"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ToolIcon />
+          <span className="truncate font-mono text-[11px] text-text">{tool.name}</span>
+          {tool.status === 'running' && (
+            <span
+              aria-label="Herramienta en ejecución"
+              className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-[2px] bg-warn"
+              role="status"
+            />
+          )}
+        </span>
+        <span className="shrink-0 text-[10px] text-muted">
+          {tool.status === 'running'
+            ? 'Ejecutando'
+            : TOOL_STATUS_LABELS[tool.status] ?? tool.status}
+        </span>
+      </button>
+      {open && hasDetails && (
+        <div className="grid gap-1 border-t border-line px-2 py-1.5">
+          {tool.arguments && (
+            <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radio-s)] bg-pre-bg p-1.5 font-mono text-[10px] text-pre-text">
+              {tool.arguments}
+            </pre>
+          )}
+          {tool.result && (
+            <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-[10px] text-muted">
+              {tool.result}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 interface SubagentDialogProps {
   chatId: string
   run: AgentRun
+  liveTools?: LiveToolActivity[]
   onClose: () => void
 }
 
-export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogProps) {
+export default function SubagentDialog({
+  chatId,
+  run,
+  liveTools,
+  onClose,
+}: SubagentDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const onCloseRef = useRef(onClose)
@@ -116,6 +197,21 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
     (message) =>
       message.role === 'tool' && message.metadata_json.agent_run_id === run.id,
   )
+  const toolsById = new Map<string, ToolActivity>()
+  for (const tool of liveTools ?? []) {
+    toolsById.set(tool.toolCallId, {
+      id: tool.toolCallId,
+      name: tool.name,
+      status: tool.status,
+      arguments: tool.arguments,
+      result: formatToolResult(tool.result),
+    })
+  }
+  for (const message of toolMessages) {
+    const tool = readPersistedTool(message)
+    if (tool) toolsById.set(tool.id, tool)
+  }
+  const tools = [...toolsById.values()]
   const statusClass = RUN_STATUS_CLASSES[currentRun.status] ?? 'text-muted'
 
   return (
@@ -157,65 +253,53 @@ export default function SubagentDialog({ chatId, run, onClose }: SubagentDialogP
         <Collapsible defaultOpen id="task" title="Tarea">
           <p className="whitespace-pre-wrap text-xs leading-relaxed text-text">{currentRun.task}</p>
         </Collapsible>
-        <Collapsible id="thinking" title="Razonamiento">
-          {currentRun.thinking ? (
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-[11px] leading-relaxed text-muted">
-              {currentRun.thinking}
-            </pre>
+        <Collapsible defaultOpen id="thinking" title="Pensando">
+          {currentRun.thinking || tools.length > 0 ? (
+            <div className="max-h-64 overflow-auto rounded-[var(--radio-s)] border border-line bg-thinking-bg p-2 font-mono text-[11px] leading-relaxed text-muted">
+              <ThinkingTimeline
+                thinking={currentRun.thinking ?? ''}
+                tools={tools}
+                renderTool={(tool) => <ToolRow tool={tool} />}
+              />
+            </div>
           ) : (
             <p className="text-xs text-muted">Sin razonamiento registrado.</p>
           )}
         </Collapsible>
-        <Collapsible id="tools" title="Herramientas">
-          {messages === null ? (
-            <p className="text-xs text-muted" role="status">
-              Cargando llamadas…
-            </p>
-          ) : toolMessages.length === 0 ? (
-            <p className="text-xs text-muted">Sin llamadas a herramientas.</p>
-          ) : (
-            <ul className="grid gap-2">
-              {toolMessages.map((message) => (
-                <li
-                  className="grid gap-1.5 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2"
-                  key={message.id}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-[11px] text-text">
-                      {typeof message.metadata_json.tool === 'string'
-                        ? message.metadata_json.tool
-                        : 'Herramienta'}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-muted">
-                      {toolStatusLabel(message.metadata_json.result)}
-                    </span>
-                  </div>
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radio-s)] bg-pre-bg p-2 font-mono text-[10.5px] text-pre-text">
-                    {toolArguments(message.metadata_json.arguments)}
-                  </pre>
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-[10.5px] text-muted">
-                    {message.content}
-                  </pre>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Collapsible>
         {(currentRun.result || currentRun.error) && (
-          <Collapsible
-            defaultOpen
-            id="result"
-            title={currentRun.error ? 'Error' : 'Resultado'}
-          >
-            <p
-              className={`whitespace-pre-wrap text-xs leading-relaxed ${
-                currentRun.error ? 'text-danger' : 'text-text'
-              }`}
-            >
-              {currentRun.error ?? currentRun.result}
+          <div className="grid gap-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">
+              {currentRun.error ? 'Error' : 'Respuesta'}
             </p>
-          </Collapsible>
+            {currentRun.error ? (
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-danger">
+                {currentRun.error}
+              </p>
+            ) : currentRun.result ? (
+              <div className="assistant-markdown text-xs leading-relaxed text-text">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    a: ({ href, children }) => (
+                      <a href={href} rel="noopener noreferrer" target="_blank">
+                        {children}
+                      </a>
+                    ),
+                  }}
+                >
+                  {currentRun.result}
+                </ReactMarkdown>
+              </div>
+            ) : null}
+          </div>
         )}
+        {currentRun.status === 'running' &&
+          !currentRun.result &&
+          !currentRun.error && (
+            <p className="text-xs text-muted" role="status">
+              Ejecutando…
+            </p>
+          )}
       </div>
       <footer className="flex shrink-0 justify-end border-t border-line px-4 py-3">
         <button

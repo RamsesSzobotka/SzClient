@@ -8,7 +8,13 @@ from core.db.base import Base
 from core.db.database import create_sqlite_engine
 from core.db.models import Provider, User
 from core.security import encryption
-from providers.base import ProviderError, ProviderMessage, ProviderToolCall
+from providers.base import (
+    ModelProvider,
+    ProviderError,
+    ProviderMessage,
+    ProviderModel,
+    ProviderToolCall,
+)
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
 from providers.registry import ProviderRegistry, build_provider_registry
@@ -60,6 +66,47 @@ def test_model_catalog_includes_provider_context_length_when_available() -> None
 
     assert models[0].context_length == 32768
     assert models[0].num_ctx == 8192
+
+
+def test_provider_registry_keeps_models_when_one_provider_fails() -> None:
+    class FailingProvider(ModelProvider):
+        provider_id = "broken"
+        provider_type = "local"
+
+        async def list_models(self) -> list[ProviderModel]:
+            raise ProviderError("Ollama no está disponible")
+
+        def generate_stream(self, *args, **kwargs):
+            raise NotImplementedError
+
+        async def embed(self, model, inputs):
+            raise NotImplementedError
+
+    class WorkingProvider(ModelProvider):
+        provider_id = "good"
+        provider_type = "cloud"
+
+        async def list_models(self) -> list[ProviderModel]:
+            return [
+                ProviderModel(
+                    id="good:model",
+                    provider_id="good",
+                    provider_type="cloud",
+                    model="model",
+                )
+            ]
+
+        def generate_stream(self, *args, **kwargs):
+            raise NotImplementedError
+
+        async def embed(self, model, inputs):
+            raise NotImplementedError
+
+    registry = ProviderRegistry([FailingProvider(), WorkingProvider()])
+
+    models = asyncio.run(registry.list_models())
+
+    assert [model.id for model in models] == ["good:model"]
 
 
 def test_ollama_embeddings_use_normalized_response() -> None:
