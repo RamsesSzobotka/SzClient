@@ -1534,6 +1534,11 @@ async def _execute_agent_tool(
                     "run_id": run.id,
                     "action": action,
                     "agent_id": response.agent_id,
+                    "agent": (
+                        payload.model_dump(mode="json", exclude_none=True)
+                        if payload is not None
+                        else None
+                    ),
                 },
             )
             await _wait_for_authorization(

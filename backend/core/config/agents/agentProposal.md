@@ -12,7 +12,8 @@ Keys:
 - "allowed_mcp": always an empty list.
 
 A subagent cannot administer agents: never include propose_agent, create_agent, update_agent or
-delete_agent. Write every value in English.
+delete_agent. Write every value, especially system_prompt, in English, even when the user's
+description is in Spanish.
 
 Available tools:
 

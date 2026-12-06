@@ -43,8 +43,9 @@ además el nombre de la herramienta, su estado, los argumentos recibidos y el re
 
 El stream emite `agent_run` al iniciar cada ejecución, `tool` al resolver una llamada de herramienta,
 `aprobacion` al solicitar autorización, y mantiene `token`, `thinking`, `uso`, `fin` y `error` para
-la respuesta principal. La tarjeta visual de aprobación y el selector de agente pertenecen a los
-issues de frontend.
+la respuesta principal. El evento `aprobacion` de administración de agentes incluye `kind: "agent"` y
+`agent` con la configuración propuesta (un objeto al crear o editar, `null` al eliminar). La tarjeta
+visual de aprobación y el selector de agente pertenecen a los issues de frontend.
 
 ## Catálogo de herramientas
 
@@ -86,7 +87,7 @@ Todas las rutas requieren sesión.
 | `POST /chats/{chat_id}/agents` | `{"acting_agent_id", "agent": AgentCreate}` | Solicita crear un subagente |
 | `PATCH /chats/{chat_id}/agents/{id}` | `{"acting_agent_id", "agent": AgentUpdate}` | Solicita editar un subagente |
 | `DELETE /chats/{chat_id}/agents/{id}?acting_agent_id=` | — | Solicita eliminar un subagente |
-| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason"}` | Aprueba o deniega la solicitud |
+| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason", "agent"}` | Aprueba o deniega la solicitud; `agent` opcional reemplaza la configuración propuesta |
 
 `AgentCreate` contiene `name`, `description`, `specialty`, `system_prompt`, `allowed_tools`,
 `allowed_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
@@ -127,6 +128,11 @@ Igual que `run_command`:
 4. Una aprobación vale para esa acción y esa configuración exactas. La siguiente llamada idéntica
    ejecuta el cambio, lo marca con `consumed_at` y registra un mensaje `tool` en el chat.
 5. Una denegación devuelve `denied` con `denial_reason` y no modifica agentes.
+
+Al aprobar se puede enviar `agent` con la configuración editada. Se valida igual que la propuesta
+original, reemplaza el `payload` de la solicitud y conserva su hash, así que la siguiente llamada
+idéntica ejecuta la versión aprobada. Si la configuración no es válida responde `422` y la solicitud
+sigue pendiente. Al eliminar, `agent` se ignora.
 
 La operación exacta se identifica con un hash de la acción, el agente objetivo y la configuración
 propuesta, por lo que editar cualquier campo genera una solicitud nueva.

@@ -202,7 +202,7 @@ Tipos de evento (contrato backend ↔ frontend):
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
 | `tool` | Inicio (`running`) y fin de la herramienta, con llamada y resultado | Implementado (SZ-11) | Pensando y panel de contexto (MCP y subagentes) |
-| `aprobacion` | Tipo (comando o borrado de archivo), identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
+| `aprobacion` | Tipo (comando, borrado o agente), identificador, ejecución y datos exactos de la acción; en agentes incluye `agent` con la configuración propuesta (`null` al eliminar) | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
 | `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
@@ -294,8 +294,9 @@ búsqueda aunque su configuración solicite herramientas adicionales. Un subagen
 La propuesta usa el proveedor/modelo elegido y devuelve una configuración editable (nombre,
 descripción, especialidad, system prompt y herramientas); el usuario la revisa y la guarda con el
 CRUD directo. Las operaciones del chat siguen el patrón de `run_command`: crean una fila en
-`agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` y se
-consumen en la siguiente llamada idéntica. El detalle de la API está en
+`agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` (con
+`agent` opcional para aprobar una configuración editada) y se consumen en la siguiente llamada
+idéntica. El detalle de la API está en
 [`backend/docs/agents.md`](../backend/docs/agents.md).
 
 Cada `agent_run` conserva agente, chat, tarea, resultado/error, estado, fechas y un `parent_run_id`
