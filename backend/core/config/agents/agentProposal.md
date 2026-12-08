@@ -13,7 +13,8 @@ Keys:
 
 A subagent cannot administer agents: never include propose_agent, create_agent, update_agent or
 delete_agent. Write every value, especially system_prompt, in English, even when the user's
-description is in Spanish.
+description is in Spanish. Respect any permissions or scope stated in the description and choose the
+minimum tools required, preferring read-only when writing is not needed.
 
 Available tools:
 

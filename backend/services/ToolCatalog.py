@@ -199,7 +199,9 @@ TOOLS: dict[str, ToolSpec] = {
             name="propose_agent",
             description=(
                 "Draft a configuration for a new subagent from a natural-language "
-                "description. It saves nothing."
+                "description. It saves nothing. Use it to show the user the draft "
+                "after interviewing them about the permissions it needs and "
+                "recommending the least privileges."
             ),
             parameters=_object(
                 {
@@ -215,7 +217,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="create_agent",
             description=(
-                "Create a subagent after the user approves the proposed configuration."
+                "Create a subagent only after interviewing the user, letting them "
+                "choose the permissions, and confirming the proposed configuration."
             ),
             parameters=_object(
                 {

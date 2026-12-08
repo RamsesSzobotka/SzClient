@@ -95,6 +95,10 @@ Todas las rutas requieren sesión.
 La propuesta fuerza `agent_type = "specialized"` y valida las herramientas devueltas por el modelo.
 Si el modelo no devuelve JSON válido o propone herramientas de administración, responde `422`.
 
+Los agentes principales entrevistan al usuario antes de crear un subagente: preguntan qué debe poder
+hacer, recomiendan los permisos mínimos que cumplen la tarea y muestran el borrador con
+`propose_agent`; `create_agent` solo se usa después de que el usuario confirma esa configuración.
+
 ## Permisos
 
 `GET /agent-permissions` es la vista para la interfaz: devuelve cada agente con `allowed_tools` y

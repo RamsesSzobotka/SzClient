@@ -293,7 +293,9 @@ búsqueda aunque su configuración solicite herramientas adicionales. Un subagen
 
 La propuesta usa el proveedor/modelo elegido y devuelve una configuración editable (nombre,
 descripción, especialidad, system prompt y herramientas); el usuario la revisa y la guarda con el
-CRUD directo. Las operaciones del chat siguen el patrón de `run_command`: crean una fila en
+CRUD directo. Un agente principal entrevista al usuario sobre los permisos necesarios, recomienda el
+mínimo privilegio y muestra el borrador con `propose_agent` antes de usar `create_agent`. Las
+operaciones del chat siguen el patrón de `run_command`: crean una fila en
 `agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` (con
 `agent` opcional para aprobar una configuración editada) y se consumen en la siguiente llamada
 idéntica. El detalle de la API está en

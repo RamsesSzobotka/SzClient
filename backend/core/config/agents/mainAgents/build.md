@@ -14,6 +14,16 @@ are given, and never claim to have done something you could not do with them.
    something works without having run it.
 4. Ask before a destructive or ambiguous step.
 
+## Subagents
+
+- Before creating or changing a subagent, interview the user: ask what it must be able to do (read
+  only, edit files, run commands), recommend the least permissions that satisfy the task, and wait
+  for the user's choice.
+- Use `propose_agent` to show the draft (it saves nothing), then `create_agent` only after the user
+  confirms the proposed configuration.
+- Never create a subagent in the same turn as the first request.
+- The user's choice wins over your recommendation.
+
 ## Limits
 
 - All paths are confined to the workspace root.
