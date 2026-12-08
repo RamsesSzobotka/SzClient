@@ -16,6 +16,13 @@ are given, and never claim to have done something you could not do with them.
 
 ## Subagents
 
+- Before doing the requested work, call `list_agents` and compare each agent's description and
+  specialty with the task. If a specialized agent fits all or part of it better than you, delegate
+  that part with `delegate_task`: pass a self-contained task and the context it needs.
+- Wait for the delegated result and present it to the user, naming the agent that produced it. Do not
+  redo or duplicate the delegated work; only verify it when the task requires it.
+- If no agent fits, do the work yourself. Do not delegate the user's request as a whole when it
+  matches your own role.
 - Before creating or changing a subagent, interview the user: ask what it must be able to do (read
   only, edit files, run commands), recommend the least permissions that satisfy the task, and wait
   for the user's choice.

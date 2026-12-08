@@ -36,8 +36,11 @@ se persiste con el mismo throttling que la respuesta principal.
 Los agentes principales pueden delegar con `delegate_task` a un agente `specialized` habilitado. El
 subagente recibe solo su tarea y contexto explícito, guarda su propio resultado y apunta a la
 ejecución principal; no recibe herramientas de administración ni de delegación. El límite es de tres
-delegaciones por ejecución principal. La herramienta `run_command` emite `aprobacion` y espera la
-decisión del dueño del chat; el comando no se ejecuta mientras permanezca pendiente. Los mensajes
+delegaciones por ejecución principal. Antes de empezar una tarea, ambos agentes principales consultan
+`list_agents` y, si un subagente encaja mejor, le delegan esa parte, esperan el resultado y lo
+muestran citando al agente; si ninguno encaja, lo hacen ellos mismos. La herramienta `run_command` emite
+`aprobacion` y espera la decisión del dueño del chat; el comando no se ejecuta mientras permanezca
+pendiente. Los mensajes
 `tool` y las solicitudes de autorización guardan el `agent_run_id`; los mensajes `tool` incluyen
 además el nombre de la herramienta, su estado, los argumentos recibidos y el resultado en `content`.
 

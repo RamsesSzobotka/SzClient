@@ -130,7 +130,10 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             name="list_agents",
-            description="List enabled agents that can be used for task delegation.",
+            description=(
+                "List enabled specialized agents. Call this before starting a task to check "
+                "whether one can do it better."
+            ),
             parameters=_object({}),
         ),
         ToolSpec(
@@ -141,7 +144,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="delegate_task",
             description=(
-                "Delegate one task to a specialized agent and receive its result."
+                "Delegate one task to a specialized agent, wait for its result, and present "
+                "that result to the user."
             ),
             parameters=_object(
                 {

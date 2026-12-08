@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,14 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
                 )
             )
         )
+        plan_tools = connection.scalar(
+            text(
+                "SELECT agent_configs.allowed_tools FROM agent_configs "
+                "JOIN agents ON agents.id = agent_configs.agent_id "
+                "WHERE agents.name = 'Plan'"
+            )
+        )
+    assert "list_agents" in json.loads(plan_tools)
     assert "agent_run_id" in {
         column["name"] for column in inspector.get_columns("authorization_requests")
     }

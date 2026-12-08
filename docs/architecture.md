@@ -279,6 +279,8 @@ ruta relativa. El prompt describe rol y límites y no lista herramientas: el cat
 SZ-11 crea Plan y Build si esos nombres no existen; Plan queda limitado en el backend a lectura y
 búsqueda aunque su configuración solicite herramientas adicionales. Un subagente no puede incluir
 `propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni `delegate_task`, ni el comodín `*`.
+Antes de empezar, Plan y Build consultan `list_agents` y delegan en el subagente que mejor encaje;
+esperan su resultado, lo muestran y no repiten el trabajo delegado. Si ninguno encaja, lo hacen ellos.
 
 | Operación | Endpoints | Aprobación |
 |---|---|---|
