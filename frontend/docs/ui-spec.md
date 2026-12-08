@@ -257,11 +257,11 @@ pantalla. Fondo `--surface-raised`, borde `--line`, radio 6px.
   11px `--muted`; nota de que la aprobación aplica solo a ese comando exacto.
 - Para eliminar archivos: muestra la ruta seleccionable.
 - Para cambios de agentes: indica si se crea, actualiza o elimina y muestra el agente afectado.
-  Para crear o actualizar, la tarjeta incluye el formulario de configuración del agente
+  Para crear o actualizar, un botón **Detalles** abre el formulario de configuración del agente
   (`AgentConfigForm`) editable: nombre, descripción, especialidad, prompt, permisos por herramienta y
-  estado. En una actualización se carga el agente actual y se superponen los cambios propuestos. La
-  aprobación envía la configuración editada; denegar no envía configuración. Para eliminar solo se
-  muestra el nombre, sin formulario.
+  estado; por defecto la tarjeta se mantiene compacta. En una actualización se carga el agente actual
+  y se superponen los cambios propuestos. La aprobación envía la configuración editada; denegar no
+  envía configuración. Para eliminar solo se muestra el nombre, sin formulario.
 - **Aprobar** primario menta; **Denegar** fantasma con hover `--danger`.
 - Al resolver desaparece y un toast confirma el resultado.
 
