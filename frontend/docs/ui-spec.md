@@ -256,8 +256,12 @@ pantalla. Fondo `--surface-raised`, borde `--line`, radio 6px.
 - Para comandos: comando en mono, con salto de línea y seleccionable; directorio de trabajo en mono
   11px `--muted`; nota de que la aprobación aplica solo a ese comando exacto.
 - Para eliminar archivos: muestra la ruta seleccionable.
-- Para cambios de agentes: indica si se crea, actualiza o elimina y muestra el agente afectado cuando
-  está disponible.
+- Para cambios de agentes: indica si se crea, actualiza o elimina y muestra el agente afectado.
+  Para crear o actualizar, un botón **Detalles** abre el formulario de configuración del agente
+  (`AgentConfigForm`) editable: nombre, descripción, especialidad, prompt, permisos por herramienta y
+  estado; por defecto la tarjeta se mantiene compacta. En una actualización se carga el agente actual
+  y se superponen los cambios propuestos. La aprobación envía la configuración editada; denegar no
+  envía configuración. Para eliminar solo se muestra el nombre, sin formulario.
 - **Aprobar** primario menta; **Denegar** fantasma con hover `--danger`.
 - Al resolver desaparece y un toast confirma el resultado.
 
@@ -277,7 +281,7 @@ Secciones actuales:
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
 | Workspaces | Abrir en un chat nuevo, reconexión, apertura en el explorador y eliminación del registro; el alta se hace desde el selector de proyecto de la cabecera |
-| Agentes | Crear y administrar agentes |
+| Agentes | Listado de subagentes, edición de su prompt y permisos, y alta desde una descripción con propuesta editable |
 | Modelos y proveedores | Acordeones para OpenCode Zen y NVIDIA; los conectados listan sus modelos y los pendientes solicitan API key |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
 
@@ -300,6 +304,29 @@ conexión (`connected`, `connecting`, `error`) y el número de herramientas qued
 - Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
 - Un servidor en `error` muestra el motivo en una línea bajo su nombre.
+
+### 5.7.2 Pestaña Agentes
+
+La sección **Agentes** administra los subagentes (`agent_type` = `specialized`). Los agentes
+principales no se editan aquí.
+
+- **Listado:** una fila por subagente con nombre, especialidad y descripción; a la derecha, estado
+  habilitado/deshabilitado. Al hacer clic en una fila se abre el editor.
+- **Crear agente:** primero se pide una descripción en español. **Generar propuesta** usa el modelo
+  elegido en el chat (o el primero disponible) y devuelve una configuración que aún no se guarda.
+  Después se muestra el mismo formulario, editable, y **Crear agente** la persiste. **Volver** regresa
+  al listado sin guardar.
+- **Editor:** carga el agente con su prompt y permite guardar cambios. El formulario compartido
+  (`AgentConfigForm`) incluye nombre, descripción, especialidad, prompt en un área mono alta y
+  permisos presentados como acciones en lenguaje natural (**Leer archivos**, **Ejecutar comandos**),
+  nunca como identificadores internos de herramienta.
+- El prompt indica que el system prompt se guarda en inglés; la propuesta escribe nombre, descripción
+  y especialidad en español y tampoco menciona identificadores de herramientas. Los presets de
+  permisos son **Solo lectura**, **Lectura y escritura** y **Escritura + comandos**; cuando la
+  selección no coincide con ninguno se muestra **Personalizado**.
+- Solo se listan las acciones disponibles para subagentes (`available_to_subagents`). Las que
+  requieren aprobación se marcan con una nota.
+- Estados de carga, error y vacío en español. El listado se actualiza al volver de una edición o alta.
 
 `Esc` cierra y el foco vuelve al elemento que lo abrió.
 
@@ -457,6 +484,5 @@ lugar de las palabras.
 
 ## 10. Pendientes
 
-- Conectar la administración de agentes con su API en SZ-19.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.

@@ -3,7 +3,14 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
-import { listAgents, type AgentSummary } from '../../api/agents'
+import {
+  getAgent,
+  listAgentPermissions,
+  listAgents,
+  type AgentSummary,
+  type AgentType,
+  type ToolSummary,
+} from '../../api/agents'
 import {
   createChat,
   listMessages,
@@ -14,7 +21,16 @@ import {
 } from '../../api/chat'
 import { decideAuthorization } from '../../api/approvals'
 import { listModels, type ProviderModel } from '../../api/models'
+import AgentConfigForm from '../../components/AgentConfigForm'
 import ThinkingTimeline from '../../components/ThinkingTimeline'
+import {
+  EMPTY_AGENT_CONFIG,
+  agentConfigFrom,
+  agentConfigToPayload,
+  mergeAgentConfig,
+  type AgentConfigPatch,
+  type AgentConfigValue,
+} from '../../lib/agentConfig'
 import {
   type LiveToolActivity,
   type LiveToolActivityMap,
@@ -52,7 +68,29 @@ type ApprovalRequest =
       authorizationId: string
       action: AgentApprovalAction
       agentId?: string
+      agent: AgentConfigPatch | null
     }
+
+function readStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
+function readProposedAgent(data: Record<string, unknown>): AgentConfigPatch {
+  const patch: AgentConfigPatch = {}
+  if (typeof data.name === 'string') patch.name = data.name
+  if (typeof data.description === 'string') patch.description = data.description
+  if (typeof data.specialty === 'string' || data.specialty === null) {
+    patch.specialty = data.specialty
+  }
+  if (typeof data.system_prompt === 'string') patch.system_prompt = data.system_prompt
+  const allowedTools = readStringList(data.allowed_tools)
+  if (allowedTools) patch.allowed_tools = allowedTools
+  const allowedMcp = readStringList(data.allowed_mcp)
+  if (allowedMcp) patch.allowed_mcp = allowedMcp
+  if (typeof data.enabled === 'boolean') patch.enabled = data.enabled
+  return patch
+}
 
 function readApprovalRequest(data: Record<string, unknown>): ApprovalRequest | null {
   if (typeof data.authorization_id !== 'string') return null
@@ -86,6 +124,7 @@ function readApprovalRequest(data: Record<string, unknown>): ApprovalRequest | n
       kind: 'agent',
       authorizationId: data.authorization_id,
       action: data.action,
+      agent: isRecord(data.agent) ? readProposedAgent(data.agent) : null,
       ...(typeof data.agent_id === 'string' ? { agentId: data.agent_id } : {}),
     }
   }
@@ -329,6 +368,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [agentPickerOpen, setAgentPickerOpen] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
+  const [agentTools, setAgentTools] = useState<ToolSummary[]>([])
+  const [agentDraft, setAgentDraft] = useState<AgentConfigValue | null>(null)
+  const [agentDraftType, setAgentDraftType] = useState<AgentType>('specialized')
+  const [agentDetailsOpen, setAgentDetailsOpen] = useState(false)
   const [resolvingApproval, setResolvingApproval] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
   const [activeRootRunId, setActiveRootRunId] = useState<string | null>(null)
@@ -336,6 +379,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const pendingMessageCounterRef = useRef(0)
   const thinkingLengthRef = useRef<Record<string, number>>({})
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const agentDraftRequestRef = useRef(0)
 
   const messagesLoading = Boolean(chatId && loadedMessagesChatId !== chatId)
   const mainAgents = agents.filter((agent) => agent.agent_type === 'main' && agent.enabled)
@@ -440,6 +484,14 @@ function ChatPage({ chatId }: { chatId?: string }) {
       .catch((error: unknown) => {
         if (active) setToast({ kind: 'error', message: errorMessage(error) })
       })
+    void listAgentPermissions()
+      .then((permissions) => {
+        if (active) setAgentTools(permissions.tools)
+      })
+      .catch(() => {
+        // El catálogo solo ayuda a editar permisos; la aprobación sigue disponible.
+        if (active) setAgentTools([])
+      })
     return () => {
       active = false
     }
@@ -511,6 +563,36 @@ function ChatPage({ chatId }: { chatId?: string }) {
     }
   }
 
+  function loadAgentDraft(request: Extract<ApprovalRequest, { kind: 'agent' }>) {
+    const requestId = agentDraftRequestRef.current + 1
+    agentDraftRequestRef.current = requestId
+
+    if (request.action === 'delete') {
+      setAgentDraft(null)
+      return
+    }
+
+    const proposed = request.agent ?? {}
+    if (request.action === 'create' || !request.agentId) {
+      setAgentDraftType('specialized')
+      setAgentDraft(mergeAgentConfig(EMPTY_AGENT_CONFIG, proposed))
+      return
+    }
+
+    setAgentDraft(null)
+    void getAgent(request.agentId)
+      .then((current) => {
+        if (agentDraftRequestRef.current !== requestId) return
+        setAgentDraftType(current.agent_type)
+        setAgentDraft(mergeAgentConfig(agentConfigFrom(current), proposed))
+      })
+      .catch((error: unknown) => {
+        if (agentDraftRequestRef.current !== requestId) return
+        setToast({ kind: 'error', message: errorMessage(error) })
+        setAgentDraft(mergeAgentConfig(EMPTY_AGENT_CONFIG, proposed))
+      })
+  }
+
   function handleStreamEvent(messageId: string, event: ChatStreamEvent) {
     if (event.event === 'agent_run') {
       notifyContextRefresh()
@@ -569,6 +651,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
       const request = readApprovalRequest(event.data)
       if (request) {
         setApproval(request)
+        if (request.kind === 'agent') {
+          setAgentDetailsOpen(false)
+          loadAgentDraft(request)
+        }
         setModelPickerOpen(false)
         setAgentPickerOpen(false)
       } else {
@@ -593,9 +679,19 @@ function ChatPage({ chatId }: { chatId?: string }) {
   async function resolveApproval(approved: boolean) {
     if (!approval || resolvingApproval) return
 
+    const editedAgent =
+      approval.kind === 'agent' && approval.action !== 'delete' && agentDraft
+        ? agentConfigToPayload(agentDraft, agentDraftType)
+        : undefined
+
     setResolvingApproval(true)
     try {
-      await decideAuthorization(approval.authorizationId, approval.kind, approved)
+      await decideAuthorization(
+        approval.authorizationId,
+        approval.kind,
+        approved,
+        approved ? editedAgent : undefined,
+      )
       setApproval(null)
       setToast({
         kind: 'success',
@@ -735,6 +831,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
           ? 'text-warn'
           : 'text-accent-strong'
       : 'text-muted'
+  const agentApprovalReady =
+    approval?.kind !== 'agent' || approval.action === 'delete' || agentDraft !== null
 
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col px-[var(--pad-panel)]">
@@ -811,12 +909,32 @@ function ChatPage({ chatId }: { chatId?: string }) {
                 <>
                   <p className="text-sm text-text">
                     Agente:{' '}
-                    {agents.find((agent) => agent.id === approval.agentId)?.name ??
-                      approval.agentId ??
+                    {approval.agent?.name ||
+                      agents.find((agent) => agent.id === approval.agentId)?.name ||
+                      approval.agentId ||
                       'Nuevo agente propuesto'}
                   </p>
+                  {approval.action !== 'delete' && (
+                    <div
+                      className="max-h-[45vh] overflow-y-auto pr-1"
+                      hidden={!agentDetailsOpen}
+                      id="agent-approval-details"
+                    >
+                      {agentDraft ? (
+                        <AgentConfigForm
+                          onChange={setAgentDraft}
+                          tools={agentTools}
+                          value={agentDraft}
+                        />
+                      ) : (
+                        <p className="text-xs text-muted">Cargando configuración del agente…</p>
+                      )}
+                    </div>
+                  )}
                   <p className="text-xs text-warn">
-                    La aprobación aplica solo a esta operación del agente.
+                    {approval.action === 'delete'
+                      ? 'La aprobación aplica solo a esta operación del agente.'
+                      : 'Puedes ajustar la configuración antes de aprobar. La aprobación aplica solo a esta operación del agente.'}
                   </p>
                 </>
               )}
@@ -830,9 +948,20 @@ function ChatPage({ chatId }: { chatId?: string }) {
               >
                 Denegar
               </button>
+              {approval.kind === 'agent' && approval.action !== 'delete' && (
+                <button
+                  aria-controls="agent-approval-details"
+                  aria-expanded={agentDetailsOpen}
+                  className="h-8 rounded-[var(--radio-s)] border border-line px-3 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                  onClick={() => setAgentDetailsOpen((open) => !open)}
+                  type="button"
+                >
+                  {agentDetailsOpen ? 'Ocultar detalles' : 'Detalles'}
+                </button>
+              )}
               <button
                 className="h-8 rounded-[var(--radio-s)] bg-accent px-3 text-xs font-semibold text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={resolvingApproval}
+                disabled={resolvingApproval || !agentApprovalReady}
                 onClick={() => void resolveApproval(true)}
                 type="button"
               >

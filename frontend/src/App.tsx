@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 
+import AgentSettings from './features/agents/AgentSettings'
 import ChatPage from './features/chat/ChatPage'
 import LoginPage from './features/auth/LoginPage'
 import McpSettings from './features/mcp/McpSettings'
@@ -14,29 +15,6 @@ function GeneralSection() {
     <section className="grid content-start gap-4">
       <h3 className="text-sm font-semibold">General</h3>
       <p className="text-sm text-muted">Tema oscuro e idioma español.</p>
-    </section>
-  )
-}
-
-function AgentsSection() {
-  return (
-    <section className="grid content-start gap-4">
-      <div>
-        <h3 className="text-sm font-semibold">Agentes</h3>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          La creación y administración de agentes estará disponible aquí.
-        </p>
-      </div>
-      <div className="rounded-[var(--radio)] border border-line bg-bg p-4 text-sm text-muted">
-        Los agentes configurados aparecerán en esta sección.
-      </div>
-      <button
-        className="w-fit rounded-[var(--radio-s)] bg-accent px-3 py-2 text-xs font-semibold text-send-text opacity-50"
-        disabled
-        type="button"
-      >
-        Crear agente
-      </button>
     </section>
   )
 }
@@ -55,7 +33,7 @@ function SettingsModal({
       label: 'Workspaces',
       content: <WorkspaceSettings onOpenWorkspace={onOpenWorkspace} />,
     },
-    { id: 'agents', label: 'Agentes', content: <AgentsSection /> },
+    { id: 'agents', label: 'Agentes', content: <AgentSettings /> },
     { id: 'models', label: 'Modelos y proveedores', content: <ProviderSettings /> },
     { id: 'mcp', label: 'MCP', content: <McpSettings /> },
   ]

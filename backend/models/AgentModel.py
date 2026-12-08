@@ -136,6 +136,7 @@ class AgentChangeResponse(BaseModel):
 class AgentAuthorizationDecisionRequest(BaseModel):
     approved: bool
     reason: str | None = Field(default=None, max_length=2000)
+    agent: dict[str, object] | None = None
 
     @field_validator("reason")
     @classmethod

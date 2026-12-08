@@ -36,15 +36,19 @@ se persiste con el mismo throttling que la respuesta principal.
 Los agentes principales pueden delegar con `delegate_task` a un agente `specialized` habilitado. El
 subagente recibe solo su tarea y contexto explícito, guarda su propio resultado y apunta a la
 ejecución principal; no recibe herramientas de administración ni de delegación. El límite es de tres
-delegaciones por ejecución principal. La herramienta `run_command` emite `aprobacion` y espera la
-decisión del dueño del chat; el comando no se ejecuta mientras permanezca pendiente. Los mensajes
+delegaciones por ejecución principal. Antes de empezar una tarea, ambos agentes principales consultan
+`list_agents` y, si un subagente encaja mejor, le delegan esa parte, esperan el resultado y lo
+muestran citando al agente; si ninguno encaja, lo hacen ellos mismos. La herramienta `run_command` emite
+`aprobacion` y espera la decisión del dueño del chat; el comando no se ejecuta mientras permanezca
+pendiente. Los mensajes
 `tool` y las solicitudes de autorización guardan el `agent_run_id`; los mensajes `tool` incluyen
 además el nombre de la herramienta, su estado, los argumentos recibidos y el resultado en `content`.
 
 El stream emite `agent_run` al iniciar cada ejecución, `tool` al resolver una llamada de herramienta,
 `aprobacion` al solicitar autorización, y mantiene `token`, `thinking`, `uso`, `fin` y `error` para
-la respuesta principal. La tarjeta visual de aprobación y el selector de agente pertenecen a los
-issues de frontend.
+la respuesta principal. El evento `aprobacion` de administración de agentes incluye `kind: "agent"` y
+`agent` con la configuración propuesta (un objeto al crear o editar, `null` al eliminar). La tarjeta
+visual de aprobación y el selector de agente pertenecen a los issues de frontend.
 
 ## Catálogo de herramientas
 
@@ -86,13 +90,20 @@ Todas las rutas requieren sesión.
 | `POST /chats/{chat_id}/agents` | `{"acting_agent_id", "agent": AgentCreate}` | Solicita crear un subagente |
 | `PATCH /chats/{chat_id}/agents/{id}` | `{"acting_agent_id", "agent": AgentUpdate}` | Solicita editar un subagente |
 | `DELETE /chats/{chat_id}/agents/{id}?acting_agent_id=` | — | Solicita eliminar un subagente |
-| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason"}` | Aprueba o deniega la solicitud |
+| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason", "agent"}` | Aprueba o deniega la solicitud; `agent` opcional reemplaza la configuración propuesta |
 
 `AgentCreate` contiene `name`, `description`, `specialty`, `system_prompt`, `allowed_tools`,
 `allowed_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
 
 La propuesta fuerza `agent_type = "specialized"` y valida las herramientas devueltas por el modelo.
 Si el modelo no devuelve JSON válido o propone herramientas de administración, responde `422`.
+
+Los agentes principales entrevistan al usuario antes de crear un subagente: preguntan qué debe poder
+hacer, recomiendan los permisos mínimos que cumplen la tarea y muestran el borrador con
+`propose_agent`; `create_agent` solo se usa después de que el usuario confirma esa configuración. La
+propuesta escribe nombre, descripción y especialidad en el idioma del usuario, con acciones en
+lenguaje natural ("leer archivos", "ejecutar comandos") y sin identificadores internos de
+herramientas; solo el `system_prompt` se guarda en inglés.
 
 ## Permisos
 
@@ -127,6 +138,11 @@ Igual que `run_command`:
 4. Una aprobación vale para esa acción y esa configuración exactas. La siguiente llamada idéntica
    ejecuta el cambio, lo marca con `consumed_at` y registra un mensaje `tool` en el chat.
 5. Una denegación devuelve `denied` con `denial_reason` y no modifica agentes.
+
+Al aprobar se puede enviar `agent` con la configuración editada. Se valida igual que la propuesta
+original, reemplaza el `payload` de la solicitud y conserva su hash, así que la siguiente llamada
+idéntica ejecuta la versión aprobada. Si la configuración no es válida responde `422` y la solicitud
+sigue pendiente. Al eliminar, `agent` se ignora.
 
 La operación exacta se identifica con un hash de la acción, el agente objetivo y la configuración
 propuesta, por lo que editar cualquier campo genera una solicitud nueva.

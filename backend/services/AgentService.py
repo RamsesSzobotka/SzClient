@@ -8,6 +8,8 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from core.config.settings import get_settings
 from core.db.models import (
     Agent,
@@ -558,6 +560,25 @@ def decide_agent_authorization(
         raise AgentNotFoundError("No se encontró la solicitud de aprobación.")
     if request.status != "pending":
         raise AgentConflictError("La solicitud de aprobación ya fue resuelta.")
+
+    if payload.approved and payload.agent is not None and request.action in {
+        "create",
+        "update",
+    }:
+        try:
+            if request.action == "create":
+                edited: AgentCreate | AgentUpdate = AgentCreate.model_validate(
+                    {**payload.agent, "agent_type": "specialized"}
+                )
+            else:
+                edited = AgentUpdate.model_validate(payload.agent)
+        except ValidationError as error:
+            raise AgentValidationError(
+                "La configuración editada del agente no es válida."
+            ) from error
+        request.payload = _validate_change(
+            db, request.action, request.target_agent_id, edited
+        )
 
     request.status = "approved" if payload.approved else "denied"
     request.denial_reason = (

@@ -299,6 +299,71 @@ def test_agent_creation_from_chat_waits_for_approval(client) -> None:
     assert tool_messages[0]["metadata_json"]["tool"] == "create_agent"
 
 
+def test_agent_decision_applies_edited_config(client, prompts_dir: Path) -> None:
+    _register(client)
+    main = _main_agent(client)
+    chat_id = _chat(client)
+    request = {"acting_agent_id": main["id"], "agent": _agent_payload()}
+
+    pending = client.post(f"/chats/{chat_id}/agents", json=request).json()
+    assert pending["status"] == "pending_approval"
+
+    decision = client.post(
+        f"/agent-authorizations/{pending['authorization_id']}/decision",
+        json={
+            "approved": True,
+            "agent": {
+                "name": "Documentador técnico",
+                "description": "Documenta el código.",
+                "specialty": "documentación",
+                "system_prompt": "Write concise reference docs for every module.",
+                "allowed_tools": ["read_file"],
+                "allowed_mcp": [],
+            },
+        },
+    )
+    assert decision.status_code == 200
+    assert decision.json()["status"] == "approved"
+
+    executed = client.post(f"/chats/{chat_id}/agents", json=request).json()
+    assert executed["status"] == "executed"
+    assert executed["agent"]["name"] == "Documentador técnico"
+    assert executed["agent"]["allowed_tools"] == ["read_file"]
+
+    fetched = client.get(f"/agents/{executed['agent_id']}").json()
+    assert fetched["system_prompt"] == "Write concise reference docs for every module."
+
+    contents = [
+        path.read_text(encoding="utf-8") for path in _prompt_files(prompts_dir)
+    ]
+    assert "Write concise reference docs for every module.\n" in contents
+
+
+def test_agent_decision_rejects_invalid_edited_config(client) -> None:
+    _register(client)
+    main = _main_agent(client)
+    chat_id = _chat(client)
+    request = {"acting_agent_id": main["id"], "agent": _agent_payload()}
+    pending = client.post(f"/chats/{chat_id}/agents", json=request).json()
+    assert pending["status"] == "pending_approval"
+
+    decision = client.post(
+        f"/agent-authorizations/{pending['authorization_id']}/decision",
+        json={
+            "approved": True,
+            "agent": {**_agent_payload(), "allowed_tools": ["create_agent"]},
+        },
+    )
+
+    assert decision.status_code == 422
+    with app.state.testing_session() as db:
+        authorization = db.get(
+            AgentAuthorizationRequest, pending["authorization_id"]
+        )
+        assert authorization.status == "pending"
+    assert len(client.get("/agents").json()) == 1
+
+
 def test_denied_agent_change_returns_the_reason(client) -> None:
     _register(client)
     main = _main_agent(client)

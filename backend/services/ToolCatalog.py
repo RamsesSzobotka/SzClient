@@ -130,7 +130,10 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             name="list_agents",
-            description="List enabled agents that can be used for task delegation.",
+            description=(
+                "List enabled specialized agents. Call this before starting a task to check "
+                "whether one can do it better."
+            ),
             parameters=_object({}),
         ),
         ToolSpec(
@@ -141,7 +144,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="delegate_task",
             description=(
-                "Delegate one task to a specialized agent and receive its result."
+                "Delegate one task to a specialized agent, wait for its result, and present "
+                "that result to the user."
             ),
             parameters=_object(
                 {
@@ -199,7 +203,9 @@ TOOLS: dict[str, ToolSpec] = {
             name="propose_agent",
             description=(
                 "Draft a configuration for a new subagent from a natural-language "
-                "description. It saves nothing."
+                "description. It saves nothing. Use it to show the user the draft "
+                "after interviewing them about the permissions it needs and "
+                "recommending the least privileges."
             ),
             parameters=_object(
                 {
@@ -215,7 +221,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="create_agent",
             description=(
-                "Create a subagent after the user approves the proposed configuration."
+                "Create a subagent only after interviewing the user, letting them "
+                "choose the permissions, and confirming the proposed configuration."
             ),
             parameters=_object(
                 {
