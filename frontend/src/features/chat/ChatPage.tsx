@@ -371,6 +371,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [agentTools, setAgentTools] = useState<ToolSummary[]>([])
   const [agentDraft, setAgentDraft] = useState<AgentConfigValue | null>(null)
   const [agentDraftType, setAgentDraftType] = useState<AgentType>('specialized')
+  const [agentDetailsOpen, setAgentDetailsOpen] = useState(false)
   const [resolvingApproval, setResolvingApproval] = useState(false)
   const [regenerating, setRegenerating] = useState(false)
   const [activeRootRunId, setActiveRootRunId] = useState<string | null>(null)
@@ -650,7 +651,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
       const request = readApprovalRequest(event.data)
       if (request) {
         setApproval(request)
-        if (request.kind === 'agent') loadAgentDraft(request)
+        if (request.kind === 'agent') {
+          setAgentDetailsOpen(false)
+          loadAgentDraft(request)
+        }
         setModelPickerOpen(false)
         setAgentPickerOpen(false)
       } else {
@@ -910,18 +914,23 @@ function ChatPage({ chatId }: { chatId?: string }) {
                       approval.agentId ||
                       'Nuevo agente propuesto'}
                   </p>
-                  {approval.action !== 'delete' &&
-                    (agentDraft ? (
-                      <div className="max-h-[45vh] overflow-y-auto pr-1">
+                  {approval.action !== 'delete' && (
+                    <div
+                      className="max-h-[45vh] overflow-y-auto pr-1"
+                      hidden={!agentDetailsOpen}
+                      id="agent-approval-details"
+                    >
+                      {agentDraft ? (
                         <AgentConfigForm
                           onChange={setAgentDraft}
                           tools={agentTools}
                           value={agentDraft}
                         />
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted">Cargando configuración del agente…</p>
-                    ))}
+                      ) : (
+                        <p className="text-xs text-muted">Cargando configuración del agente…</p>
+                      )}
+                    </div>
+                  )}
                   <p className="text-xs text-warn">
                     {approval.action === 'delete'
                       ? 'La aprobación aplica solo a esta operación del agente.'
@@ -939,6 +948,17 @@ function ChatPage({ chatId }: { chatId?: string }) {
               >
                 Denegar
               </button>
+              {approval.kind === 'agent' && approval.action !== 'delete' && (
+                <button
+                  aria-controls="agent-approval-details"
+                  aria-expanded={agentDetailsOpen}
+                  className="h-8 rounded-[var(--radio-s)] border border-line px-3 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                  onClick={() => setAgentDetailsOpen((open) => !open)}
+                  type="button"
+                >
+                  {agentDetailsOpen ? 'Ocultar detalles' : 'Detalles'}
+                </button>
+              )}
               <button
                 className="h-8 rounded-[var(--radio-s)] bg-accent px-3 text-xs font-semibold text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={resolvingApproval || !agentApprovalReady}
