@@ -318,11 +318,13 @@ principales no se editan aquí.
   al listado sin guardar.
 - **Editor:** carga el agente con su prompt y permite guardar cambios. El formulario compartido
   (`AgentConfigForm`) incluye nombre, descripción, especialidad, prompt en un área mono alta y
-  permisos de herramientas.
-- El prompt indica que los prompts se guardan en inglés. Los presets de permisos son **Solo lectura**,
-  **Lectura y escritura** y **Escritura + comandos**; cuando la selección no coincide con ninguno se
-  muestra **Personalizado**.
-- Solo se listan las herramientas disponibles para subagentes (`available_to_subagents`). Las que
+  permisos presentados como acciones en lenguaje natural (**Leer archivos**, **Ejecutar comandos**),
+  nunca como identificadores internos de herramienta.
+- El prompt indica que el system prompt se guarda en inglés; la propuesta escribe nombre, descripción
+  y especialidad en español y tampoco menciona identificadores de herramientas. Los presets de
+  permisos son **Solo lectura**, **Lectura y escritura** y **Escritura + comandos**; cuando la
+  selección no coincide con ninguno se muestra **Personalizado**.
+- Solo se listan las acciones disponibles para subagentes (`available_to_subagents`). Las que
   requieren aprobación se marcan con una nota.
 - Estados de carga, error y vacío en español. El listado se actualiza al volver de una edición o alta.
 

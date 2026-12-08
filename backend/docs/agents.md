@@ -100,7 +100,10 @@ Si el modelo no devuelve JSON válido o propone herramientas de administración,
 
 Los agentes principales entrevistan al usuario antes de crear un subagente: preguntan qué debe poder
 hacer, recomiendan los permisos mínimos que cumplen la tarea y muestran el borrador con
-`propose_agent`; `create_agent` solo se usa después de que el usuario confirma esa configuración.
+`propose_agent`; `create_agent` solo se usa después de que el usuario confirma esa configuración. La
+propuesta escribe nombre, descripción y especialidad en el idioma del usuario, con acciones en
+lenguaje natural ("leer archivos", "ejecutar comandos") y sin identificadores internos de
+herramientas; solo el `system_prompt` se guarda en inglés.
 
 ## Permisos
 

@@ -29,6 +29,41 @@ const PRESETS: { label: string; tools: string[] }[] = [
   { label: 'Escritura + comandos', tools: COMMAND_TOOLS },
 ]
 
+const TOOL_COPY: Record<string, { label: string; hint: string }> = {
+  list_files: { label: 'Ver archivos', hint: 'Ver qué archivos hay en el workspace.' },
+  read_file: { label: 'Leer archivos', hint: 'Abrir y leer el contenido de un archivo.' },
+  write_file: { label: 'Crear archivos', hint: 'Escribir archivos nuevos.' },
+  edit_file: { label: 'Modificar archivos', hint: 'Cambiar el contenido de archivos existentes.' },
+  delete_file: { label: 'Borrar archivos', hint: 'Eliminar archivos del workspace.' },
+  create_directory: { label: 'Crear carpetas', hint: 'Crear carpetas nuevas en el workspace.' },
+  search_files: { label: 'Buscar archivos', hint: 'Encontrar archivos por nombre o patrón.' },
+  search_in_files: {
+    label: 'Buscar en los archivos',
+    hint: 'Buscar texto dentro del contenido de los archivos.',
+  },
+  search_documents: {
+    label: 'Buscar en lo indexado',
+    hint: 'Buscar dentro del contenido ya indexado del workspace.',
+  },
+  list_agents: { label: 'Ver otros agentes', hint: 'Consultar qué agentes existen.' },
+  get_agent: {
+    label: 'Consultar un agente',
+    hint: 'Leer qué hace otro agente y qué puede usar.',
+  },
+  list_executions: {
+    label: 'Ver ejecuciones',
+    hint: 'Consultar las ejecuciones de otros agentes en el chat.',
+  },
+  get_execution_result: {
+    label: 'Leer un resultado',
+    hint: 'Ver el resultado de una ejecución de otro agente.',
+  },
+  run_command: {
+    label: 'Ejecutar comandos',
+    hint: 'Correr comandos del sistema dentro del workspace.',
+  },
+}
+
 function matchesPreset(selected: string[], preset: string[]): boolean {
   return (
     selected.length === preset.length && preset.every((tool) => selected.includes(tool))
@@ -110,7 +145,7 @@ export default function AgentConfigForm({
       </label>
 
       <div className="grid gap-2">
-        <span className="text-xs text-muted">Permisos de herramientas</span>
+        <span className="text-xs text-muted">Qué podrá hacer</span>
         <div className="flex flex-wrap gap-2">
           {PRESETS.map((preset) => (
             <button
@@ -131,36 +166,40 @@ export default function AgentConfigForm({
           )}
         </div>
         <p className="text-[11px] leading-relaxed text-muted">
-          Los permisos se aplican a las herramientas del subagente. Las herramientas marcadas
-          requieren aprobación antes de ejecutarse.
+          Elige qué puede usar el subagente. Las acciones marcadas pedirán tu aprobación antes de
+          ejecutarse.
         </p>
         <div className="grid max-h-60 content-start gap-2 overflow-y-auto pr-1">
           {subagentTools.length === 0 ? (
-            <p className="text-xs text-muted">No hay herramientas disponibles para subagentes.</p>
+            <p className="text-xs text-muted">No hay acciones disponibles para subagentes.</p>
           ) : (
-            subagentTools.map((tool) => (
-              <label
-                className="flex items-start gap-2 rounded-[var(--radio-s)] border border-line bg-bg p-2"
-                key={tool.name}
-              >
-                <input
-                  checked={value.allowed_tools.includes(tool.name)}
-                  className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
-                  disabled={disabled}
-                  onChange={(event) => toggleTool(tool.name, event.target.checked)}
-                  type="checkbox"
-                />
-                <span className="min-w-0">
-                  <span className="block font-mono text-xs text-text">{tool.name}</span>
-                  <span className="block text-[11px] leading-snug text-muted">
-                    {tool.description}
+            subagentTools.map((tool) => {
+              const copy = TOOL_COPY[tool.name] ?? {
+                label: tool.name,
+                hint: tool.description,
+              }
+              return (
+                <label
+                  className="flex items-start gap-2 rounded-[var(--radio-s)] border border-line bg-bg p-2"
+                  key={tool.name}
+                >
+                  <input
+                    checked={value.allowed_tools.includes(tool.name)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                    disabled={disabled}
+                    onChange={(event) => toggleTool(tool.name, event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-text">{copy.label}</span>
+                    <span className="block text-[11px] leading-snug text-muted">{copy.hint}</span>
+                    {tool.requires_approval && (
+                      <span className="block text-[11px] text-warn-2">Requiere aprobación.</span>
+                    )}
                   </span>
-                  {tool.requires_approval && (
-                    <span className="block text-[11px] text-warn-2">Requiere aprobación.</span>
-                  )}
-                </span>
-              </label>
-            ))
+                </label>
+              )
+            })
           )}
         </div>
       </div>
