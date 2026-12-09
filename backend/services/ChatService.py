@@ -386,6 +386,43 @@ def interrupt_stale_streaming_messages(db: Session) -> int:
     return result.rowcount
 
 
+TITLE_PROMPT = (
+    "Nombra este chat a partir del mensaje del usuario. Responde solo con un "
+    "título en español de máximo 6 palabras, sin comillas ni punto final."
+)
+TITLE_MAX_CHARS = 60
+
+
+def _clean_title(raw: str) -> str | None:
+    title = " ".join(raw.strip().strip("\"'").split())
+    return title[:TITLE_MAX_CHARS].strip() or None
+
+
+async def _generate_title(
+    db: Session, user_id: int, content: str, model_id: str
+) -> str | None:
+    """Título corto del primer mensaje; cualquier fallo deja el título actual."""
+    try:
+        registry = build_provider_registry(db, user_id)
+        provider, model = registry.resolve(model_id)
+        text = ""
+        async for chunk in provider.generate_stream(
+            model,
+            [
+                ProviderMessage(role="system", content=TITLE_PROMPT),
+                ProviderMessage(role="user", content=content[:2000]),
+            ],
+        ):
+            if chunk.kind == "token":
+                text += chunk.content
+        return _clean_title(text)
+    except ProviderError:
+        return None
+    except Exception:
+        logger.exception("No se pudo generar el título del chat %s", model_id)
+        return None
+
+
 async def stream_chat(
     db: Session,
     user: User,
@@ -393,6 +430,14 @@ async def stream_chat(
     payload: ChatStreamRequest,
     is_disconnected: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
+    is_first_message = (
+        db.scalar(
+            select(Message.id)
+            .where(Message.chat_id == chat.id, Message.role == "user")
+            .limit(1)
+        )
+        is None
+    )
     user_created_at = utc_now()
     user_message = Message(
         chat_id=chat.id,
@@ -419,6 +464,13 @@ async def stream_chat(
         db, user, chat, assistant_message, payload, is_disconnected
     ):
         yield event
+
+    if is_first_message and assistant_message.status == "completed":
+        title = await _generate_title(db, user.id, payload.content, payload.model)
+        if title is not None:
+            chat.title = title
+            db.commit()
+            yield _sse("titulo", {"title": title})
 
 
 def regenerate_chat_response(

@@ -80,7 +80,7 @@ def test_chat_stream_emits_ordered_events_and_persists_message(client, monkeypat
         for line in response.text.splitlines()
         if line.startswith("event:")
     ]
-    assert events == ["thinking", "token", "uso", "fin"]
+    assert events == ["thinking", "token", "uso", "fin", "titulo"]
     usage_event = next(
         line.removeprefix("data: ")
         for line in response.text.splitlines()
@@ -108,6 +108,40 @@ def test_chat_stream_emits_ordered_events_and_persists_message(client, monkeypat
             "num_ctx": 100,
         }
         assert db.get(Chat, chat_id).context_tokens == 15
+        assert db.get(Chat, chat_id).title == "respuesta"
+
+
+def test_chat_title_is_generated_only_from_the_first_message(
+    client, monkeypatch
+) -> None:
+    user = _register(client)
+    with client.app.state.testing_session() as db:
+        chat = Chat(user_id=user.id, title="Título anterior")
+        db.add(chat)
+        db.commit()
+        chat_id = chat.id
+
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([FakeProvider()]),
+    )
+    first = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "añade test", "model": "fake:model"},
+    )
+    assert first.status_code == 200
+    assert "event: titulo" in first.text
+    with client.app.state.testing_session() as db:
+        assert db.get(Chat, chat_id).title == "respuesta"
+
+    second = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "otra cosa", "model": "fake:model"},
+    )
+    assert second.status_code == 200
+    assert "event: titulo" not in second.text
+    with client.app.state.testing_session() as db:
+        assert db.get(Chat, chat_id).title == "respuesta"
 
 
 def test_chat_stream_marks_partial_response_interrupted_on_disconnect(
@@ -263,7 +297,8 @@ def test_regenerating_after_tool_messages_is_allowed(client, monkeypatch) -> Non
     assert regenerated.status_code == 200
     assert "event: fin" in regenerated.text
     assert regenerated.text.count("event: token") == 1
-    assert len(provider.calls) == 2
+    # Respuesta inicial, título del primer mensaje y regeneración.
+    assert len(provider.calls) == 3
     assert all(
         "resultado anterior" not in message.content
         for message in provider.calls[-1]
@@ -399,7 +434,7 @@ def test_chat_stream_emits_aviso_for_skipped_provider(client, monkeypatch) -> No
         for line in response.text.splitlines()
         if line.startswith("event:")
     ]
-    assert events == ["aviso", "thinking", "token", "uso", "fin"]
+    assert events == ["aviso", "thinking", "token", "uso", "fin", "titulo"]
     aviso_data = response.text.splitlines()[1]
     assert '"tipo":"proveedor_omitido"' in aviso_data
     assert "Proveedor roto" in aviso_data
