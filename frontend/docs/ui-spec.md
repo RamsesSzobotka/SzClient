@@ -226,7 +226,8 @@ Dos filas dentro de la misma caja:
   habilitados y empieza con **Plan**. Cambiarlo no crea otro chat ni elimina el historial; solo cambia
   el agente que atenderá el siguiente mensaje.
 - **Uso de contexto:** mono 11px con el patrón `23k (8%)`. Color por nivel: bajo
-  `--accent-strong`, medio `--warn`, alto `--danger`.
+  `--accent-strong`, medio `--warn`, alto `--danger`. Mientras se genera una respuesta conserva el
+  último valor conocido en lugar de mostrar `—`.
 - **Botón enviar:** 36×36, radio 4px, menta. Mientras ejecuta se convierte en detener.
 - Ningún control usa forma de píldora. Los bordes redondeados amplios quedan reservados a las
   burbujas de chat.
@@ -248,7 +249,8 @@ animado. Cada sección vacía muestra un texto corto en español, nunca un hueco
 agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
 de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
 scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
-chat abierto; sin chat no muestra ninguno. Sus acciones de icono (retroceder y gancho) deshacen o
+chat abierto y solo documentos: las carpetas creadas o eliminadas no aparecen; sin chat no muestra
+ninguno. Sus acciones de icono (retroceder y gancho) deshacen o
 mantienen todo el chat: deshacer restaura los archivos y limpia la lista; mantener la vacía y deja los
 cambios como base de una sesión nueva. Cada sección lleva un icono muted antes del título y sus
 acciones son botones de icono de 26px, con `aria-label` y tooltip en español.
