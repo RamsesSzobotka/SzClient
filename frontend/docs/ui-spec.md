@@ -132,6 +132,9 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 - El historial aparece debajo de **Nuevo chat**, ocupa el espacio restante de la barra y tiene
   scroll propio. Ítems de 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
   `--surface-raised`, texto `--text`, punto relleno con glow menta.
+- Cada ítem muestra un icono de papelera de 24px al pasar el ratón o al enfocarlo. Al pulsarlo, la
+  fila se sustituye por una confirmación en línea («¿Eliminar «título»?» con iconos de gancho y
+  aspa, sin modal). El borrado es lógico: oculta el chat y su historial del listado sin eliminarlos.
 - No hay un enlace de navegación separado para Chat, proyectos, modelos ni agentes. Las sesiones
   cambian desde el historial y los agentes se administran desde Configuración.
 - **Configuración** fijo al pie.

@@ -46,7 +46,11 @@ class ChatValidationError(Exception):
 
 def get_user_chat(db: Session, chat_id: str, user_id: int) -> Chat:
     chat = db.scalar(
-        select(Chat).where(Chat.id == chat_id, Chat.user_id == user_id)
+        select(Chat).where(
+            Chat.id == chat_id,
+            Chat.user_id == user_id,
+            Chat.deleted_at.is_(None),
+        )
     )
     if chat is None:
         raise ChatNotFoundError("No se encontró el chat.")
@@ -72,7 +76,7 @@ def list_user_chats(db: Session, user_id: int) -> list[Chat]:
     return list(
         db.scalars(
             select(Chat)
-            .where(Chat.user_id == user_id)
+            .where(Chat.user_id == user_id, Chat.deleted_at.is_(None))
             .order_by(Chat.updated_at.desc(), Chat.id)
         )
     )
@@ -104,8 +108,9 @@ def update_chat(
 
 
 def delete_chat(db: Session, chat_id: str, user_id: int) -> None:
+    # Borrado lógico: el historial deja de ser accesible pero no se elimina.
     chat = get_user_chat(db, chat_id, user_id)
-    db.delete(chat)
+    chat.deleted_at = utc_now()
     db.commit()
 
 

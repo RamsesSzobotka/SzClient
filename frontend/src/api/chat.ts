@@ -128,6 +128,10 @@ export async function updateChatWorkspace(
   })
 }
 
+export async function deleteChat(chatId: string): Promise<void> {
+  await apiRequest(`/chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' })
+}
+
 export async function listMessages(chatId: string): Promise<ChatMessage[]> {
   return apiJson<ChatMessage[]>(`/chats/${encodeURIComponent(chatId)}/messages`)
 }

@@ -55,7 +55,7 @@ def test_chat_crud_and_workspace_association(client, tmp_path: Path) -> None:
     assert client.get("/chats").json() == []
 
 
-def test_chats_are_private_and_delete_cascades_messages(client) -> None:
+def test_chats_are_private_and_delete_is_logical(client) -> None:
     _register(client, "alice")
     owner_cookies = dict(client.cookies)
     with client.app.state.testing_session() as db:
@@ -84,5 +84,8 @@ def test_chats_are_private_and_delete_cascades_messages(client) -> None:
     client.cookies.update(owner_cookies)
     assert client.delete(f"/chats/{chat_id}").status_code == 204
     with client.app.state.testing_session() as db:
-        assert db.get(Chat, chat_id) is None
-        assert db.get(Message, message_id) is None
+        chat = db.get(Chat, chat_id)
+        assert chat is not None
+        assert chat.deleted_at is not None
+        assert db.get(Message, message_id) is not None
+    assert client.get(f"/chats/{chat_id}/messages").status_code == 404

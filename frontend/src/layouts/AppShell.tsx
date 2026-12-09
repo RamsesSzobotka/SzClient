@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
-import { listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
+import { deleteChat, listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
 import { listWorkspaces, type Workspace } from '../api/workspaces'
 import ContextPanel from '../features/context/ContextPanel'
 import NewWorkspaceDialog from '../features/workspaces/NewWorkspaceDialog'
@@ -18,9 +18,19 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' }) {
+function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' | 'trash' | 'check' | 'x' }) {
   const paths = {
     plus: <path d="M12 5v14M5 12h14" />,
+    trash: (
+      <>
+        <path d="M3 6h18" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        <path d="M10 11v6M14 11v6" />
+      </>
+    ),
+    check: <path d="M20 6 9 17l-5-5" />,
+    x: <path d="m6 6 12 12M18 6 6 18" />,
     settings: (
       <>
         <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
@@ -69,6 +79,9 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [workspacesLoading, setWorkspacesLoading] = useState(true)
   const [workspacesError, setWorkspacesError] = useState<string | null>(null)
@@ -102,6 +115,21 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
       setHistoryLoading(false)
     }
   }, [])
+
+  async function removeChat(chatId: string) {
+    setDeletingId(chatId)
+    setDeleteError(null)
+    try {
+      await deleteChat(chatId)
+      setConfirmDeleteId(null)
+      if (location.pathname === `/chat/${chatId}`) navigate('/chat')
+      await refreshChats()
+    } catch (error) {
+      setDeleteError(errorMessage(error, 'No se pudo eliminar el chat.'))
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -293,26 +321,76 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
               ) : (
                 chats.map((chat) => {
                   const active = location.pathname === `/chat/${chat.id}`
+                  if (confirmDeleteId === chat.id) {
+                    return (
+                      <div
+                        className="flex h-[38px] min-w-0 items-center gap-1 rounded-[var(--radio-s)] bg-surface-raised px-2"
+                        key={chat.id}
+                      >
+                        <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                          ¿Eliminar «{chat.title}»?
+                        </span>
+                        <button
+                          aria-label="Confirmar eliminación"
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--radio-s)] text-danger transition-colors hover:bg-surface-hover disabled:opacity-50"
+                          disabled={deletingId === chat.id}
+                          onClick={() => void removeChat(chat.id)}
+                          title="Eliminar"
+                          type="button"
+                        >
+                          <NavigationIcon name="check" />
+                        </button>
+                        <button
+                          aria-label="Cancelar eliminación"
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                          disabled={deletingId === chat.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                          title="Cancelar"
+                          type="button"
+                        >
+                          <NavigationIcon name="x" />
+                        </button>
+                      </div>
+                    )
+                  }
                   return (
-                    <button
-                      aria-current={active ? 'page' : undefined}
-                      className={`flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 text-left text-[13px] transition-colors ${
-                        active
-                          ? 'bg-surface-raised text-text'
-                          : 'text-muted hover:bg-surface-hover hover:text-text'
-                      }`}
-                      key={chat.id}
-                      onClick={() => navigate(`/chat/${chat.id}`)}
-                      title={chat.title}
-                      type="button"
-                    >
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-muted/50'}`} />
-                      <span className="truncate">{chat.title}</span>
-                    </button>
+                    <div className="group relative" key={chat.id}>
+                      <button
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 pr-8 text-left text-[13px] transition-colors ${
+                          active
+                            ? 'bg-surface-raised text-text'
+                            : 'text-muted hover:bg-surface-hover hover:text-text'
+                        }`}
+                        onClick={() => navigate(`/chat/${chat.id}`)}
+                        title={chat.title}
+                        type="button"
+                      >
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-muted/50'}`} />
+                        <span className="truncate">{chat.title}</span>
+                      </button>
+                      <button
+                        aria-label={`Eliminar el chat «${chat.title}»`}
+                        className="absolute right-1 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-[var(--radio-s)] text-muted opacity-0 transition-opacity hover:bg-surface-hover hover:text-danger group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
+                        onClick={() => {
+                          setConfirmDeleteId(chat.id)
+                          setDeleteError(null)
+                        }}
+                        title="Eliminar chat"
+                        type="button"
+                      >
+                        <NavigationIcon name="trash" />
+                      </button>
+                    </div>
                   )
                 })
               )}
             </nav>
+            {deleteError && (
+              <p className="mt-2 px-2 text-[11px] leading-relaxed text-danger" role="alert">
+                {deleteError}
+              </p>
+            )}
           </div>
         )}
 
