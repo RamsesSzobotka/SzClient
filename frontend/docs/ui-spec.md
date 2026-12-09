@@ -151,6 +151,8 @@ pinta en `--accent`.
 - **Usuario:** `row-reverse`, burbuja a la derecha, máximo 560px, radio 14px, fondo `--user`. Es el
   único elemento con borde muy redondeado.
 - Metadatos 11px `--muted`. Copiar: 30px, oculto hasta hover/focus del mensaje.
+- **Scroll:** la lista sigue el contenido nuevo solo mientras el usuario está abajo (umbral 64px).
+  Subir durante el streaming no obliga a volver; al llegar al fondo se reanuda el seguimiento.
 
 #### Markdown obligatorio
 
@@ -235,7 +237,7 @@ Dos filas dentro de la misma caja:
 | Sección | Contenido |
 |---|---|
 | Proyecto | Nombre, ruta, estado |
-| Archivos cambiados | Cambios del chat actual: tarjetas con archivo y `+n −n`; clic abre el diff |
+| Archivos cambiados | Cambios del chat actual agrupados por archivo, con `+n −n` y **Deshacer** por archivo; clic abre el diff |
 | MCP | Servidores con punto; habilitado en `--accent-strong` |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
@@ -246,7 +248,9 @@ animado. Cada sección vacía muestra un texto corto en español, nunca un hueco
 agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
 de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
 scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
-chat abierto; sin chat no muestra ninguno.
+chat abierto; sin chat no muestra ninguno. Sus acciones **Deshacer todo** y **Mantener cambios** aplican
+a todo el chat: deshacer restaura los archivos y limpia la lista; mantener la vacía y deja los cambios
+como base de una sesión nueva.
 
 ### 5.6 Tarjeta de aprobación
 
@@ -334,7 +338,8 @@ principales no se editan aquí.
 
 480px de ancho, altura fija de 460px con scroll interno, radio 10px: nombre del archivo en cabecera y
 diff unificado en mono 10.5px. `+` en `--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`,
-cabeceras `--diff-head`.
+cabeceras `--diff-head`. La cabecera incluye **Deshacer este archivo** para restaurar el archivo a su
+estado previo a los cambios del chat.
 
 ### 5.8.1 Modal de subagente
 
@@ -345,7 +350,8 @@ con icono, nombre, estado y un cuadrado animado mientras se ejecuta; al hacer cl
 despliega debajo un panel pequeño con argumentos y resultado, sin tapar el razonamiento. Fuera del
 bloque de pensamiento se muestra la respuesta en Markdown (o el error en texto plano). **Tarea** y
 **Pensando** abren por defecto. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el
-cuadro animado. `Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
+cuadro animado. El cuerpo sigue el contenido nuevo solo si el usuario está al fondo, igual que el chat.
+`Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
 
 ### 5.9 Toasts, menú y avisos
 

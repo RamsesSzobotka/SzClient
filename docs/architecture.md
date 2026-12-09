@@ -231,9 +231,11 @@ existente.
 
 Las herramientas del agente operan sobre el workspace del chat: toda ruta se valida contra la raíz
 (SZ-04) y las escrituras quedan registradas en `workspace_changes` con el `chat_id` de la conversación.
-El panel de contexto lista esos cambios filtrando por `chat_id`, no por workspace completo. La ejecución
-de comandos es una herramienta **aparte**, `run_command`, nunca implícita en las herramientas de
-archivos:
+Cada registro guarda además el contenido previo del archivo (`before_content`) y una marca `kept`, lo
+que permite deshacer un archivo o todos los cambios del chat y mantener el resto como base de una
+sesión nueva. El panel de contexto agrupa esos cambios por archivo y filtra por `chat_id`, no por
+workspace completo. La ejecución de comandos es una herramienta **aparte**, `run_command`, nunca
+implícita en las herramientas de archivos:
 
 | Herramienta | Endpoint | Efecto |
 |---|---|---|
