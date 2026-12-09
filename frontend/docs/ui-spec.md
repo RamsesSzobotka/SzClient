@@ -236,7 +236,7 @@ Dos filas dentro de la misma caja:
 264px, borde izquierdo, scroll propio. Secciones en orden fijo:
 | Sección | Contenido |
 |---|---|
-| Proyecto | Nombre, ruta, estado |
+| Proyecto | Nombre, ruta, estado y acciones de icono para abrir la carpeta o gestionar |
 | Archivos cambiados | Cambios del chat actual agrupados por archivo, con `+n −n` y **Deshacer** por archivo; clic abre el diff |
 | MCP | Servidores con punto; habilitado en `--accent-strong` |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
@@ -248,9 +248,10 @@ animado. Cada sección vacía muestra un texto corto en español, nunca un hueco
 agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
 de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
 scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
-chat abierto; sin chat no muestra ninguno. Sus acciones **Deshacer todo** y **Mantener cambios** aplican
-a todo el chat: deshacer restaura los archivos y limpia la lista; mantener la vacía y deja los cambios
-como base de una sesión nueva.
+chat abierto; sin chat no muestra ninguno. Sus acciones de icono (retroceder y gancho) deshacen o
+mantienen todo el chat: deshacer restaura los archivos y limpia la lista; mantener la vacía y deja los
+cambios como base de una sesión nueva. Cada sección lleva un icono muted antes del título y sus
+acciones son botones de icono de 26px, con `aria-label` y tooltip en español.
 
 ### 5.6 Tarjeta de aprobación
 
@@ -338,8 +339,8 @@ principales no se editan aquí.
 
 480px de ancho, altura fija de 460px con scroll interno, radio 10px: nombre del archivo en cabecera y
 diff unificado en mono 10.5px. `+` en `--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`,
-cabeceras `--diff-head`. La cabecera incluye **Deshacer este archivo** para restaurar el archivo a su
-estado previo a los cambios del chat.
+cabeceras `--diff-head`. La cabecera incluye un botón de icono (retroceder) para restaurar el archivo a
+su estado previo a los cambios del chat.
 
 ### 5.8.1 Modal de subagente
 

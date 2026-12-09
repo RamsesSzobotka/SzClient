@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 interface CollapsibleProps {
   id: string
   title: string
+  icon?: ReactNode
   defaultOpen?: boolean
   trailing?: ReactNode
   children: ReactNode
@@ -11,6 +12,7 @@ interface CollapsibleProps {
 export default function Collapsible({
   id,
   title,
+  icon,
   defaultOpen = false,
   trailing,
   children,
@@ -28,7 +30,10 @@ export default function Collapsible({
           onClick={() => setOpen((value) => !value)}
           type="button"
         >
-          <span>{title}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {icon}
+            <span className="truncate">{title}</span>
+          </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {trailing}
             <span aria-hidden="true">{open ? '▼' : '▶'}</span>

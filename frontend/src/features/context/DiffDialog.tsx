@@ -67,12 +67,26 @@ export default function DiffDialog({ change, reverting, onRevert, onClose }: Dif
         <div className="flex shrink-0 items-center gap-2">
           {change.canRevert && (
             <button
-              className="h-7 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Deshacer este archivo"
+              className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
               disabled={reverting}
               onClick={onRevert}
+              title="Deshacer este archivo"
               type="button"
             >
-              Deshacer este archivo
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.8"
+                viewBox="0 0 24 24"
+              >
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" />
+              </svg>
             </button>
           )}
           <button
