@@ -768,7 +768,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
       }
       setMessages((current) => [...current, pendingUser, pendingAssistant])
       setDraft('')
-      setUsage(null)
+      // Keep the last usage visible while the new response is generated.
       setUsageModelId(selectedModel.id)
       await runStream(chat.id, messageId, (onEvent, signal) =>
         streamChat(

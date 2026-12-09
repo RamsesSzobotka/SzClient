@@ -52,6 +52,7 @@ function aggregateChanges(changes: WorkspaceChange[]): FileChange[] {
   const entries: FileChange[] = []
   const byPath = new Map<string, FileChange>()
   for (const change of changes) {
+    if (change.action === 'create_directory') continue
     const existing = byPath.get(change.path)
     if (!existing) {
       const stats = diffStats(change.diff)
