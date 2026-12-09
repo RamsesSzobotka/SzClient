@@ -3,12 +3,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { listAgentRuns, type AgentRun } from '../../api/chat'
 import { listMcpServers } from '../../api/mcp'
 import {
+  keepWorkspaceChanges,
   listWorkspaceChanges,
+  revertWorkspaceChange,
   revealWorkspace,
   type Workspace,
   type WorkspaceChange,
 } from '../../api/workspaces'
-import { diffStats } from '../../lib/diff'
+import { diffStats, stripFileHeaders, type FileChange } from '../../lib/diff'
 import type { LiveToolActivityMap } from '../../hooks/liveToolActivity'
 import type { McpServerDefinition } from '../../types/Mcp'
 import Collapsible from './Collapsible'
@@ -46,6 +48,38 @@ function formatDuration(durationMs: number | null): string {
   return `${(durationMs / 1000).toFixed(1)} s`
 }
 
+function aggregateChanges(changes: WorkspaceChange[]): FileChange[] {
+  const entries: FileChange[] = []
+  const byPath = new Map<string, FileChange>()
+  for (const change of changes) {
+    const existing = byPath.get(change.path)
+    if (!existing) {
+      const stats = diffStats(change.diff)
+      const entry: FileChange = {
+        path: change.path,
+        action: change.action,
+        diff: change.diff,
+        additions: stats.additions,
+        deletions: stats.deletions,
+        canRevert: change.action !== 'create_directory',
+      }
+      byPath.set(change.path, entry)
+      entries.push(entry)
+      continue
+    }
+    if (change.diff) {
+      existing.diff = existing.diff
+        ? `${existing.diff}\n${stripFileHeaders(change.diff)}`
+        : change.diff
+    }
+    const stats = diffStats(change.diff)
+    existing.additions += stats.additions
+    existing.deletions += stats.deletions
+    if (change.action !== 'create_directory') existing.canRevert = true
+  }
+  return entries
+}
+
 
 function Empty({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-relaxed text-muted">{children}</p>
@@ -56,6 +90,7 @@ interface ContextPanelProps {
   workspace: Workspace | null
   refreshToken: number
   onOpenSettings: () => void
+  notifyContextRefresh: () => void
   liveTools: LiveToolActivityMap
 }
 
@@ -64,6 +99,7 @@ export default function ContextPanel({
   workspace,
   refreshToken,
   onOpenSettings,
+  notifyContextRefresh,
   liveTools,
 }: ContextPanelProps) {
   const [loadedChanges, setLoadedChanges] = useState<{
@@ -78,10 +114,12 @@ export default function ContextPanel({
     items: AgentRun[]
     error: string | null
   } | null>(null)
-  const [selectedChange, setSelectedChange] = useState<WorkspaceChange | null>(null)
+  const [selectedChange, setSelectedChange] = useState<FileChange | null>(null)
   const [selectedRun, setSelectedRun] = useState<AgentRun | null>(null)
   const [revealing, setRevealing] = useState(false)
   const [revealError, setRevealError] = useState<string | null>(null)
+  const [changesBusy, setChangesBusy] = useState<string | null>(null)
+  const [changesActionError, setChangesActionError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
 
   const changesKey =
@@ -89,6 +127,7 @@ export default function ContextPanel({
   const changes = loadedChanges?.key === changesKey ? loadedChanges.items : []
   const changesError = loadedChanges?.key === changesKey ? loadedChanges.error : null
   const changesLoading = changesKey !== null && loadedChanges?.key !== changesKey
+  const fileChanges = aggregateChanges(changes)
   const runsKey = chatId ? `${chatId}:${refreshToken}:${reload}` : null
   const runs = loadedRuns?.key === runsKey ? loadedRuns.items : []
   const runsError = loadedRuns?.key === runsKey ? loadedRuns.error : null
@@ -174,6 +213,62 @@ export default function ContextPanel({
     }
   }
 
+  async function undoOne(path: string) {
+    if (!workspace || !chatId || changesBusy) return
+    if (!window.confirm(`¿Deshacer los cambios en «${path}»?`)) return
+    setChangesBusy(path)
+    setChangesActionError(null)
+    try {
+      await revertWorkspaceChange(workspace.id, chatId, path)
+      setSelectedChange((current) => (current?.path === path ? null : current))
+      notifyContextRefresh()
+    } catch (error) {
+      setChangesActionError(
+        errorMessage(error, 'No se pudieron deshacer los cambios del archivo.'),
+      )
+    } finally {
+      setChangesBusy(null)
+    }
+  }
+
+  async function undoAll() {
+    if (!workspace || !chatId || changesBusy) return
+    if (!window.confirm('¿Deshacer todos los cambios de esta sesión?')) return
+    setChangesBusy('all')
+    setChangesActionError(null)
+    try {
+      await revertWorkspaceChange(workspace.id, chatId)
+      setSelectedChange(null)
+      notifyContextRefresh()
+    } catch (error) {
+      setChangesActionError(
+        errorMessage(error, 'No se pudieron deshacer los cambios.'),
+      )
+    } finally {
+      setChangesBusy(null)
+    }
+  }
+
+  async function keepAll() {
+    if (!workspace || !chatId || changesBusy) return
+    if (!window.confirm('¿Mantener los cambios? Dejarán de aparecer en el panel.')) {
+      return
+    }
+    setChangesBusy('keep')
+    setChangesActionError(null)
+    try {
+      await keepWorkspaceChanges(workspace.id, chatId)
+      setSelectedChange(null)
+      notifyContextRefresh()
+    } catch (error) {
+      setChangesActionError(
+        errorMessage(error, 'No se pudieron mantener los cambios.'),
+      )
+    } finally {
+      setChangesBusy(null)
+    }
+  }
+
   const childRuns = runs.filter((run) => run.parent_run_id !== null)
   const runningRuns = childRuns.filter((run) => run.status === 'running').length
   const sections: {
@@ -230,8 +325,8 @@ export default function ContextPanel({
       title: 'Archivos cambiados',
       defaultOpen: true,
       trailing:
-        changes.length > 0 ? (
-          <span className="text-[10px] font-normal text-muted">{changes.length}</span>
+        fileChanges.length > 0 ? (
+          <span className="text-[10px] font-normal text-muted">{fileChanges.length}</span>
         ) : null,
       content: changesLoading ? (
         <p className="text-xs text-muted" role="status">
@@ -241,35 +336,67 @@ export default function ContextPanel({
         <p className="text-xs leading-relaxed text-danger" role="alert">
           {changesError}
         </p>
-      ) : changes.length === 0 ? (
+      ) : fileChanges.length === 0 ? (
         <Empty>Sin cambios registrados.</Empty>
       ) : (
-        <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
-          {changes.map((change) => {
-            const stats = diffStats(change.diff)
-            return (
-              <li key={change.id}>
+        <div className="grid gap-1.5">
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="h-7 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={changesBusy !== null}
+              onClick={() => void undoAll()}
+              type="button"
+            >
+              Deshacer todo
+            </button>
+            <button
+              className="h-7 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={changesBusy !== null}
+              onClick={() => void keepAll()}
+              type="button"
+            >
+              Mantener cambios
+            </button>
+          </div>
+          {changesActionError && (
+            <p className="text-[11px] leading-relaxed text-danger" role="alert">
+              {changesActionError}
+            </p>
+          )}
+          <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
+            {fileChanges.map((entry) => (
+              <li className="flex items-stretch gap-1.5" key={entry.path}>
                 <button
-                  className="grid w-full gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
-                  onClick={() => setSelectedChange(change)}
-                  title={change.path}
+                  className="grid min-w-0 flex-1 gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                  onClick={() => setSelectedChange(entry)}
+                  title={entry.path}
                   type="button"
                 >
-                  <span className="truncate text-xs text-text">{change.path}</span>
+                  <span className="truncate text-xs text-text">{entry.path}</span>
                   <span className="flex items-center justify-between gap-2 text-[10px] text-muted">
-                    <span>{CHANGE_ACTION_LABELS[change.action] ?? change.action}</span>
-                    {change.diff !== null && (
+                    <span>{CHANGE_ACTION_LABELS[entry.action] ?? entry.action}</span>
+                    {entry.diff !== null && (
                       <span className="font-mono">
-                        <span className="text-diff-add">+{stats.additions}</span>{' '}
-                        <span className="text-diff-del">−{stats.deletions}</span>
+                        <span className="text-diff-add">+{entry.additions}</span>{' '}
+                        <span className="text-diff-del">−{entry.deletions}</span>
                       </span>
                     )}
                   </span>
                 </button>
+                {entry.canRevert && (
+                  <button
+                    className="shrink-0 rounded-[var(--radio-s)] border border-line px-2 text-[10px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={changesBusy !== null}
+                    onClick={() => void undoOne(entry.path)}
+                    type="button"
+                  >
+                    Deshacer
+                  </button>
+                )}
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        </div>
       ),
     },
     {
@@ -396,7 +523,12 @@ export default function ContextPanel({
         ))}
       </div>
       {selectedChange && (
-        <DiffDialog change={selectedChange} onClose={() => setSelectedChange(null)} />
+        <DiffDialog
+          change={selectedChange}
+          onClose={() => setSelectedChange(null)}
+          onRevert={() => void undoOne(selectedChange.path)}
+          reverting={changesBusy === selectedChange.path}
+        />
       )}
       {selectedRun && chatId && (
         <SubagentDialog

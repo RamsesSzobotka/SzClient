@@ -22,6 +22,7 @@ from services.WorkspaceService import (
     delete_workspace_file,
     edit_workspace_file,
     get_active_workspace,
+    keep_workspace_changes,
     list_workspace_changes,
     list_workspace_files,
     list_workspace_tree,
@@ -29,6 +30,8 @@ from services.WorkspaceService import (
     open_workspace,
     read_workspace_file,
     reconnect_workspace,
+    revert_workspace_change,
+    revert_workspace_chat_changes,
     reveal_workspace,
     search_workspace_files,
     select_active_workspace,
@@ -194,3 +197,18 @@ def get_changes(
         WorkspaceChangeResponse.model_validate(change)
         for change in list_workspace_changes(db, workspace_id, limit, chat_id)
     ]
+
+
+def revert_changes(
+    db: Session,
+    workspace_id: str,
+    chat_id: str,
+    relative_path: str | None = None,
+) -> int:
+    if relative_path:
+        return revert_workspace_change(db, workspace_id, chat_id, relative_path)
+    return revert_workspace_chat_changes(db, workspace_id, chat_id)
+
+
+def keep_changes(db: Session, workspace_id: str, chat_id: str) -> int:
+    return keep_workspace_changes(db, workspace_id, chat_id)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import type { WorkspaceChange } from '../../api/workspaces'
+import type { FileChange } from '../../lib/diff'
 import { parseDiff } from '../../lib/diff'
 
 const ACTION_LABELS: Record<string, string> = {
@@ -18,11 +18,13 @@ const LINE_CLASSES = {
 } as const
 
 interface DiffDialogProps {
-  change: WorkspaceChange
+  change: FileChange
+  reverting: boolean
+  onRevert: () => void
   onClose: () => void
 }
 
-export default function DiffDialog({ change, onClose }: DiffDialogProps) {
+export default function DiffDialog({ change, reverting, onRevert, onClose }: DiffDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const lines = parseDiff(change.diff)
@@ -62,17 +64,29 @@ export default function DiffDialog({ change, onClose }: DiffDialogProps) {
             {ACTION_LABELS[change.action] ?? change.action}
           </p>
         </div>
-        <button
-          aria-label="Cerrar diff"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted hover:bg-surface-hover hover:text-text"
-          onClick={onClose}
-          ref={closeButtonRef}
-          type="button"
-        >
-          <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" strokeWidth="2" />
-          </svg>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {change.canRevert && (
+            <button
+              className="h-7 rounded-[var(--radio-s)] border border-line px-2 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={reverting}
+              onClick={onRevert}
+              type="button"
+            >
+              Deshacer este archivo
+            </button>
+          )}
+          <button
+            aria-label="Cerrar diff"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted hover:bg-surface-hover hover:text-text"
+            onClick={onClose}
+            ref={closeButtonRef}
+            type="button"
+          >
+            <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" strokeWidth="2" />
+            </svg>
+          </button>
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         {lines.length === 0 ? (

@@ -181,6 +181,7 @@ def _add_change(
     action: str,
     diff: str | None,
     chat_id: str | None = None,
+    before_content: str | None = None,
 ) -> WorkspaceChange:
     change = WorkspaceChange(
         workspace_id=workspace_id,
@@ -188,6 +189,7 @@ def _add_change(
         path=path,
         action=action,
         diff=diff,
+        before_content=before_content,
     )
     db.add(change)
     try:
@@ -541,7 +543,13 @@ def _write_workspace_content(
     old_content = _read_text_file(path) if existed else ""
     diff = _unified_diff(relative_path, old_content, content)
     change = _add_change(
-        db, workspace.id, relative_path, action, diff, chat_id=chat_id
+        db,
+        workspace.id,
+        relative_path,
+        action,
+        diff,
+        chat_id=chat_id,
+        before_content=old_content if existed else None,
     )
     try:
         _atomic_write(path, content)
@@ -618,7 +626,13 @@ def delete_workspace_file(
     original = _read_text_file(path)
     diff = _unified_diff(normalized_path, original, "")
     change = _add_change(
-        db, workspace.id, normalized_path, "delete", diff, chat_id=chat_id
+        db,
+        workspace.id,
+        normalized_path,
+        "delete",
+        diff,
+        chat_id=chat_id,
+        before_content=original,
     )
     try:
         path.unlink()
@@ -755,7 +769,8 @@ def list_workspace_changes(
 ) -> list[WorkspaceChange]:
     get_workspace(db, workspace_id)
     statement = select(WorkspaceChange).where(
-        WorkspaceChange.workspace_id == workspace_id
+        WorkspaceChange.workspace_id == workspace_id,
+        WorkspaceChange.kept.is_(False),
     )
     if chat_id is not None:
         statement = statement.where(WorkspaceChange.chat_id == chat_id)
@@ -763,3 +778,97 @@ def list_workspace_changes(
         WorkspaceChange.created_at.desc(), WorkspaceChange.id.desc()
     ).limit(limit)
     return list(db.scalars(statement))
+
+
+def _revert_change_content(
+    workspace: Workspace, change: WorkspaceChange
+) -> None:
+    target, _ = _resolve_file_target(workspace, change.path, _file_exclusions())
+    if change.before_content is None:
+        if target.is_dir():
+            try:
+                target.rmdir()
+            except OSError as error:
+                raise WorkspaceFileError(
+                    "No se pudo deshacer el cambio: la carpeta no está vacía."
+                ) from error
+        elif target.exists():
+            try:
+                target.unlink()
+            except OSError as error:
+                raise WorkspaceFileError(
+                    "No se pudo deshacer el cambio del archivo."
+                ) from error
+        return
+    if target.exists() and not target.is_file():
+        raise WorkspaceFileError("La ruta de destino no es un archivo.")
+    if not target.parent.is_dir():
+        raise WorkspacePathError("La carpeta de destino no existe.")
+    _atomic_write(target, change.before_content)
+
+
+def _changes_for_chat(
+    db: Session, workspace_id: str, chat_id: str, path: str | None = None
+) -> list[WorkspaceChange]:
+    statement = select(WorkspaceChange).where(
+        WorkspaceChange.workspace_id == workspace_id,
+        WorkspaceChange.chat_id == chat_id,
+        WorkspaceChange.kept.is_(False),
+    )
+    if path is not None:
+        statement = statement.where(WorkspaceChange.path == path)
+    statement = statement.order_by(
+        WorkspaceChange.created_at.asc(), WorkspaceChange.id.asc()
+    )
+    return list(db.scalars(statement))
+
+
+def revert_workspace_change(
+    db: Session, workspace_id: str, chat_id: str, relative_path: str
+) -> int:
+    workspace = get_workspace(db, workspace_id)
+    _, normalized_path = _resolve_file_target(
+        workspace, relative_path, _file_exclusions()
+    )
+    changes = _changes_for_chat(db, workspace_id, chat_id, normalized_path)
+    if not changes:
+        raise WorkspaceFileNotFoundError(
+            "No hay cambios para deshacer en ese archivo."
+        )
+    _revert_change_content(workspace, changes[0])
+    for change in changes:
+        db.delete(change)
+    db.commit()
+    return len(changes)
+
+
+def revert_workspace_chat_changes(
+    db: Session, workspace_id: str, chat_id: str
+) -> int:
+    workspace = get_workspace(db, workspace_id)
+    changes = _changes_for_chat(db, workspace_id, chat_id)
+    if not changes:
+        raise WorkspaceFileNotFoundError(
+            "No hay cambios para deshacer en esta conversación."
+        )
+
+    earliest: dict[str, WorkspaceChange] = {}
+    for change in changes:
+        earliest.setdefault(change.path, change)
+    # Files inside a created folder go first so the folder can be removed empty.
+    for path in sorted(earliest, key=lambda value: value.count("/"), reverse=True):
+        _revert_change_content(workspace, earliest[path])
+
+    for change in changes:
+        db.delete(change)
+    db.commit()
+    return len(changes)
+
+
+def keep_workspace_changes(db: Session, workspace_id: str, chat_id: str) -> int:
+    get_workspace(db, workspace_id)
+    changes = _changes_for_chat(db, workspace_id, chat_id)
+    for change in changes:
+        change.kept = True
+    db.commit()
+    return len(changes)

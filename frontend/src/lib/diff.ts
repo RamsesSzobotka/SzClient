@@ -8,7 +8,24 @@ export interface DiffStats {
   deletions: number
 }
 
+export interface FileChange {
+  path: string
+  action: string
+  diff: string | null
+  additions: number
+  deletions: number
+  canRevert: boolean
+}
+
 const FILE_HEADERS = ['diff ', 'index ', '--- ', '+++ ']
+
+// Drops the file headers so diffs of several operations can be concatenated.
+export function stripFileHeaders(diff: string | null): string {
+  if (!diff) return ''
+  const lines = diff.replace(/\r\n/g, '\n').split('\n')
+  const start = lines.findIndex((line) => line.startsWith('@@'))
+  return start === -1 ? '' : lines.slice(start).join('\n')
+}
 
 export function parseDiff(diff: string | null): DiffLine[] {
   if (!diff) return []

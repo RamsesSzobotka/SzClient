@@ -117,3 +117,16 @@ class WorkspaceChangeResponse(BaseModel):
     action: str
     diff: str | None
     created_at: datetime
+
+
+class WorkspaceChangeRevertRequest(BaseModel):
+    chat_id: str = Field(min_length=1, max_length=64)
+    path: str | None = Field(default=None, max_length=4096)
+
+
+class WorkspaceChangeKeepRequest(BaseModel):
+    chat_id: str = Field(min_length=1, max_length=64)
+
+
+class WorkspaceChangeActionResponse(BaseModel):
+    updated: int

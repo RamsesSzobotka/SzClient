@@ -14,12 +14,14 @@ from controllers.WorkspaceController import (
     get_files,
     get_tree,
     get_workspaces,
+    keep_changes,
     open_existing_workspace,
     raise_workspace_error,
     read_file,
     reconnect,
     remove_workspace,
     reveal,
+    revert_changes,
     search_files,
     select_active,
     write_file,
@@ -29,7 +31,10 @@ from core.db.models import User
 from core.security.auth import get_current_user
 from models.WorkspaceModel import (
     WorkspaceBrowseResponse,
+    WorkspaceChangeActionResponse,
+    WorkspaceChangeKeepRequest,
     WorkspaceChangeResponse,
+    WorkspaceChangeRevertRequest,
     WorkspaceCreate,
     WorkspaceDirectoryCreateRequest,
     WorkspaceFileContent,
@@ -339,6 +344,43 @@ def changes_endpoint(
         return get_changes(db, workspace_id, limit, chat_id)
     except WorkspaceNotFoundError as error:
         raise_workspace_error(error)
+
+
+@router.post(
+    "/{workspace_id}/changes/revert",
+    response_model=WorkspaceChangeActionResponse,
+)
+def revert_changes_endpoint(
+    workspace_id: str,
+    payload: WorkspaceChangeRevertRequest,
+    db: Session = Depends(get_db),
+) -> WorkspaceChangeActionResponse:
+    try:
+        updated = revert_changes(db, workspace_id, payload.chat_id, payload.path)
+    except (
+        WorkspaceNotFoundError,
+        WorkspaceFileNotFoundError,
+        WorkspacePathError,
+        WorkspaceFileError,
+    ) as error:
+        raise_workspace_error(error)
+    return WorkspaceChangeActionResponse(updated=updated)
+
+
+@router.post(
+    "/{workspace_id}/changes/keep",
+    response_model=WorkspaceChangeActionResponse,
+)
+def keep_changes_endpoint(
+    workspace_id: str,
+    payload: WorkspaceChangeKeepRequest,
+    db: Session = Depends(get_db),
+) -> WorkspaceChangeActionResponse:
+    try:
+        updated = keep_changes(db, workspace_id, payload.chat_id)
+    except (WorkspaceNotFoundError, WorkspacePathError) as error:
+        raise_workspace_error(error)
+    return WorkspaceChangeActionResponse(updated=updated)
 
 
 @router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)

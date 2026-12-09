@@ -80,6 +80,24 @@ export async function listWorkspaceChanges(
   )
 }
 
+export async function revertWorkspaceChange(
+  id: string,
+  chatId: string,
+  path?: string,
+): Promise<void> {
+  await apiRequest(`/workspaces/${encodeURIComponent(id)}/changes/revert`, {
+    method: 'POST',
+    body: JSON.stringify({ chat_id: chatId, ...(path !== undefined ? { path } : {}) }),
+  })
+}
+
+export async function keepWorkspaceChanges(id: string, chatId: string): Promise<void> {
+  await apiRequest(`/workspaces/${encodeURIComponent(id)}/changes/keep`, {
+    method: 'POST',
+    body: JSON.stringify({ chat_id: chatId }),
+  })
+}
+
 export async function browseDirectories(path?: string): Promise<WorkspaceBrowse> {
   const query = path ? `?${new URLSearchParams({ path }).toString()}` : ''
   return apiJson<WorkspaceBrowse>(`/workspaces/browse${query}`)

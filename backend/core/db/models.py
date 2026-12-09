@@ -228,6 +228,8 @@ class WorkspaceChange(Base):
     path: Mapped[str] = mapped_column(String(4096), nullable=False)
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     diff: Mapped[str | None] = mapped_column(Text, nullable=True)
+    before_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kept: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 

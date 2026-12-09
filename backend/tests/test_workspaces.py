@@ -505,3 +505,147 @@ def test_workspace_reveal_rejects_missing_workspace(client) -> None:
     response = client.post("/workspaces/does-not-exist/reveal")
 
     assert response.status_code == 404
+
+
+def _workspace_with_chat(client, root: Path) -> tuple[str, str]:
+    created = client.post("/workspaces", json={"name": "Project", "path": str(root)})
+    workspace_id = created.json()["id"]
+    with app.state.testing_session() as db:
+        user = db.query(User).first()
+        assert user is not None
+        chat = Chat(user_id=user.id, title="Chat")
+        db.add(chat)
+        db.commit()
+        chat_id = chat.id
+    return workspace_id, chat_id
+
+
+def test_workspace_change_records_before_content(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "notes.txt").write_text("original", encoding="utf-8")
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    with app.state.testing_session() as db:
+        write_workspace_file(db, workspace_id, "notes.txt", "updated", chat_id=chat_id)
+        write_workspace_file(db, workspace_id, "new.txt", "nuevo", chat_id=chat_id)
+
+    with app.state.testing_session() as db:
+        changes = db.query(WorkspaceChange).order_by(WorkspaceChange.id).all()
+        assert [change.before_content for change in changes] == ["original", None]
+        assert all(change.kept is False for change in changes)
+
+
+def test_revert_workspace_change_restores_file(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "notes.txt").write_text("original", encoding="utf-8")
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    with app.state.testing_session() as db:
+        write_workspace_file(db, workspace_id, "notes.txt", "second", chat_id=chat_id)
+        write_workspace_file(db, workspace_id, "notes.txt", "third", chat_id=chat_id)
+
+    response = client.post(
+        f"/workspaces/{workspace_id}/changes/revert",
+        json={"chat_id": chat_id, "path": "notes.txt"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["updated"] == 2
+    assert (root / "notes.txt").read_text(encoding="utf-8") == "original"
+    changes = client.get(
+        f"/workspaces/{workspace_id}/changes", params={"chat_id": chat_id}
+    )
+    assert changes.json() == []
+
+
+def test_revert_all_restores_every_file(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "a.txt").write_text("A", encoding="utf-8")
+    (root / "b.txt").write_text("B", encoding="utf-8")
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    with app.state.testing_session() as db:
+        write_workspace_file(db, workspace_id, "a.txt", "A2", chat_id=chat_id)
+        write_workspace_file(db, workspace_id, "b.txt", "B2", chat_id=chat_id)
+
+    response = client.post(
+        f"/workspaces/{workspace_id}/changes/revert",
+        json={"chat_id": chat_id},
+    )
+
+    assert response.status_code == 200
+    assert (root / "a.txt").read_text(encoding="utf-8") == "A"
+    assert (root / "b.txt").read_text(encoding="utf-8") == "B"
+    assert client.get(
+        f"/workspaces/{workspace_id}/changes", params={"chat_id": chat_id}
+    ).json() == []
+
+
+def test_revert_of_created_file_deletes_it(client, tmp_path: Path) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    with app.state.testing_session() as db:
+        write_workspace_file(db, workspace_id, "created.txt", "hola", chat_id=chat_id)
+
+    response = client.post(
+        f"/workspaces/{workspace_id}/changes/revert",
+        json={"chat_id": chat_id, "path": "created.txt"},
+    )
+
+    assert response.status_code == 200
+    assert not (root / "created.txt").exists()
+
+
+def test_keep_workspace_changes_hides_them_and_blocks_revert(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "notes.txt").write_text("original", encoding="utf-8")
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    with app.state.testing_session() as db:
+        write_workspace_file(db, workspace_id, "notes.txt", "updated", chat_id=chat_id)
+
+    kept = client.post(
+        f"/workspaces/{workspace_id}/changes/keep",
+        json={"chat_id": chat_id},
+    )
+    assert kept.status_code == 200
+    assert kept.json()["updated"] == 1
+    assert client.get(
+        f"/workspaces/{workspace_id}/changes", params={"chat_id": chat_id}
+    ).json() == []
+
+    reverted = client.post(
+        f"/workspaces/{workspace_id}/changes/revert",
+        json={"chat_id": chat_id},
+    )
+    assert reverted.status_code == 404
+    assert (root / "notes.txt").read_text(encoding="utf-8") == "updated"
+
+
+def test_revert_workspace_change_rejects_path_traversal(
+    client, tmp_path: Path
+) -> None:
+    _register(client)
+    root = tmp_path / "project"
+    root.mkdir()
+    workspace_id, chat_id = _workspace_with_chat(client, root)
+
+    response = client.post(
+        f"/workspaces/{workspace_id}/changes/revert",
+        json={"chat_id": chat_id, "path": "../outside.txt"},
+    )
+
+    assert response.status_code == 400

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { diffStats, parseDiff } from './diff.ts'
+import { diffStats, parseDiff, stripFileHeaders } from './diff.ts'
 
 const diff = [
   '--- a/src/App.tsx',
@@ -26,6 +26,11 @@ test('clasifica cabeceras, altas, bajas y contexto', () => {
 test('un diff nulo o vacío no produce líneas ni cambios', () => {
   assert.deepEqual(parseDiff(null), [])
   assert.deepEqual(diffStats(null), { additions: 0, deletions: 0 })
+})
+
+test('quita las cabeceras para concatenar diffs de varias operaciones', () => {
+  assert.equal(stripFileHeaders(diff), diff.split('\n').slice(2).join('\n'))
+  assert.equal(stripFileHeaders(null), '')
 })
 
 test('dentro de un hunk, el contenido que empieza por guiones o más es cambio', () => {

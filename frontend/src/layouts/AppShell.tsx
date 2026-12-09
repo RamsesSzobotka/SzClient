@@ -496,6 +496,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
         <ContextPanel
           chatId={chatId}
           liveTools={liveTools}
+          notifyContextRefresh={notifyContextRefresh}
           onOpenSettings={onOpenSettings}
           refreshToken={contextVersion}
           workspace={currentWorkspace}
