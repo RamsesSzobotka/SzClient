@@ -35,6 +35,7 @@ import {
   type LiveToolActivity,
   type LiveToolActivityMap,
 } from '../../hooks/liveToolActivity'
+import { useStickToBottom } from '../../hooks/useStickToBottom'
 
 interface ChatOutletContext {
   refreshChats: () => Promise<void>
@@ -378,7 +379,6 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const abortControllerRef = useRef<AbortController | null>(null)
   const pendingMessageCounterRef = useRef(0)
   const thinkingLengthRef = useRef<Record<string, number>>({})
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const agentDraftRequestRef = useRef(0)
 
   const messagesLoading = Boolean(chatId && loadedMessagesChatId !== chatId)
@@ -530,9 +530,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
     }
   }, [chatId, defaultAgentId])
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  const { ref: messagesScrollRef, onScroll: handleMessagesScroll } =
+    useStickToBottom<HTMLElement>(messages)
 
   useEffect(() => {
     if (!toast) return
@@ -839,6 +838,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
       <section
         aria-label="Mensajes de la conversación"
         className="mx-auto flex min-h-0 w-full max-w-[var(--ancho-composer)] flex-1 flex-col gap-6 overflow-y-auto py-6"
+        key={chatId ?? 'sin-chat'}
+        onScroll={handleMessagesScroll}
+        ref={messagesScrollRef}
       >
         {messagesLoading ? (
           <div className="grid flex-1 place-items-center text-sm text-muted" role="status">
@@ -869,7 +871,6 @@ function ChatPage({ chatId }: { chatId?: string }) {
             />
           ))
         )}
-        <div ref={messagesEndRef} />
       </section>
 
       <section className="relative mx-auto mb-6 w-full max-w-[var(--ancho-composer)] shrink-0">

@@ -9,6 +9,7 @@ import {
   type ChatMessage,
 } from '../../api/chat'
 import type { LiveToolActivity } from '../../hooks/liveToolActivity'
+import { useStickToBottom } from '../../hooks/useStickToBottom'
 import ThinkingTimeline, { ToolIcon } from '../../components/ThinkingTimeline'
 import Collapsible from './Collapsible'
 
@@ -193,6 +194,9 @@ export default function SubagentDialog({
     }
   }, [chatId, run.id, currentRun.status])
 
+  const { ref: transcriptRef, onScroll: handleTranscriptScroll } =
+    useStickToBottom<HTMLDivElement>(currentRun)
+
   const toolMessages = (messages ?? []).filter(
     (message) =>
       message.role === 'tool' && message.metadata_json.agent_run_id === run.id,
@@ -244,7 +248,11 @@ export default function SubagentDialog({
           </svg>
         </button>
       </header>
-      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
+      <div
+        className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4"
+        onScroll={handleTranscriptScroll}
+        ref={transcriptRef}
+      >
         {loadError && (
           <p className="text-[11px] leading-relaxed text-danger" role="alert">
             {loadError}
