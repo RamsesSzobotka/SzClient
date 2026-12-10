@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from typing import Any
 
@@ -26,11 +27,18 @@ def respond(message: dict[str, Any]) -> None:
                         "properties": {"text": {"type": "string"}},
                         "required": ["text"],
                     },
-                }
+                },
+                {
+                    "name": "crash",
+                    "description": "Termina el proceso sin responder.",
+                    "inputSchema": {"type": "object", "properties": {}},
+                },
             ]
         }
     elif method == "tools/call":
         params = message.get("params", {})
+        if params.get("name") == "crash":
+            os._exit(1)
         arguments = params.get("arguments", {})
         result = {
             "content": [{"type": "text", "text": arguments.get("text", "")}],

@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 
 from core.db.models import Agent, AgentRun, Chat, Message, utc_now
 from providers.base import ProviderToolCall
@@ -16,7 +17,9 @@ MAX_DELEGATION_ROUNDS = 3
 MAX_TOOL_CALL_ROUNDS = 40
 
 
-def get_agent_for_run(db: Session, agent_id: str) -> tuple[Agent, str, list[str]]:
+def get_agent_for_run(
+    db: Session, agent_id: str
+) -> tuple[Agent, str, list[str], list[str]]:
     agent = db.get(Agent, agent_id)
     if agent is None or not agent.enabled:
         raise AgentRunValidationError("El agente no existe o está deshabilitado.")
@@ -26,10 +29,18 @@ def get_agent_for_run(db: Session, agent_id: str) -> tuple[Agent, str, list[str]
     profile = AgentService.serialize_agent(db, agent)
     if not profile.system_prompt:
         raise AgentRunValidationError("El agente no tiene un system prompt disponible.")
-    return agent, profile.system_prompt, AgentService.effective_tools(db, agent)
+    return (
+        agent,
+        profile.system_prompt,
+        AgentService.effective_tools(db, agent),
+        AgentService.effective_mcp(db, agent),
+    )
 
 
-def provider_tool_definitions(allowed_tools: list[str]) -> list[dict[str, object]]:
+def provider_tool_definitions(
+    allowed_tools: list[str],
+    mcp_definitions: Sequence[dict[str, object]] = (),
+) -> list[dict[str, object]]:
     definitions: list[dict[str, object]] = []
     for name in allowed_tools:
         spec = TOOLS.get(name)
@@ -45,6 +56,7 @@ def provider_tool_definitions(allowed_tools: list[str]) -> list[dict[str, object
                 },
             }
         )
+    definitions.extend(mcp_definitions)
     return definitions
 
 

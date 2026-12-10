@@ -8,6 +8,7 @@ import {
   proposeAgent,
   updateAgent,
   type AgentSummary,
+  type McpServerSummary,
   type ToolSummary,
 } from '../../api/agents'
 import { listModels } from '../../api/models'
@@ -35,6 +36,7 @@ function specializedAgents(agents: AgentSummary[]): AgentSummary[] {
 export default function AgentSettings() {
   const [agents, setAgents] = useState<AgentSummary[]>([])
   const [tools, setTools] = useState<ToolSummary[]>([])
+  const [mcpServers, setMcpServers] = useState<McpServerSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -53,6 +55,7 @@ export default function AgentSettings() {
         if (!active) return
         setAgents(specializedAgents(loadedAgents))
         setTools(permissions.tools)
+        setMcpServers(permissions.mcp_servers)
       })
       .catch((loadError: unknown) => {
         if (active) setError(errorMessage(loadError))
@@ -295,6 +298,7 @@ export default function AgentSettings() {
         <>
           <AgentConfigForm
             disabled={saving}
+            mcpServers={mcpServers}
             onChange={setConfig}
             tools={tools}
             value={config}

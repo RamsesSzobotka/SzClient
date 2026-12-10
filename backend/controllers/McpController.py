@@ -8,6 +8,7 @@ from models.McpModel import (
     parse_mcp_server,
     validate_server_name,
 )
+from services.McpClientService import mcp_manager
 from services.McpConfigService import (
     McpConfigConflictError,
     McpConfigIOError,
@@ -45,38 +46,47 @@ def _parse_server(
         _raise_mcp_error(error)
 
 
-def list_mcp_servers() -> list[dict[str, Any]]:
+def _with_state(record: dict[str, Any]) -> dict[str, Any]:
+    return {**record, **mcp_manager.state(record["name"])}
+
+
+async def list_mcp_servers() -> list[dict[str, Any]]:
+    await mcp_manager.reconcile()
     try:
-        return list_mcp_server_records()
+        return [_with_state(record) for record in list_mcp_server_records()]
     except (McpConfigValidationError, McpConfigIOError) as error:
         _raise_mcp_error(error)
 
 
-def create_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
+async def create_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
     server = _parse_server(name, data)
     try:
-        return create_mcp_server_record(name, server)
+        record = create_mcp_server_record(name, server)
     except (
         McpConfigConflictError,
         McpConfigIOError,
         McpConfigValidationError,
     ) as error:
         _raise_mcp_error(error)
+    await mcp_manager.reconcile()
+    return _with_state(record)
 
 
-def update_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
+async def update_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
     server = _parse_server(name, data)
     try:
-        return update_mcp_server_record(name, server)
+        record = update_mcp_server_record(name, server)
     except (
         McpConfigIOError,
         McpConfigNotFoundError,
         McpConfigValidationError,
     ) as error:
         _raise_mcp_error(error)
+    await mcp_manager.reconcile()
+    return _with_state(record)
 
 
-def delete_mcp_server(name: str) -> None:
+async def delete_mcp_server(name: str) -> None:
     try:
         delete_mcp_server_record(name)
     except (
@@ -85,3 +95,4 @@ def delete_mcp_server(name: str) -> None:
         McpConfigValidationError,
     ) as error:
         _raise_mcp_error(error)
+    await mcp_manager.reconcile()

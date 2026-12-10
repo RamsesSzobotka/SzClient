@@ -73,9 +73,17 @@ class McpServerUpdateRequest(BaseModel):
     server: dict[str, Any]
 
 
+class McpServerTool(BaseModel):
+    name: str
+    description: str
+
+
 class McpServerResponse(BaseModel):
     name: str
     server: dict[str, Any]
+    status: Literal["connected", "connecting", "disabled", "error"] = "disabled"
+    error: str | None = None
+    tools: list[McpServerTool] = Field(default_factory=list)
 
 
 def validate_server_name(name: str) -> str:

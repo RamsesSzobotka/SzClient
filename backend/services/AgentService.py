@@ -30,8 +30,10 @@ from models.AgentModel import (
     AgentResponse,
     AgentSummary,
     AgentUpdate,
+    McpServerSummary,
     ToolSummary,
 )
+from services import McpConfigService
 from services.ChatService import get_user_chat
 from services.ToolCatalog import TOOLS
 from sqlalchemy import select
@@ -92,6 +94,27 @@ def validate_allowed_tools(agent_type: str, tools: list[str]) -> None:
         raise AgentValidationError(
             "Un subagente no puede administrar agentes ni delegar tareas."
         )
+
+
+def validate_allowed_mcp(agent_type: str, servers: list[str]) -> None:
+    if "*" in servers:
+        if agent_type != "main":
+            raise AgentValidationError(
+                "Solo los agentes principales pueden usar todos los servidores MCP ('*')."
+            )
+        return
+    try:
+        configured = {
+            item["name"] for item in McpConfigService.list_mcp_servers()
+        }
+    except McpConfigService.McpConfigError:
+        configured = None
+    if configured is not None:
+        unknown = sorted(name for name in servers if name not in configured)
+        if unknown:
+            raise AgentValidationError(
+                f"Servidores MCP no configurados: {', '.join(unknown)}."
+            )
 
 
 def _prompts_root() -> Path:
@@ -164,16 +187,25 @@ def _allowed_tools(db: Session, agent: Agent) -> list[str]:
     return list(config.allowed_tools) if config is not None else []
 
 
+def _allowed_mcp(db: Session, agent: Agent) -> list[str]:
+    config = _config(db, agent.id)
+    return list(config.allowed_mcp) if config is not None else []
+
+
+def _is_read_only_agent(agent: Agent) -> bool:
+    return agent.agent_type == "main" and (
+        agent.name.casefold() == "plan"
+        or agent.prompt_path == "mainAgents/plan.md"
+    )
+
+
 def effective_tools(db: Session, agent: Agent) -> list[str]:
     allowed = _allowed_tools(db, agent)
     if "*" in allowed:
         allowed = sorted(ALLOWED_TOOLS)
     if agent.agent_type == "specialized":
         allowed = [name for name in allowed if name not in SUBAGENT_FORBIDDEN_TOOLS]
-    if agent.agent_type == "main" and (
-        agent.name.casefold() == "plan"
-        or agent.prompt_path == "mainAgents/plan.md"
-    ):
+    if _is_read_only_agent(agent):
         read_only_tools = {
             "list_files",
             "read_file",
@@ -186,6 +218,20 @@ def effective_tools(db: Session, agent: Agent) -> list[str]:
             "get_execution_result",
         }
         allowed = [name for name in allowed if name in read_only_tools]
+    return allowed
+
+
+def effective_mcp(db: Session, agent: Agent) -> list[str]:
+    allowed = _allowed_mcp(db, agent)
+    if "*" in allowed:
+        try:
+            allowed = sorted(
+                item["name"] for item in McpConfigService.list_mcp_servers()
+            )
+        except McpConfigService.McpConfigError:
+            allowed = []
+    if _is_read_only_agent(agent):
+        return []
     return allowed
 
 
@@ -270,25 +316,49 @@ def list_permissions(db: Session) -> list[AgentPermissionResponse]:
     return permissions
 
 
+def list_mcp_servers_for_permissions() -> list[McpServerSummary]:
+    try:
+        records = McpConfigService.list_mcp_servers()
+    except McpConfigService.McpConfigError:
+        return []
+    return [
+        McpServerSummary(
+            name=record["name"],
+            type=record["server"]["type"],
+            disabled=bool(record["server"].get("disabled", False)),
+        )
+        for record in records
+    ]
+
+
 def update_permissions(
     db: Session, agent_id: str, payload: AgentPermissionsUpdate
 ) -> AgentPermissionsChange:
     agent = _require_agent(db, agent_id)
     current = _allowed_tools(db, agent)
-    agent = update_agent(db, agent.id, AgentUpdate(allowed_tools=payload.allowed_tools))
+    current_mcp = _allowed_mcp(db, agent)
+    changes: dict[str, object] = {"allowed_tools": payload.allowed_tools}
+    if payload.allowed_mcp is not None:
+        changes["allowed_mcp"] = payload.allowed_mcp
+    agent = update_agent(db, agent.id, AgentUpdate(**changes))
     allowed = _allowed_tools(db, agent)
+    allowed_mcp = _allowed_mcp(db, agent)
     return AgentPermissionsChange(
         agent_id=agent.id,
         name=agent.name,
         agent_type=agent.agent_type,
         allowed_tools=allowed,
+        allowed_mcp=allowed_mcp,
         added=sorted(set(allowed) - set(current)),
         removed=sorted(set(current) - set(allowed)),
+        added_mcp=sorted(set(allowed_mcp) - set(current_mcp)),
+        removed_mcp=sorted(set(current_mcp) - set(allowed_mcp)),
     )
 
 
 def create_agent(db: Session, payload: AgentCreate) -> Agent:
     validate_allowed_tools(payload.agent_type, payload.allowed_tools)
+    validate_allowed_mcp(payload.agent_type, payload.allowed_mcp)
     _ensure_name_free(db, payload.name)
     agent_id = str(uuid4())
     agent = Agent(
@@ -331,6 +401,9 @@ def _prepare_update(
     if allowed_tools is None:
         allowed_tools = _allowed_tools(db, agent)
     validate_allowed_tools(agent_type, list(allowed_tools))
+    allowed_mcp = fields.get("allowed_mcp")
+    if "allowed_mcp" in fields:
+        validate_allowed_mcp(agent_type, list(allowed_mcp or []))
     return fields
 
 
@@ -347,7 +420,7 @@ def update_agent(db: Session, agent_id: str, payload: AgentUpdate) -> Agent:
     if "allowed_tools" in fields:
         config.allowed_tools = fields["allowed_tools"]
     if "allowed_mcp" in fields:
-        config.allowed_mcp = fields["allowed_mcp"]
+        config.allowed_mcp = fields["allowed_mcp"] or []
     if "system_prompt" in fields:
         _write_prompt(agent, str(fields["system_prompt"]))
     agent.updated_at = utc_now()

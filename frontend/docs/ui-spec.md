@@ -242,7 +242,7 @@ Dos filas dentro de la misma caja:
 |---|---|
 | Proyecto | Nombre, ruta, estado y acciones de icono para abrir la carpeta o gestionar |
 | Archivos cambiados | Cambios del chat actual agrupados por archivo, con `+n −n` y **Deshacer** por archivo; clic abre el diff |
-| MCP | Servidores con punto; habilitado en `--accent-strong` |
+| MCP | Servidores con punto de estado y etiqueta: conectado, conectando, deshabilitado o error; al conectar muestra el número de herramientas |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
 Los títulos van en 13px mayúsculas. Cada sección es un acordeón: clic en el título la expande o
@@ -303,17 +303,17 @@ determina la URL del proveedor y conserva la credencial cifrada.
 
 ### 5.7.1 Pestaña MCP
 
-La implementación actual lista las definiciones y su estado habilitado/deshabilitado. Los estados de
-conexión (`connected`, `connecting`, `error`) y el número de herramientas quedan pendientes de SZ-24.
+La lista muestra el estado real de cada servidor (`connected`, `connecting`, `disabled`, `error`) y,
+cuando está conectado, cuántas herramientas expone. Un servidor en `error` muestra el motivo en una
+línea bajo su nombre.
 
-- Cada fila: nombre, tipo (`local` o `remote`), estado habilitado/deshabilitado y acciones.
+- Cada fila: nombre, tipo (`local` o `remote`), estado de conexión y número de herramientas.
 - Alta y edición mediante una definición JSON validada por el backend. Las variables de entorno y
   cabeceras sensibles se referencian como `{env:NOMBRE}`, nunca con el valor.
-- **Probar conexión** y consultar herramientas quedan pendientes de SZ-24.
+- El estado se actualiza al abrir la pestaña y después de cada alta, edición o eliminación.
 - **Eliminar** el servidor; para activarlo o desactivarlo se edita `disabled` en la definición.
 - Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
-- Un servidor en `error` muestra el motivo en una línea bajo su nombre.
 
 ### 5.7.2 Pestaña Agentes
 
@@ -336,6 +336,9 @@ principales no se editan aquí.
   selección no coincide con ninguno se muestra **Personalizado**.
 - Solo se listan las acciones disponibles para subagentes (`available_to_subagents`). Las que
   requieren aprobación se marcan con una nota.
+- **Herramientas MCP:** bajo los permisos, una casilla por servidor configurado con su tipo y estado;
+  si no hay servidores, se muestra un texto breve. Los servidores deshabilitados se pueden marcar
+  igualmente para cuando se activen.
 - Estados de carga, error y vacío en español. El listado se actualiza al volver de una edición o alta.
 
 `Esc` cierra y el foco vuelve al elemento que lo abrió.

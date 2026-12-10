@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -51,12 +52,14 @@ def test_mcp_servers_require_authentication_and_support_crud(
             "name": "local-test",
             "server": {
                 "type": "local",
-                "command": ["python", "tests/fixtures/mcp_test_server.py"],
+                "command": [sys.executable, "tests/fixtures/mcp_test_server.py"],
             },
         },
     )
     assert created.status_code == 201
     assert created.json()["server"]["disabled"] is False
+    assert created.json()["status"] == "connected"
+    assert created.json()["tools"][0]["name"] == "local-test_echo"
 
     duplicate = client.post(
         "/mcp/servers",
@@ -82,6 +85,8 @@ def test_mcp_servers_require_authentication_and_support_crud(
     )
     assert updated.status_code == 200
     assert updated.json()["server"]["type"] == "remote"
+    assert updated.json()["status"] == "disabled"
+    assert updated.json()["tools"] == []
 
     stored = json.loads(mcp_config_path.read_text(encoding="utf-8"))
     assert stored["mcp"]["timeout"] == {"startup": 1000}
@@ -178,3 +183,64 @@ def test_mcp_api_reloads_valid_external_changes(
 
     assert response.status_code == 200
     assert response.json()[0]["name"] == "external"
+
+def test_agent_permissions_include_and_validate_mcp_servers(
+    client, mcp_config_path: Path
+) -> None:
+    _register(client)
+    server = client.post(
+        "/mcp/servers",
+        json={
+            "name": "local-test",
+            "server": {
+                "type": "local",
+                "command": [sys.executable, "tests/fixtures/mcp_test_server.py"],
+                "disabled": True,
+            },
+        },
+    )
+    assert server.status_code == 201
+
+    agent = client.post(
+        "/agents",
+        json={
+            "name": "Lector MCP",
+            "description": "Consulta el servidor MCP",
+            "specialty": None,
+            "system_prompt": "Read from MCP.",
+            "allowed_tools": [],
+            "allowed_mcp": ["local-test"],
+            "agent_type": "specialized",
+            "enabled": True,
+        },
+    )
+    assert agent.status_code == 201, agent.text
+    agent_id = agent.json()["id"]
+
+    permissions = client.get("/agent-permissions")
+    assert permissions.status_code == 200
+    assert [item["name"] for item in permissions.json()["mcp_servers"]] == [
+        "local-test"
+    ]
+
+    updated = client.put(
+        f"/agents/{agent_id}/permissions",
+        json={"allowed_tools": [], "allowed_mcp": ["local-test"]},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["allowed_mcp"] == ["local-test"]
+    assert body["added_mcp"] == []
+    assert body["removed_mcp"] == []
+
+    unknown = client.put(
+        f"/agents/{agent_id}/permissions",
+        json={"allowed_tools": [], "allowed_mcp": ["missing"]},
+    )
+    assert unknown.status_code == 422
+
+    wildcard = client.put(
+        f"/agents/{agent_id}/permissions",
+        json={"allowed_tools": [], "allowed_mcp": ["*"]},
+    )
+    assert wildcard.status_code == 422

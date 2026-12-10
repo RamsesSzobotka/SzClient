@@ -9,6 +9,7 @@ import {
   listAgents,
   type AgentSummary,
   type AgentType,
+  type McpServerSummary,
   type ToolSummary,
 } from '../../api/agents'
 import {
@@ -370,6 +371,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
   const [agentTools, setAgentTools] = useState<ToolSummary[]>([])
+  const [agentMcpServers, setAgentMcpServers] = useState<McpServerSummary[]>([])
   const [agentDraft, setAgentDraft] = useState<AgentConfigValue | null>(null)
   const [agentDraftType, setAgentDraftType] = useState<AgentType>('specialized')
   const [agentDetailsOpen, setAgentDetailsOpen] = useState(false)
@@ -486,11 +488,17 @@ function ChatPage({ chatId }: { chatId?: string }) {
       })
     void listAgentPermissions()
       .then((permissions) => {
-        if (active) setAgentTools(permissions.tools)
+        if (active) {
+          setAgentTools(permissions.tools)
+          setAgentMcpServers(permissions.mcp_servers)
+        }
       })
       .catch(() => {
         // El catálogo solo ayuda a editar permisos; la aprobación sigue disponible.
-        if (active) setAgentTools([])
+        if (active) {
+          setAgentTools([])
+          setAgentMcpServers([])
+        }
       })
     return () => {
       active = false
@@ -923,6 +931,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
                     >
                       {agentDraft ? (
                         <AgentConfigForm
+                          mcpServers={agentMcpServers}
                           onChange={setAgentDraft}
                           tools={agentTools}
                           value={agentDraft}

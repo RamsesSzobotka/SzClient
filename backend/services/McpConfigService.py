@@ -104,6 +104,12 @@ class McpConfigStore:
         self._lock = RLock()
         self._snapshot: tuple[str, int | None, dict[str, Any]] | None = None
 
+    def get_timeouts(self) -> dict[str, int]:
+        with self._lock:
+            config = self._load_locked()
+            timeout = config["mcp"].get("timeout") or {}
+            return {key: value for key, value in timeout.items() if value is not None}
+
     def list_servers(self) -> list[dict[str, Any]]:
         with self._lock:
             config = self._load_locked()
@@ -210,6 +216,10 @@ mcp_config_store = McpConfigStore(CONFIG_PATH)
 
 def list_mcp_servers() -> list[dict[str, Any]]:
     return mcp_config_store.list_servers()
+
+
+def get_mcp_timeouts() -> dict[str, int]:
+    return mcp_config_store.get_timeouts()
 
 
 def create_mcp_server(

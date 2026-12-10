@@ -12,7 +12,7 @@ import {
 } from '../../api/workspaces'
 import { diffStats, stripFileHeaders, type FileChange } from '../../lib/diff'
 import type { LiveToolActivityMap } from '../../hooks/liveToolActivity'
-import type { McpServerDefinition } from '../../types/Mcp'
+import type { McpServerDefinition, McpServerStatus } from '../../types/Mcp'
 import Collapsible from './Collapsible'
 import DiffDialog from './DiffDialog'
 import SubagentDialog from './SubagentDialog'
@@ -36,6 +36,27 @@ const CHANGE_ACTION_LABELS: Record<string, string> = {
   edit: 'Edición',
   delete: 'Eliminación',
   create_directory: 'Carpeta creada',
+}
+
+const MCP_STATUS_LABELS: Record<McpServerStatus, string> = {
+  connected: 'Conectado',
+  connecting: 'Conectando',
+  disabled: 'Deshabilitado',
+  error: 'Error',
+}
+
+const MCP_STATUS_CLASSES: Record<McpServerStatus, string> = {
+  connected: 'text-accent-strong',
+  connecting: 'text-warn',
+  disabled: 'text-muted',
+  error: 'text-danger',
+}
+
+const MCP_STATUS_DOTS: Record<McpServerStatus, string> = {
+  connected: 'bg-accent-strong',
+  connecting: 'bg-warn',
+  disabled: 'bg-muted/40',
+  error: 'bg-danger',
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -536,15 +557,28 @@ export default function ContextPanel({
           ) : (
             <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
               {servers.map((server) => (
-                <li className="flex items-center gap-2 text-xs text-muted" key={server.name}>
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      server.server.disabled ? 'bg-muted/40' : 'bg-accent-strong'
-                    }`}
-                  />
-                  <span className="truncate" title={server.name}>
-                    {server.name}
+                <li className="grid gap-0.5" key={server.name}>
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${MCP_STATUS_DOTS[server.status]}`}
+                    />
+                    <span className="truncate text-xs text-text" title={server.name}>
+                      {server.name}
+                    </span>
+                    <span
+                      className={`ml-auto shrink-0 text-[10px] ${MCP_STATUS_CLASSES[server.status]}`}
+                    >
+                      {MCP_STATUS_LABELS[server.status]}
+                    </span>
                   </span>
+                  {(server.status === 'connected' || server.error) && (
+                    <span
+                      className={`truncate pl-3.5 text-[10px] ${server.error ? 'text-danger' : 'text-muted'}`}
+                      title={server.error ?? undefined}
+                    >
+                      {server.error ?? `${server.tools.length} herramientas`}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

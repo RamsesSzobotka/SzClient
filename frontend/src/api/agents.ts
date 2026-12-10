@@ -47,9 +47,16 @@ export interface AgentPermissionEntry {
   allowed_mcp: string[]
 }
 
+export interface McpServerSummary {
+  name: string
+  type: 'local' | 'remote'
+  disabled: boolean
+}
+
 export interface AgentPermissionsResponse {
   agents: AgentPermissionEntry[]
   tools: ToolSummary[]
+  mcp_servers: McpServerSummary[]
 }
 
 export async function listAgents(): Promise<AgentSummary[]> {

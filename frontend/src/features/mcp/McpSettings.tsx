@@ -6,7 +6,21 @@ import {
   listMcpServers,
   updateMcpServer,
 } from '../../api/mcp'
-import type { McpServerDefinition } from '../../types/Mcp'
+import type { McpServerDefinition, McpServerStatus } from '../../types/Mcp'
+
+const STATUS_LABELS: Record<McpServerStatus, string> = {
+  connected: 'Conectado',
+  connecting: 'Conectando…',
+  disabled: 'Deshabilitado',
+  error: 'Error',
+}
+
+const STATUS_CLASSES: Record<McpServerStatus, string> = {
+  connected: 'text-accent-strong',
+  connecting: 'text-warn',
+  disabled: 'text-muted',
+  error: 'text-danger',
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Ocurrió un error inesperado.'
@@ -24,6 +38,8 @@ export default function McpSettings() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const selectedServer =
+    servers.find((server) => server.name === selectedName) ?? null
 
   useEffect(() => {
     let active = true
@@ -143,8 +159,17 @@ export default function McpSettings() {
                   <span className="mt-1 block text-xs text-muted">
                     {server.server.type === 'local' ? 'Local · stdio' : 'Remoto · HTTP'}
                     {' · '}
-                    {server.server.disabled ? 'Deshabilitado' : 'Habilitado'}
+                    <span className={STATUS_CLASSES[server.status]}>
+                      {STATUS_LABELS[server.status]}
+                    </span>
+                    {server.status === 'connected' &&
+                      ` · ${server.tools.length} herramientas`}
                   </span>
+                  {server.error && (
+                    <span className="mt-1 block text-[11px] leading-snug text-danger">
+                      {server.error}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -177,6 +202,11 @@ export default function McpSettings() {
           Los valores sensibles deben usar referencias como <code>{'{env:MCP_TOKEN}'}</code>.
           Guarda los valores reales en el <code>.env</code> del backend.
         </p>
+        {selectedServer?.error && (
+          <p className="rounded border border-danger/40 bg-toast-error-bg px-3 py-2 text-xs text-toast-error-text">
+            {selectedServer.error}
+          </p>
+        )}
         {error && (
           <p className="rounded border border-danger/40 bg-toast-error-bg px-3 py-2 text-sm text-toast-error-text">
             {error}

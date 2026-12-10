@@ -376,6 +376,29 @@ def _effective_agent_tools(chat: Chat, allowed_tools: list[str]) -> list[str]:
     return [name for name in allowed_tools if name != "search_documents"]
 
 
+def _permitted_tool_names(
+    allowed_tools: list[str], mcp_definitions: Sequence[dict[str, object]]
+) -> list[str]:
+    names = list(allowed_tools)
+    for definition in mcp_definitions:
+        function = definition.get("function")
+        if isinstance(function, dict) and isinstance(function.get("name"), str):
+            names.append(function["name"])
+    return names
+
+
+async def _mcp_tool_definitions(
+    allowed_mcp: list[str],
+) -> list[dict[str, object]]:
+    from services.McpClientService import mcp_manager
+
+    try:
+        return await mcp_manager.tool_definitions(allowed_mcp)
+    except Exception:
+        logger.exception("Could not load MCP tool definitions")
+        return []
+
+
 def interrupt_stale_streaming_messages(db: Session) -> int:
     result = db.execute(
         update(Message)
@@ -846,8 +869,8 @@ async def _stream_agent_assistant(
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     try:
-        agent, system_prompt, allowed_tools = AgentRunService.get_agent_for_run(
-            db, payload.agent_id or ""
+        agent, system_prompt, allowed_tools, allowed_mcp = (
+            AgentRunService.get_agent_for_run(db, payload.agent_id or "")
         )
         allowed_tools = _effective_agent_tools(chat, allowed_tools)
         if agent.agent_type != "main":
@@ -906,7 +929,11 @@ async def _stream_agent_assistant(
                 *_history_messages(history),
             ]
         )
-        tool_definitions = AgentRunService.provider_tool_definitions(allowed_tools)
+        mcp_definitions = await _mcp_tool_definitions(allowed_mcp)
+        tool_definitions = AgentRunService.provider_tool_definitions(
+            allowed_tools, mcp_definitions
+        )
+        permitted_tools = _permitted_tool_names(allowed_tools, mcp_definitions)
         delegation_state = {"rounds": 0}
         usage_stats: dict[str, int | None] = {
             "prompt_tokens": None,
@@ -924,7 +951,8 @@ async def _stream_agent_assistant(
             agent=agent,
             run=run,
             system_prompt=system_prompt,
-            allowed_tools=allowed_tools,
+            allowed_tools=permitted_tools,
+            allowed_mcp=allowed_mcp,
             messages=messages,
             tool_definitions=tool_definitions,
             is_disconnected=is_disconnected,
@@ -1072,6 +1100,7 @@ async def _run_agent_loop(
     allowed_tools: list[str],
     messages: list[ProviderMessage],
     tool_definitions: list[dict[str, object]],
+    allowed_mcp: list[str] | None = None,
     is_disconnected: Callable[[], Awaitable[bool]],
     delegation_state: dict[str, int],
     usage_stats: dict[str, int | None],
@@ -1096,6 +1125,13 @@ async def _run_agent_loop(
     thinking: list[str] = []
     last_persist = 0.0
     last_length = 0
+    mcp_tools: set[str] = set()
+    for definition in tool_definitions:
+        function = definition.get("function")
+        if isinstance(function, dict):
+            tool_name = function.get("name")
+            if isinstance(tool_name, str) and tool_name not in TOOLS:
+                mcp_tools.add(tool_name)
     for round_index in range(AgentRunService.MAX_TOOL_CALL_ROUNDS):
         partial_calls: dict[int, dict[str, str]] = {}
         round_content = ""
@@ -1230,6 +1266,8 @@ async def _run_agent_loop(
                         is_disconnected=is_disconnected,
                         delegation_state=delegation_state,
                         outcome=outcome,
+                        mcp_tools=mcp_tools,
+                        allowed_mcp=allowed_mcp,
                     ):
                         yield event
                     result = outcome.get("result")
@@ -1299,6 +1337,8 @@ async def _run_agent_loop(
 
     result_text = "".join(output)
     finish_agent_run(db, run, "completed", result_text)
+
+
 async def _execute_agent_tool(
     *,
     db: Session,
@@ -1316,6 +1356,8 @@ async def _execute_agent_tool(
     is_disconnected: Callable[[], Awaitable[bool]],
     delegation_state: dict[str, int],
     outcome: dict[str, object],
+    mcp_tools: set[str] | None = None,
+    allowed_mcp: list[str] | None = None,
 ) -> AsyncIterator[str]:
     from core.db.models import AgentAuthorizationRequest, AuthorizationRequest
     from models.AgentModel import AgentCreate, AgentProposalRequest, AgentUpdate
@@ -1348,6 +1390,26 @@ async def _execute_agent_tool(
         outcome["result"] = result
         outcome["status"] = "denied"
         return
+    if name not in TOOLS:
+        if mcp_tools is None or name not in mcp_tools:
+            outcome["result"] = {
+                "status": "error",
+                "message": "La herramienta MCP no está disponible.",
+            }
+            outcome["status"] = "error"
+            return
+        from services.McpClientService import mcp_manager
+
+        try:
+            status, payload = await mcp_manager.call_tool(
+                allowed_mcp, name, arguments
+            )
+        except Exception as error:
+            status = "error"
+            payload = {"status": "error", "message": str(error)}
+        outcome["result"] = payload
+        outcome["status"] = status
+        return
     if name == "delegate_task":
         delegation_state["rounds"] += 1
         if delegation_state["rounds"] > AgentRunService.MAX_DELEGATION_ROUNDS:
@@ -1372,14 +1434,16 @@ async def _execute_agent_tool(
             raise AgentRunService.AgentRunValidationError(
                 "El contexto de la delegación debe ser texto."
             )
-        child, child_prompt, child_tools = AgentRunService.get_agent_for_run(
-            db, agent_id
+        child, child_prompt, child_tools, child_mcp = (
+            AgentRunService.get_agent_for_run(db, agent_id)
         )
         if child.agent_type != "specialized":
             raise AgentRunService.AgentRunValidationError(
                 "Solo se pueden delegar tareas a agentes especializados."
             )
         child_tools = _effective_agent_tools(chat, child_tools)
+        child_mcp_definitions = await _mcp_tool_definitions(child_mcp)
+        child_permitted = _permitted_tool_names(child_tools, child_mcp_definitions)
         child_run = AgentRunService.create_agent_run(
             db, chat, child, task, parent_run_id=run.id
         )
@@ -1414,9 +1478,12 @@ async def _execute_agent_tool(
                 agent=child,
                 run=child_run,
                 system_prompt=child_prompt,
-                allowed_tools=child_tools,
+                allowed_tools=child_permitted,
+                allowed_mcp=child_mcp,
                 messages=child_messages,
-                tool_definitions=AgentRunService.provider_tool_definitions(child_tools),
+                tool_definitions=AgentRunService.provider_tool_definitions(
+                    child_tools, child_mcp_definitions
+                ),
                 is_disconnected=is_disconnected,
                 delegation_state=delegation_state,
                 usage_stats={"prompt_tokens": None, "completion_tokens": None},

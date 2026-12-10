@@ -22,10 +22,10 @@ router = APIRouter(prefix="/mcp/servers", tags=["mcp"])
 
 
 @router.get("", response_model=list[McpServerResponse])
-def list_mcp_servers_endpoint(
+async def list_mcp_servers_endpoint(
     _user: User = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
-    return list_mcp_servers()
+    return await list_mcp_servers()
 
 
 @router.post(
@@ -33,26 +33,26 @@ def list_mcp_servers_endpoint(
     response_model=McpServerResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_mcp_server_endpoint(
+async def create_mcp_server_endpoint(
     payload: McpServerUpsertRequest,
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return create_mcp_server(payload.name, payload.server)
+    return await create_mcp_server(payload.name, payload.server)
 
 
 @router.put("/{name}", response_model=McpServerResponse)
-def update_mcp_server_endpoint(
+async def update_mcp_server_endpoint(
     name: str = Path(pattern=_SERVER_NAME_PATTERN),
     payload: McpServerUpdateRequest = ...,
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return update_mcp_server(name, payload.server)
+    return await update_mcp_server(name, payload.server)
 
 
 @router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_mcp_server_endpoint(
+async def delete_mcp_server_endpoint(
     name: str = Path(pattern=_SERVER_NAME_PATTERN),
     _user: User = Depends(get_current_user),
 ) -> Response:
-    delete_mcp_server(name)
+    await delete_mcp_server(name)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
