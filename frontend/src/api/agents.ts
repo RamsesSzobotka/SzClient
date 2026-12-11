@@ -9,7 +9,7 @@ export interface AgentSummary {
   specialty: string | null
   agent_type: AgentType
   allowed_tools: string[]
-  allowed_mcp: string[]
+  use_mcp: boolean
   enabled: boolean
   created_at: string
   updated_at: string
@@ -25,7 +25,7 @@ export interface AgentCreatePayload {
   specialty: string | null
   system_prompt: string
   allowed_tools: string[]
-  allowed_mcp: string[]
+  use_mcp: boolean
   enabled: boolean
   agent_type: AgentType
 }
@@ -44,19 +44,12 @@ export interface AgentPermissionEntry {
   agent_type: AgentType
   enabled: boolean
   allowed_tools: string[]
-  allowed_mcp: string[]
-}
-
-export interface McpServerSummary {
-  name: string
-  type: 'local' | 'remote'
-  disabled: boolean
+  use_mcp: boolean
 }
 
 export interface AgentPermissionsResponse {
   agents: AgentPermissionEntry[]
   tools: ToolSummary[]
-  mcp_servers: McpServerSummary[]
 }
 
 export async function listAgents(): Promise<AgentSummary[]> {

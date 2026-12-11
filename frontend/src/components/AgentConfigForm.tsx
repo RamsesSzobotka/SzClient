@@ -1,4 +1,4 @@
-import type { McpServerSummary, ToolSummary } from '../api/agents'
+import type { ToolSummary } from '../api/agents'
 import { mergeAgentConfig, type AgentConfigPatch, type AgentConfigValue } from '../lib/agentConfig'
 
 const READ_TOOLS = [
@@ -74,13 +74,11 @@ export default function AgentConfigForm({
   value,
   onChange,
   tools,
-  mcpServers = [],
   disabled = false,
 }: {
   value: AgentConfigValue
   onChange: (next: AgentConfigValue) => void
   tools: ToolSummary[]
-  mcpServers?: McpServerSummary[]
   disabled?: boolean
 }) {
   const subagentTools = tools.filter((tool) => tool.available_to_subagents)
@@ -95,14 +93,6 @@ export default function AgentConfigForm({
       allowed_tools: checked
         ? [...value.allowed_tools.filter((tool) => tool !== name), name]
         : value.allowed_tools.filter((tool) => tool !== name),
-    })
-  }
-
-  function toggleMcp(name: string, checked: boolean) {
-    update({
-      allowed_mcp: checked
-        ? [...value.allowed_mcp.filter((server) => server !== name), name]
-        : value.allowed_mcp.filter((server) => server !== name),
     })
   }
 
@@ -214,40 +204,22 @@ export default function AgentConfigForm({
         </div>
       </div>
 
-      <div className="grid gap-2">
-        <span className="text-xs text-muted">Herramientas MCP</span>
-        <p className="text-[11px] leading-relaxed text-muted">
-          Habilita los servidores MCP cuyas herramientas podrá usar este subagente.
-        </p>
-        {mcpServers.length === 0 ? (
-          <p className="text-xs text-muted">
-            No hay servidores MCP configurados.
-          </p>
-        ) : (
-          <div className="grid max-h-48 content-start gap-2 overflow-y-auto pr-1">
-            {mcpServers.map((server) => (
-              <label
-                className="flex items-start gap-2 rounded-[var(--radio-s)] border border-line bg-bg p-2"
-                key={server.name}
-              >
-                <input
-                  checked={value.allowed_mcp.includes(server.name)}
-                  className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
-                  disabled={disabled}
-                  onChange={(event) => toggleMcp(server.name, event.target.checked)}
-                  type="checkbox"
-                />
-                <span className="min-w-0">
-                  <span className="block text-xs font-medium text-text">{server.name}</span>
-                  <span className="block text-[11px] leading-snug text-muted">
-                    {server.type === 'local' ? 'Local · stdio' : 'Remoto · HTTP'}
-                    {server.disabled ? ' · Deshabilitado' : ''}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
+      <div className="grid gap-2 rounded-[var(--radio-s)] border border-line bg-bg p-2">
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input
+            checked={value.use_mcp}
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+            disabled={disabled}
+            onChange={(event) => update({ use_mcp: event.target.checked })}
+            type="checkbox"
+          />
+          <span className="min-w-0">
+            <span className="block text-xs font-medium text-text">¿Puede usar MCP?</span>
+            <span className="block text-[11px] leading-snug text-muted">
+              Usa todos los servidores MCP conectados. Si no, no recibe ninguna herramienta MCP.
+            </span>
+          </span>
+        </label>
       </div>
 
       <label className="flex items-center gap-2 text-xs text-muted">

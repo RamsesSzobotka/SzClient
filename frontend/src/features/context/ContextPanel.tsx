@@ -45,20 +45,6 @@ const MCP_STATUS_LABELS: Record<McpServerStatus, string> = {
   error: 'Error',
 }
 
-const MCP_STATUS_CLASSES: Record<McpServerStatus, string> = {
-  connected: 'text-accent-strong',
-  connecting: 'text-warn',
-  disabled: 'text-muted',
-  error: 'text-danger',
-}
-
-const MCP_STATUS_DOTS: Record<McpServerStatus, string> = {
-  connected: 'bg-accent-strong',
-  connecting: 'bg-warn',
-  disabled: 'bg-muted/40',
-  error: 'bg-danger',
-}
-
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
@@ -541,10 +527,6 @@ export default function ContextPanel({
       id: 'mcp',
       title: 'MCP',
       icon: <Icon name="server" />,
-      trailing:
-        servers.length > 0 ? (
-          <span className="text-[10px] font-normal text-muted">{servers.length}</span>
-        ) : null,
       content: (
         <div className="grid gap-1.5">
           {serversError && (
@@ -557,28 +539,16 @@ export default function ContextPanel({
           ) : (
             <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
               {servers.map((server) => (
-                <li className="grid gap-0.5" key={server.name}>
-                  <span className="flex items-center gap-2">
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${MCP_STATUS_DOTS[server.status]}`}
-                    />
-                    <span className="truncate text-xs text-text" title={server.name}>
-                      {server.name}
-                    </span>
-                    <span
-                      className={`ml-auto shrink-0 text-[10px] ${MCP_STATUS_CLASSES[server.status]}`}
-                    >
-                      {MCP_STATUS_LABELS[server.status]}
-                    </span>
+                <li className="flex items-center gap-2" key={server.name}>
+                  <span
+                    aria-label={MCP_STATUS_LABELS[server.status]}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${server.status === 'connected' ? 'bg-accent-strong' : 'bg-danger'}`}
+                    role="img"
+                    title={MCP_STATUS_LABELS[server.status]}
+                  />
+                  <span className="truncate text-xs text-text" title={server.name}>
+                    {server.name}
                   </span>
-                  {(server.status === 'connected' || server.error) && (
-                    <span
-                      className={`truncate pl-3.5 text-[10px] ${server.error ? 'text-danger' : 'text-muted'}`}
-                      title={server.error ?? undefined}
-                    >
-                      {server.error ?? `${server.tools.length} herramientas`}
-                    </span>
-                  )}
                 </li>
               ))}
             </ul>

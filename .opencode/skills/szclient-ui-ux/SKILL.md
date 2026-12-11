@@ -139,7 +139,8 @@ Max 900px, 8px radius, `--surface`, shadow `0 14px 35px rgba(0,0,0,.2)`. Focus-w
 
 1. **Proyecto** — name, path, state.
 2. **Archivos cambiados** — cards with file name and `+n −n`; click opens `DiffDialog`.
-3. **MCP / Herramientas** — list with 6px dots; enabled in `--accent-strong`.
+3. **MCP / Herramientas** — plain server list with 6px dots: green (`--accent-strong`) when connected,
+   red (`--danger`) otherwise.
 4. **Subagentes** — executions: agent name, status, duration.
 
 Section titles 13px uppercase. Cards on `--bg` with `--line` border, 4px radius. Adding a section

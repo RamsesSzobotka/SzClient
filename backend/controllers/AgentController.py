@@ -58,7 +58,6 @@ def get_permissions(db: Session) -> AgentPermissionsResponse:
     return AgentPermissionsResponse(
         agents=AgentService.list_permissions(db),
         tools=AgentService.list_tools(),
-        mcp_servers=AgentService.list_mcp_servers_for_permissions(),
     )
 
 

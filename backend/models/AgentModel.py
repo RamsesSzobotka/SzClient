@@ -21,7 +21,7 @@ class AgentFields(BaseModel):
     specialty: str | None = Field(default=None, max_length=160)
     system_prompt: str = Field(min_length=1, max_length=20000)
     allowed_tools: list[str] = Field(default_factory=list)
-    allowed_mcp: list[str] = Field(default_factory=list)
+    use_mcp: bool = False
     enabled: bool = True
 
     @field_validator("name", "description", "system_prompt")
@@ -39,7 +39,7 @@ class AgentFields(BaseModel):
             return None
         return value.strip() or None
 
-    @field_validator("allowed_tools", "allowed_mcp")
+    @field_validator("allowed_tools")
     @classmethod
     def clean_tool_names(cls, values: list[str]) -> list[str]:
         return _clean_names(values)
@@ -55,7 +55,7 @@ class AgentUpdate(BaseModel):
     specialty: str | None = Field(default=None, max_length=160)
     system_prompt: str | None = Field(default=None, min_length=1, max_length=20000)
     allowed_tools: list[str] | None = None
-    allowed_mcp: list[str] | None = None
+    use_mcp: bool | None = None
     enabled: bool | None = None
     agent_type: Literal["main", "specialized"] | None = None
 
@@ -76,7 +76,7 @@ class AgentUpdate(BaseModel):
             return None
         return value.strip() or None
 
-    @field_validator("allowed_tools", "allowed_mcp")
+    @field_validator("allowed_tools")
     @classmethod
     def clean_tool_names(cls, values: list[str] | None) -> list[str] | None:
         if values is None:
@@ -108,7 +108,7 @@ class AgentSummary(BaseModel):
     specialty: str | None
     agent_type: Literal["main", "specialized"]
     allowed_tools: list[str]
-    allowed_mcp: list[str]
+    use_mcp: bool
     enabled: bool
     created_at: datetime
     updated_at: datetime
@@ -153,12 +153,6 @@ class ToolSummary(BaseModel):
     available_to_subagents: bool
 
 
-class McpServerSummary(BaseModel):
-    name: str
-    type: Literal["local", "remote"]
-    disabled: bool
-
-
 class AgentPermissionResponse(BaseModel):
     agent_id: str
     name: str
@@ -166,23 +160,16 @@ class AgentPermissionResponse(BaseModel):
     agent_type: Literal["main", "specialized"]
     enabled: bool
     allowed_tools: list[str]
-    allowed_mcp: list[str]
+    use_mcp: bool
 
 
 class AgentPermissionsUpdate(BaseModel):
     allowed_tools: list[str]
-    allowed_mcp: list[str] | None = None
+    use_mcp: bool | None = None
 
     @field_validator("allowed_tools")
     @classmethod
     def clean_tool_names(cls, values: list[str]) -> list[str]:
-        return _clean_names(values)
-
-    @field_validator("allowed_mcp")
-    @classmethod
-    def clean_mcp_names(cls, values: list[str] | None) -> list[str] | None:
-        if values is None:
-            return None
         return _clean_names(values)
 
 
@@ -191,17 +178,14 @@ class AgentPermissionsChange(BaseModel):
     name: str
     agent_type: Literal["main", "specialized"]
     allowed_tools: list[str]
-    allowed_mcp: list[str]
+    use_mcp: bool
     added: list[str]
     removed: list[str]
-    added_mcp: list[str]
-    removed_mcp: list[str]
 
 
 class AgentPermissionsResponse(BaseModel):
     agents: list[AgentPermissionResponse]
     tools: list[ToolSummary]
-    mcp_servers: list[McpServerSummary]
 
 
 class AgentAuthorizationResponse(BaseModel):

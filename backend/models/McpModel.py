@@ -51,6 +51,14 @@ class McpRemoteServer(BaseModel):
             raise ValueError("La URL remota debe ser una URL absoluta HTTP o HTTPS.")
         return url.strip()
 
+    @field_validator("headers")
+    @classmethod
+    def validate_headers_no_newlines(cls, headers: dict[str, str]) -> dict[str, str]:
+        for key, value in headers.items():
+            if "\n" in value or "\r" in value:
+                raise ValueError(f"El valor de «{key}» no puede contener saltos de línea.")
+        return headers
+
 
 McpServerConfig = Annotated[
     McpLocalServer | McpRemoteServer,
@@ -71,6 +79,19 @@ class McpServerUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     server: dict[str, Any]
+
+
+class McpServerTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=64, pattern=_NAME_PATTERN)
+    server: dict[str, Any]
+
+
+class McpServerTestResponse(BaseModel):
+    ok: bool
+    error: str | None = None
+    tools: list[str] = Field(default_factory=list)
 
 
 class McpServerTool(BaseModel):

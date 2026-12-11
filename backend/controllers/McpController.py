@@ -8,7 +8,7 @@ from models.McpModel import (
     parse_mcp_server,
     validate_server_name,
 )
-from services.McpClientService import mcp_manager
+from services.McpClientService import mcp_manager, probe_mcp_server
 from services.McpConfigService import (
     McpConfigConflictError,
     McpConfigIOError,
@@ -70,6 +70,11 @@ async def create_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
         _raise_mcp_error(error)
     await mcp_manager.reconcile()
     return _with_state(record)
+
+
+async def test_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:
+    server = _parse_server(name, data)
+    return await probe_mcp_server(name, server)
 
 
 async def update_mcp_server(name: str, data: dict[str, Any]) -> dict[str, Any]:

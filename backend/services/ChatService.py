@@ -411,7 +411,7 @@ def interrupt_stale_streaming_messages(db: Session) -> int:
 
 TITLE_PROMPT = (
     "Nombra este chat a partir del mensaje del usuario. Responde solo con un "
-    "título en español de máximo 6 palabras, sin comillas ni punto final."
+    "título en el idioma del mensaje, de máximo 6 palabras, sin comillas ni punto final."
 )
 TITLE_MAX_CHARS = 60
 
@@ -1618,7 +1618,7 @@ async def _execute_agent_tool(
                     **arguments,
                     "agent_type": "specialized",
                     "enabled": True,
-                    "allowed_mcp": arguments.get("allowed_mcp", []),
+                    "use_mcp": bool(arguments.get("use_mcp", False)),
                 }
             )
             target_agent_id = None

@@ -266,7 +266,7 @@ class AgentConfig(Base):
         ForeignKey("agents.id", ondelete="CASCADE"), primary_key=True
     )
     allowed_tools: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
-    allowed_mcp: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    use_mcp: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     settings: Mapped[dict[str, object]] = mapped_column(JSON, default=dict, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False

@@ -30,7 +30,6 @@ from models.AgentModel import (
     AgentResponse,
     AgentSummary,
     AgentUpdate,
-    McpServerSummary,
     ToolSummary,
 )
 from services import McpConfigService
@@ -94,27 +93,6 @@ def validate_allowed_tools(agent_type: str, tools: list[str]) -> None:
         raise AgentValidationError(
             "Un subagente no puede administrar agentes ni delegar tareas."
         )
-
-
-def validate_allowed_mcp(agent_type: str, servers: list[str]) -> None:
-    if "*" in servers:
-        if agent_type != "main":
-            raise AgentValidationError(
-                "Solo los agentes principales pueden usar todos los servidores MCP ('*')."
-            )
-        return
-    try:
-        configured = {
-            item["name"] for item in McpConfigService.list_mcp_servers()
-        }
-    except McpConfigService.McpConfigError:
-        configured = None
-    if configured is not None:
-        unknown = sorted(name for name in servers if name not in configured)
-        if unknown:
-            raise AgentValidationError(
-                f"Servidores MCP no configurados: {', '.join(unknown)}."
-            )
 
 
 def _prompts_root() -> Path:
@@ -187,9 +165,9 @@ def _allowed_tools(db: Session, agent: Agent) -> list[str]:
     return list(config.allowed_tools) if config is not None else []
 
 
-def _allowed_mcp(db: Session, agent: Agent) -> list[str]:
+def _use_mcp(db: Session, agent: Agent) -> bool:
     config = _config(db, agent.id)
-    return list(config.allowed_mcp) if config is not None else []
+    return bool(config.use_mcp) if config is not None else False
 
 
 def _is_read_only_agent(agent: Agent) -> bool:
@@ -222,17 +200,16 @@ def effective_tools(db: Session, agent: Agent) -> list[str]:
 
 
 def effective_mcp(db: Session, agent: Agent) -> list[str]:
-    allowed = _allowed_mcp(db, agent)
-    if "*" in allowed:
-        try:
-            allowed = sorted(
-                item["name"] for item in McpConfigService.list_mcp_servers()
-            )
-        except McpConfigService.McpConfigError:
-            allowed = []
     if _is_read_only_agent(agent):
         return []
-    return allowed
+    if not _use_mcp(db, agent):
+        return []
+    try:
+        return sorted(
+            item["name"] for item in McpConfigService.list_mcp_servers()
+        )
+    except McpConfigService.McpConfigError:
+        return []
 
 
 def _require_agent(db: Session, agent_id: str | None) -> Agent:
@@ -265,7 +242,7 @@ def serialize_summary(db: Session, agent: Agent) -> AgentSummary:
         specialty=agent.specialty,
         agent_type=agent.agent_type,
         allowed_tools=list(config.allowed_tools) if config is not None else [],
-        allowed_mcp=list(config.allowed_mcp) if config is not None else [],
+        use_mcp=bool(config.use_mcp) if config is not None else False,
         enabled=agent.enabled,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
@@ -310,25 +287,10 @@ def list_permissions(db: Session) -> list[AgentPermissionResponse]:
                 agent_type=agent.agent_type,
                 enabled=agent.enabled,
                 allowed_tools=list(config.allowed_tools) if config else [],
-                allowed_mcp=list(config.allowed_mcp) if config else [],
+                use_mcp=bool(config.use_mcp) if config else False,
             )
         )
     return permissions
-
-
-def list_mcp_servers_for_permissions() -> list[McpServerSummary]:
-    try:
-        records = McpConfigService.list_mcp_servers()
-    except McpConfigService.McpConfigError:
-        return []
-    return [
-        McpServerSummary(
-            name=record["name"],
-            type=record["server"]["type"],
-            disabled=bool(record["server"].get("disabled", False)),
-        )
-        for record in records
-    ]
 
 
 def update_permissions(
@@ -336,29 +298,24 @@ def update_permissions(
 ) -> AgentPermissionsChange:
     agent = _require_agent(db, agent_id)
     current = _allowed_tools(db, agent)
-    current_mcp = _allowed_mcp(db, agent)
     changes: dict[str, object] = {"allowed_tools": payload.allowed_tools}
-    if payload.allowed_mcp is not None:
-        changes["allowed_mcp"] = payload.allowed_mcp
+    if payload.use_mcp is not None:
+        changes["use_mcp"] = payload.use_mcp
     agent = update_agent(db, agent.id, AgentUpdate(**changes))
     allowed = _allowed_tools(db, agent)
-    allowed_mcp = _allowed_mcp(db, agent)
     return AgentPermissionsChange(
         agent_id=agent.id,
         name=agent.name,
         agent_type=agent.agent_type,
         allowed_tools=allowed,
-        allowed_mcp=allowed_mcp,
+        use_mcp=_use_mcp(db, agent),
         added=sorted(set(allowed) - set(current)),
         removed=sorted(set(current) - set(allowed)),
-        added_mcp=sorted(set(allowed_mcp) - set(current_mcp)),
-        removed_mcp=sorted(set(current_mcp) - set(allowed_mcp)),
     )
 
 
 def create_agent(db: Session, payload: AgentCreate) -> Agent:
     validate_allowed_tools(payload.agent_type, payload.allowed_tools)
-    validate_allowed_mcp(payload.agent_type, payload.allowed_mcp)
     _ensure_name_free(db, payload.name)
     agent_id = str(uuid4())
     agent = Agent(
@@ -373,7 +330,7 @@ def create_agent(db: Session, payload: AgentCreate) -> Agent:
     config = AgentConfig(
         agent_id=agent_id,
         allowed_tools=payload.allowed_tools,
-        allowed_mcp=payload.allowed_mcp,
+        use_mcp=payload.use_mcp,
     )
     _write_prompt(agent, payload.system_prompt)
     db.add_all([agent, config])
@@ -401,9 +358,6 @@ def _prepare_update(
     if allowed_tools is None:
         allowed_tools = _allowed_tools(db, agent)
     validate_allowed_tools(agent_type, list(allowed_tools))
-    allowed_mcp = fields.get("allowed_mcp")
-    if "allowed_mcp" in fields:
-        validate_allowed_mcp(agent_type, list(allowed_mcp or []))
     return fields
 
 
@@ -419,8 +373,8 @@ def update_agent(db: Session, agent_id: str, payload: AgentUpdate) -> Agent:
         db.add(config)
     if "allowed_tools" in fields:
         config.allowed_tools = fields["allowed_tools"]
-    if "allowed_mcp" in fields:
-        config.allowed_mcp = fields["allowed_mcp"] or []
+    if "use_mcp" in fields:
+        config.use_mcp = bool(fields["use_mcp"])
     if "system_prompt" in fields:
         _write_prompt(agent, str(fields["system_prompt"]))
     agent.updated_at = utc_now()

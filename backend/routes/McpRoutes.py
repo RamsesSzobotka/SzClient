@@ -6,12 +6,15 @@ from controllers.McpController import (
     create_mcp_server,
     delete_mcp_server,
     list_mcp_servers,
+    test_mcp_server,
     update_mcp_server,
 )
 from core.db.models import User
 from core.security.auth import get_current_user
 from models.McpModel import (
     McpServerResponse,
+    McpServerTestRequest,
+    McpServerTestResponse,
     McpServerUpdateRequest,
     McpServerUpsertRequest,
 )
@@ -38,6 +41,14 @@ async def create_mcp_server_endpoint(
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     return await create_mcp_server(payload.name, payload.server)
+
+
+@router.post("/test", response_model=McpServerTestResponse)
+async def test_mcp_server_endpoint(
+    payload: McpServerTestRequest,
+    _user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    return await test_mcp_server(payload.name, payload.server)
 
 
 @router.put("/{name}", response_model=McpServerResponse)

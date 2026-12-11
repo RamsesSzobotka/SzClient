@@ -5,7 +5,37 @@
       "catalog": 30000,
       "execution": 600000
     },
-    "servers": {}
+    "servers": {
+      "playwrigh": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest",
+          "--browser=msedge"
+        ],
+        "environment": {},
+        "disabled": false
+      },
+      "Engram": {
+        "type": "local",
+        "command": [
+          "C:\\Users\\ramse\\go\\bin\\engram.exe",
+          "mcp",
+          "--tools=agent"
+        ],
+        "environment": {},
+        "disabled": false
+      },
+      "Carglyn": {
+        "type": "remote",
+        "url": "https://carglyn-backend.onrender.com/mcp",
+        "headers": {
+          "MCP_API_KEY": "mcp_7ae6a1ba7c77ba5f_dMVVzNhIyKxocn3ujGQ-SOmAI_RZ5U1C"
+        },
+        "disabled": false
+      }
+    }
   },
   "indexing": {
     "exclude_directories": [

@@ -9,7 +9,6 @@ import {
   listAgents,
   type AgentSummary,
   type AgentType,
-  type McpServerSummary,
   type ToolSummary,
 } from '../../api/agents'
 import {
@@ -88,8 +87,7 @@ function readProposedAgent(data: Record<string, unknown>): AgentConfigPatch {
   if (typeof data.system_prompt === 'string') patch.system_prompt = data.system_prompt
   const allowedTools = readStringList(data.allowed_tools)
   if (allowedTools) patch.allowed_tools = allowedTools
-  const allowedMcp = readStringList(data.allowed_mcp)
-  if (allowedMcp) patch.allowed_mcp = allowedMcp
+  if (typeof data.use_mcp === 'boolean') patch.use_mcp = data.use_mcp
   if (typeof data.enabled === 'boolean') patch.enabled = data.enabled
   return patch
 }
@@ -371,7 +369,6 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const [approval, setApproval] = useState<ApprovalRequest | null>(null)
   const [agentTools, setAgentTools] = useState<ToolSummary[]>([])
-  const [agentMcpServers, setAgentMcpServers] = useState<McpServerSummary[]>([])
   const [agentDraft, setAgentDraft] = useState<AgentConfigValue | null>(null)
   const [agentDraftType, setAgentDraftType] = useState<AgentType>('specialized')
   const [agentDetailsOpen, setAgentDetailsOpen] = useState(false)
@@ -490,14 +487,12 @@ function ChatPage({ chatId }: { chatId?: string }) {
       .then((permissions) => {
         if (active) {
           setAgentTools(permissions.tools)
-          setAgentMcpServers(permissions.mcp_servers)
         }
       })
       .catch(() => {
         // El catálogo solo ayuda a editar permisos; la aprobación sigue disponible.
         if (active) {
           setAgentTools([])
-          setAgentMcpServers([])
         }
       })
     return () => {
@@ -931,7 +926,6 @@ function ChatPage({ chatId }: { chatId?: string }) {
                     >
                       {agentDraft ? (
                         <AgentConfigForm
-                          mcpServers={agentMcpServers}
                           onChange={setAgentDraft}
                           tools={agentTools}
                           value={agentDraft}

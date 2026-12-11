@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -17,12 +18,14 @@ from services.McpClientService import (
     McpClientError,
     McpConnectionManager,
     exposed_tool_name,
+    missing_env_reference,
     resolve_env_references,
 )
 from services.McpConfigService import McpConfigStore
 
 
 SERVER_SCRIPT = "tests/fixtures/mcp_test_server.py"
+REMOTE_AUTH = "Bearer secreto"
 
 
 @pytest.fixture
@@ -32,6 +35,18 @@ def mcp_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> McpConfigStore
     store = McpConfigStore(config_path)
     monkeypatch.setattr(McpConfigService, "mcp_config_store", store)
     return store
+
+
+def _register(client) -> None:
+    response = client.post(
+        "/auth/register",
+        json={
+            "username": "mcp-user",
+            "email": "mcp-user@example.test",
+            "password": "a-strong-password",
+        },
+    )
+    assert response.status_code == 201
 
 
 def _add_local(store: McpConfigStore, name: str = "local-test", **overrides) -> None:
@@ -55,6 +70,15 @@ def test_env_references_are_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MCP_TOKEN", "secret")
     assert resolve_env_references("Bearer {env:MCP_TOKEN}") == "Bearer secret"
     assert resolve_env_references("{env:MISSING}") == ""
+
+
+def test_missing_env_reference_names_the_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_TOKEN", "secret")
+    monkeypatch.setenv("MCP_EMPTY", "")
+    monkeypatch.delenv("MCP_MISSING", raising=False)
+    assert missing_env_reference({"Authorization": "Bearer {env:MCP_TOKEN}"}) is None
+    assert missing_env_reference({"X-Key": "{env:MCP_MISSING}"}) == "MCP_MISSING"
+    assert missing_env_reference({"X-Key": "{env:MCP_EMPTY}"}) == "MCP_EMPTY"
 
 
 def test_local_server_exposes_tools_and_obeys_permissions(mcp_store: McpConfigStore) -> None:
@@ -165,9 +189,26 @@ def remote_mcp_url() -> str:
         """Devuelve el texto recibido."""
         return text
 
+    web_app = app.streamable_http_app()
+
+    async def require_auth(scope, receive, send):
+        if scope["type"] == "http":
+            headers = dict(scope["headers"])
+            if headers.get(b"authorization") != REMOTE_AUTH.encode():
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 401,
+                        "headers": [(b"content-type", b"text/plain")],
+                    }
+                )
+                await send({"type": "http.response.body", "body": b"Unauthorized"})
+                return
+        await web_app(scope, receive, send)
+
     server = uvicorn.Server(
         uvicorn.Config(
-            app.streamable_http_app(),
+            require_auth,
             host="127.0.0.1",
             port=0,
             log_level="warning",
@@ -188,11 +229,20 @@ def remote_mcp_url() -> str:
 
 
 def test_remote_server_connects_and_calls_tools(
-    mcp_store: McpConfigStore, remote_mcp_url: str
+    mcp_store: McpConfigStore,
+    remote_mcp_url: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("MCP_REMOTE_TEST_KEY", REMOTE_AUTH)
     mcp_store.create_server(
         "remote-test",
-        parse_mcp_server({"type": "remote", "url": remote_mcp_url}),
+        parse_mcp_server(
+            {
+                "type": "remote",
+                "url": remote_mcp_url,
+                "headers": {"Authorization": "{env:MCP_REMOTE_TEST_KEY}"},
+            }
+        ),
     )
 
     async def run() -> None:
@@ -208,6 +258,117 @@ def test_remote_server_connects_and_calls_tools(
             )
             assert status == "completed"
             assert result["content"] == ["remoto"]
+        finally:
+            await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_literal_header_is_stored_in_config_and_connects(
+    mcp_store: McpConfigStore,
+    remote_mcp_url: str,
+) -> None:
+    mcp_store.create_server(
+        "remote-test",
+        parse_mcp_server(
+            {
+                "type": "remote",
+                "url": remote_mcp_url,
+                "headers": {"Authorization": REMOTE_AUTH},
+            }
+        ),
+    )
+
+    stored = mcp_store.list_servers()[0]["server"]
+    assert stored["headers"] == {"Authorization": REMOTE_AUTH}
+    assert REMOTE_AUTH in json.dumps(stored)
+    # No se crea .env (la store ya no tiene env_path)
+    import os
+    assert not os.path.exists(mcp_store.path.parent / ".env")
+
+    async def run() -> None:
+        manager = McpConnectionManager()
+        await manager.start()
+        try:
+            state = manager.state("remote-test")
+            assert state["status"] == "connected", state
+            assert [tool["name"] for tool in state["tools"]] == ["remote-test_echo"]
+        finally:
+            await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_connection_test_probes_literal_header_without_persisting(
+    client,
+    mcp_store: McpConfigStore,
+    remote_mcp_url: str,
+) -> None:
+    _register(client)
+
+    response = client.post(
+        "/mcp/servers/test",
+        json={
+            "name": "probe-test",
+            "server": {
+                "type": "remote",
+                "url": remote_mcp_url,
+                "headers": {"Authorization": REMOTE_AUTH},
+            },
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True, body
+    assert "probe-test_echo" in body["tools"]
+    assert REMOTE_AUTH not in response.text
+    assert mcp_store.list_servers() == []
+
+
+def test_remote_server_without_the_expected_header_is_rejected(
+    mcp_store: McpConfigStore, remote_mcp_url: str
+) -> None:
+    mcp_store.create_server(
+        "remote-test",
+        parse_mcp_server({"type": "remote", "url": remote_mcp_url}),
+    )
+
+    async def run() -> None:
+        manager = McpConnectionManager()
+        await manager.start()
+        try:
+            assert manager.state("remote-test")["status"] == "error"
+        finally:
+            await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_remote_server_reports_missing_env_variable(
+    mcp_store: McpConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MCP_MISSING_TOKEN", raising=False)
+    mcp_store.create_server(
+        "remote-test",
+        parse_mcp_server(
+            {
+                "type": "remote",
+                "url": "http://127.0.0.1:9/mcp",
+                "headers": {"Authorization": "Bearer {env:MCP_MISSING_TOKEN}"},
+            }
+        ),
+    )
+
+    async def run() -> None:
+        manager = McpConnectionManager()
+        await manager.start()
+        try:
+            state = manager.state("remote-test")
+            assert state["status"] == "error", state
+            assert "MCP_MISSING_TOKEN" in str(state["error"])
+            # El mensaje sigue diciendo backend/.env por compatibilidad, o puede decir "en el entorno"
+            assert "entorno" in str(state["error"]) or "backend/.env" in str(state["error"])
         finally:
             await manager.stop()
 

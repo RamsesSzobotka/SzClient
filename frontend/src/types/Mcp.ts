@@ -40,3 +40,9 @@ export interface McpServerDefinition {
   error: string | null
   tools: McpServerTool[]
 }
+
+export interface McpServerTestResult {
+  ok: boolean
+  error: string | null
+  tools: string[]
+}

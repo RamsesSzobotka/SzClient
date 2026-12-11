@@ -50,6 +50,15 @@ def resolve_env_references(value: str) -> str:
     return _ENV_REFERENCE.sub(lambda match: os.getenv(match.group(1), ""), value)
 
 
+def missing_env_reference(values: dict[str, str]) -> str | None:
+    """Devuelve la primera variable referenciada que falta o está vacía."""
+    for value in values.values():
+        for name in _ENV_REFERENCE.findall(value):
+            if not os.getenv(name):
+                return name
+    return None
+
+
 def exposed_tool_name(server: str, tool: str) -> str:
     base = _INVALID_NAME_CHAR.sub("_", f"{server}_{tool}")
     if len(base) <= MAX_TOOL_NAME:
@@ -246,6 +255,11 @@ class _McpServerConnection:
             self.ready.set_result(None)
 
     async def _connect(self, stack: AsyncExitStack) -> ClientSession:
+        if isinstance(self.server, McpRemoteServer):
+            missing = missing_env_reference(self.server.headers)
+            if missing is not None:
+                raise McpClientError(f"Falta la variable {missing} en backend/.env.")
+
         async with asyncio.timeout(self._seconds("startup")):
             if isinstance(self.server, McpLocalServer):
                 environment = {
@@ -305,6 +319,28 @@ class _McpServerConnection:
             description=tool.description or tool.name,
             input_schema=dict(tool.inputSchema),
         )
+
+
+async def probe_mcp_server(
+    name: str, server: McpLocalServer | McpRemoteServer
+) -> dict[str, object]:
+    """Conecta una definición sin registrarla y devuelve su catálogo."""
+    connection = _McpServerConnection(
+        name, server, "probe", _server_timeouts(DEFAULT_TIMEOUTS, server)
+    )
+    connection.start()
+    try:
+        assert connection.ready is not None
+        await connection.ready
+        if connection.status != "connected":
+            return {"ok": False, "error": connection.error, "tools": []}
+        return {
+            "ok": True,
+            "error": None,
+            "tools": [tool.exposed_name for tool in connection.tools],
+        }
+    finally:
+        await connection.close()
 
 
 @dataclass
