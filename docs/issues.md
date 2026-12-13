@@ -221,6 +221,8 @@ secreto; el backend recarga solo cuando el archivo cambia.
 **Depende de:** SZ-02
 
 ### [SZ-24](https://github.com/RamsesSzobotka/SzClient/issues/24) · MCP: conexión real y herramientas para los agentes
+**Estado:** en revisión · PR #46
+
 **Objetivo:** conectarse a los servidores MCP y exponer sus herramientas al agente.
 **Alcance:** cliente MCP con transporte stdio para servidores `local` y Streamable HTTP para
 `remote`; ciclo de vida de conexión (conectar, listar catálogo, desconectar, reconectar al cambiar

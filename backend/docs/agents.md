@@ -50,6 +50,12 @@ la respuesta principal. El evento `aprobacion` de administración de agentes inc
 `agent` con la configuración propuesta (un objeto al crear o editar, `null` al eliminar). La tarjeta
 visual de aprobación y el selector de agente pertenecen a los issues de frontend.
 
+Las herramientas de servidores MCP se suman al catálogo en cada ejecución y se nombran
+`<servidor>_<herramienta>`. Cada agente las recibe todas solo si `use_mcp` es true; si es false, no
+recibe ninguna. Es un booleano, no una lista de servidores. El agente Plan no recibe ninguna. Sus
+llamadas no piden aprobación: los permisos del agente son el control de acceso. La conexión y el
+estado de los servidores se documentan en `backend/docs/mcp.md`.
+
 ## Catálogo de herramientas
 
 `services/ToolCatalog.py` es la única definición de cada herramienta: nombre, descripción en
@@ -83,8 +89,8 @@ Todas las rutas requieren sesión.
 | `GET /agents/{id}` | — | Agente con `system_prompt` leído del archivo |
 | `POST /agents` | `AgentCreate` | Crea el agente, su configuración y el archivo del prompt |
 | `PATCH /agents/{id}` | `AgentUpdate` | Actualiza solo los campos enviados |
-| `GET /agent-permissions` | — | Agentes con `allowed_tools`/`allowed_mcp` más el catálogo de herramientas |
-| `PUT /agents/{id}/permissions` | `{"allowed_tools": [...]}` | Reemplaza las herramientas permitidas y devuelve el cambio |
+| `GET /agent-permissions` | — | Agentes con `allowed_tools`/`use_mcp` y catálogo de herramientas |
+| `PUT /agents/{id}/permissions` | `{"allowed_tools": [...], "use_mcp": true}` | Reemplaza las herramientas y el uso de MCP y devuelve el cambio |
 | `DELETE /agents/{id}` | — | Elimina el agente y su prompt |
 | `POST /agents/proposals` | `{"description", "model"}` | Pide al modelo una configuración editable; no guarda nada |
 | `POST /chats/{chat_id}/agents` | `{"acting_agent_id", "agent": AgentCreate}` | Solicita crear un subagente |
@@ -93,7 +99,7 @@ Todas las rutas requieren sesión.
 | `POST /agent-authorizations/{id}/decision` | `{"approved", "reason", "agent"}` | Aprueba o deniega la solicitud; `agent` opcional reemplaza la configuración propuesta |
 
 `AgentCreate` contiene `name`, `description`, `specialty`, `system_prompt`, `allowed_tools`,
-`allowed_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
+`use_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
 
 La propuesta fuerza `agent_type = "specialized"` y valida las herramientas devueltas por el modelo.
 Si el modelo no devuelve JSON válido o propone herramientas de administración, responde `422`.
@@ -108,11 +114,12 @@ herramientas; solo el `system_prompt` se guarda en inglés.
 ## Permisos
 
 `GET /agent-permissions` es la vista para la interfaz: devuelve cada agente con `allowed_tools` y
-`allowed_mcp`, y el catálogo con `description`, `requires_approval` y `available_to_subagents`.
-`*` significa todas las herramientas y solo es válido para un agente principal.
+`use_mcp`, y el catálogo con `description`, `requires_approval` y `available_to_subagents`. `*`
+significa todas las herramientas y solo es válido para un agente principal. `use_mcp` true da acceso
+a las herramientas de todos los servidores MCP configurados; false, a ninguna.
 
-`PUT /agents/{id}/permissions` recibe la lista completa, la valida contra el catálogo según el tipo
-del agente y responde con el resultado y la diferencia:
+`PUT /agents/{id}/permissions` recibe la lista completa de herramientas y, opcionalmente, `use_mcp`.
+Valida las herramientas contra el catálogo y responde con el resultado y la diferencia:
 
 ```json
 {
@@ -120,12 +127,14 @@ del agente y responde con el resultado y la diferencia:
   "name": "Plan",
   "agent_type": "main",
   "allowed_tools": ["read_file"],
+  "use_mcp": true,
   "added": [],
   "removed": ["list_files"]
 }
 ```
 
-La diferencia se calcula sobre la lista literal: quitar `*` aparece como `removed: ["*"]`.
+La diferencia se calcula sobre la lista literal: quitar `*` aparece como `removed: ["*"]`. Si se
+omite `use_mcp`, el valor no cambia.
 
 ## Flujo de aprobación
 

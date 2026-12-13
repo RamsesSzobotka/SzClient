@@ -34,9 +34,9 @@ other services. Keep them apart.
 
 ## Configuración
 
-- `core/config/config.json`: acceso público. Secciones: `mcp` (definición de servidores MCP, formato
-  OpenCode: `mcp.servers.<nombre>` con `type: "local" | "remote"`) y `agents` (herramientas y
-  servidores MCP permitidos por agente).
+- `core/config/config.json`: acceso público. Sección `mcp` (definición de servidores MCP, formato
+  OpenCode: `mcp.servers.<nombre>` con `type: "local" | "remote"`). Los permisos de agente
+  (`allowed_tools`, `use_mcp`) viven en la tabla `agent_configs`, no en este archivo.
 - Un servidor MCP puede escribirse a mano en ese archivo o desde la pestaña MCP de la aplicación:
   ambas vías terminan en el mismo JSON. El backend recarga cuando el archivo cambia.
 - Los secretos se referencian como `{env:NOMBRE}` y se resuelen desde `.env`.
@@ -71,7 +71,7 @@ These are backend responsibilities and must never regress:
   when it changes on disk and reconnects affected servers.
 - Writing goes through the backend (validated, atomic). The frontend never writes the file.
 - Connected servers expose their tools to agents as `<server>_<tool>` and obey the agent's
-  permission profile.
+  `use_mcp` flag: true grants every connected server, false grants none.
 - Full format, lifecycle, API and security rules: `backend/docs/mcp.md`.
 
 ## Commands

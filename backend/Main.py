@@ -18,6 +18,7 @@ from routes.McpRoutes import router as mcp_router
 from routes.ProviderRoutes import router as provider_router
 from routes.WorkspaceRoutes import router as workspace_router
 from services.ChatService import interrupt_stale_streaming_messages
+from services.McpClientService import mcp_manager
 
 
 BACKEND_ROOT = Path(__file__).resolve().parent
@@ -40,7 +41,11 @@ def _run_startup_tasks() -> None:
 async def lifespan(app: FastAPI):
     if settings.startup_tasks_enabled:
         _run_startup_tasks()
-    yield
+    await mcp_manager.start()
+    try:
+        yield
+    finally:
+        await mcp_manager.stop()
 
 
 app = FastAPI(title="SzClient API", version="0.1.0", lifespan=lifespan)

@@ -5,7 +5,12 @@ import pytest
 from Main import app
 from core.db.models import Agent, AgentAuthorizationRequest, AgentConfig, Chat
 from providers.base import GenerationChunk, ProviderToolCall
-from services import AgentProposalService, AgentRunService
+from services import (
+    AgentProposalService,
+    AgentRunService,
+    AgentService,
+    McpConfigService,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +41,7 @@ def _create_agent(client, **overrides):
         "specialty": "revisión",
         "system_prompt": "Revisa el código y reporta problemas.",
         "allowed_tools": ["read_file", "search_files"],
-        "allowed_mcp": [],
+        "use_mcp": False,
         "agent_type": "specialized",
         "enabled": True,
     }
@@ -71,7 +76,7 @@ def _agent_payload() -> dict[str, object]:
         "specialty": "documentación",
         "system_prompt": "Documenta cada módulo.",
         "allowed_tools": ["read_file", "search_in_files"],
-        "allowed_mcp": [],
+        "use_mcp": False,
         "agent_type": "specialized",
         "enabled": True,
     }
@@ -193,7 +198,7 @@ def test_proposal_generates_an_editable_specialized_agent(
         monkeypatch,
         '```json\n{"name":"Traductor","description":"Traduce textos",'
         '"specialty":"idiomas","system_prompt":"Traduce al inglés.",'
-        '"allowed_tools":["read_file"],"allowed_mcp":[],"agent_type":"main"}\n```',
+        '"allowed_tools":["read_file"],"use_mcp":false,"agent_type":"main"}\n```',
     )
 
     response = client.post(
@@ -318,7 +323,7 @@ def test_agent_decision_applies_edited_config(client, prompts_dir: Path) -> None
                 "specialty": "documentación",
                 "system_prompt": "Write concise reference docs for every module.",
                 "allowed_tools": ["read_file"],
-                "allowed_mcp": [],
+                "use_mcp": True,
             },
         },
     )
@@ -329,6 +334,7 @@ def test_agent_decision_applies_edited_config(client, prompts_dir: Path) -> None
     assert executed["status"] == "executed"
     assert executed["agent"]["name"] == "Documentador técnico"
     assert executed["agent"]["allowed_tools"] == ["read_file"]
+    assert executed["agent"]["use_mcp"] is True
 
     fetched = client.get(f"/agents/{executed['agent_id']}").json()
     assert fetched["system_prompt"] == "Write concise reference docs for every module."
@@ -539,6 +545,31 @@ def test_permissions_update_reports_what_changed(client) -> None:
     assert client.get(f"/agents/{agent['id']}").json()["allowed_tools"] == []
 
 
+def test_permissions_update_toggles_use_mcp(client) -> None:
+    _register(client)
+    agent = _create_agent(client).json()
+    assert agent["use_mcp"] is False
+
+    enabled = client.put(
+        f"/agents/{agent['id']}/permissions",
+        json={"allowed_tools": ["read_file"], "use_mcp": True},
+    )
+    assert enabled.status_code == 200
+    assert enabled.json()["use_mcp"] is True
+
+    unchanged = client.put(
+        f"/agents/{agent['id']}/permissions", json={"allowed_tools": ["read_file"]}
+    )
+    assert unchanged.json()["use_mcp"] is True
+
+    disabled = client.put(
+        f"/agents/{agent['id']}/permissions",
+        json={"allowed_tools": ["read_file"], "use_mcp": False},
+    )
+    assert disabled.json()["use_mcp"] is False
+    assert client.get(f"/agents/{agent['id']}").json()["use_mcp"] is False
+
+
 def test_permissions_update_validates_the_tools_of_the_agent(client) -> None:
     _register(client)
     specialized = _create_agent(client).json()
@@ -556,6 +587,58 @@ def test_permissions_update_validates_the_tools_of_the_agent(client) -> None:
     assert wildcard.status_code == 200
     assert wildcard.json()["allowed_tools"] == ["*"]
     assert wildcard.json()["added"] == ["*"]
+
+
+def test_use_mcp_grants_every_configured_server(
+    client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _register(client)
+    main = _create_agent(
+        client,
+        name="Build",
+        description="Agente principal de construcción.",
+        specialty=None,
+        system_prompt="Construye y verifica los cambios.",
+        allowed_tools=["read_file"],
+        use_mcp=True,
+        agent_type="main",
+    ).json()
+    without_mcp = _create_agent(
+        client,
+        name="Sin MCP",
+        description="Agente principal sin MCP.",
+        specialty=None,
+        system_prompt="Trabaja sin servidores MCP.",
+        allowed_tools=["read_file"],
+        use_mcp=False,
+        agent_type="main",
+    ).json()
+    plan = _create_agent(
+        client,
+        name="Plan",
+        description="Agente principal de planificación.",
+        specialty=None,
+        system_prompt="Planifica.",
+        allowed_tools=["*"],
+        use_mcp=True,
+        agent_type="main",
+    ).json()
+    monkeypatch.setattr(
+        McpConfigService,
+        "list_mcp_servers",
+        lambda: [
+            {"name": "playwright", "server": {"type": "local"}},
+            {"name": "context7", "server": {"type": "remote"}},
+        ],
+    )
+
+    with app.state.testing_session() as db:
+        assert AgentService.effective_mcp(db, db.get(Agent, main["id"])) == [
+            "context7",
+            "playwright",
+        ]
+        assert AgentService.effective_mcp(db, db.get(Agent, without_mcp["id"])) == []
+        assert AgentService.effective_mcp(db, db.get(Agent, plan["id"])) == []
 
 
 def test_permissions_endpoints_require_a_session(client) -> None:

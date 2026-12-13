@@ -68,7 +68,7 @@ def _build_proposal(data: dict[str, object]) -> AgentCreate:
     values = dict(data)
     values["agent_type"] = "specialized"
     values["enabled"] = True
-    values["allowed_mcp"] = values.get("allowed_mcp") or []
+    values["use_mcp"] = bool(values.get("use_mcp", False))
     try:
         proposal = AgentCreate.model_validate(values)
     except ValidationError as error:

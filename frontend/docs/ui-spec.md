@@ -242,13 +242,13 @@ Dos filas dentro de la misma caja:
 |---|---|
 | Proyecto | Nombre, ruta, estado y acciones de icono para abrir la carpeta o gestionar |
 | Archivos cambiados | Cambios del chat actual agrupados por archivo, con `+n −n` y **Deshacer** por archivo; clic abre el diff |
-| MCP | Servidores con punto; habilitado en `--accent-strong` |
+| MCP | Listado simple de servidores: punto verde si está conectado, rojo si no |
 | Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
 Los títulos van en 13px mayúsculas. Cada sección es un acordeón: clic en el título la expande o
 colapsa (▶ / ▼). Por defecto **Proyecto** y **Archivos cambiados** están abiertos, y **MCP** y
-**Subagentes** cerrados. Las cabeceras muestran el conteo y, si hay subagentes en curso, un cuadro
-animado. Cada sección vacía muestra un texto corto en español, nunca un hueco. Agregar una sección =
+**Subagentes** cerrados. Las cabeceras muestran el conteo cuando aplica y, si hay subagentes en curso,
+un cuadro animado. Cada sección vacía muestra un texto corto en español, nunca un hueco. Agregar una sección =
 agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
 de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
 scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
@@ -303,17 +303,38 @@ determina la URL del proveedor y conserva la credencial cifrada.
 
 ### 5.7.1 Pestaña MCP
 
-La implementación actual lista las definiciones y su estado habilitado/deshabilitado. Los estados de
-conexión (`connected`, `connecting`, `error`) y el número de herramientas quedan pendientes de SZ-24.
+La lista muestra el estado real de cada servidor (`connected`, `connecting`, `disabled`, `error`) y,
+cuando está conectado, cuántas herramientas expone. Un servidor en `error` muestra el motivo en una
+línea bajo su nombre.
 
-- Cada fila: nombre, tipo (`local` o `remote`), estado habilitado/deshabilitado y acciones.
-- Alta y edición mediante una definición JSON validada por el backend. Las variables de entorno y
-  cabeceras sensibles se referencian como `{env:NOMBRE}`, nunca con el valor.
-- **Probar conexión** y consultar herramientas quedan pendientes de SZ-24.
-- **Eliminar** el servidor; para activarlo o desactivarlo se edita `disabled` en la definición.
+- Cada fila: punto de estado, nombre, tipo (`local` o `remote`), estado de conexión, número de
+  herramientas y el motivo cuando hay error.
+- Una sola acción primaria, **Conectar**, abre el alta. El detalle del servidor seleccionado muestra
+  sus herramientas, los nombres de las cabeceras configuradas en un remoto y las acciones de icono
+  **Editar** y **Eliminar**; el borrado se confirma en línea.
+- Formulario: dos pestañas, **Estándar** y **Avanzado**. Al guardar se usa la pestaña activa y
+  cambiar de pestaña no pierde lo escrito en la otra. El nombre y las acciones quedan siempre
+  visibles; al editar, el nombre no cambia.
+- **Estándar**: tipo **Local (stdio)** o **Remoto (HTTP)**; local pide **Comando** (se separa por
+  espacios) y directorio de trabajo opcional; remoto pide **URL** y una lista de cabeceras con
+  nombre y valor, un botón **+** (`aria-label` «Añadir cabecera») para agregar filas y un icono para
+  quitar cada una. Las filas con ambos campos vacíos se ignoran; una fila a medias, un nombre vacío
+  o duplicado (sin distinguir mayúsculas) muestra un error en español.
+- El valor de la cabecera es el valor **real** (por ejemplo, `Bearer sk-...`). El archivo
+  `config.json` es local y está en `.gitignore`, así que los secretos se guardan directamente ahí.
+  Para compatibilidad, también se admiten referencias `{env:NOMBRE}`.
+- **Avanzado**: un área de texto con la definición completa en JSON (`type`, `command`/`url`, `cwd`,
+  `environment`/`headers`, `disabled`, `timeout`; nunca `status`, `error` ni `tools`). Al entrar
+  desde Estándar con el texto vacío se rellena con los campos estándar si son válidos; un texto
+  existente no se sobrescribe. Ayuda: «El JSON contiene la definición completa del servidor. Al
+  guardar se usa la pestaña activa.»
+- **Conectar**, junto a Guardar y Cancelar, valida la pestaña activa y prueba la conexión sin
+  guardar. El resultado aparece en línea (`role="status"`): «Conectando…», «Conexión correcta: N
+  herramienta(s)» o el error del backend en color de peligro. No usa modal.
+- El estado se actualiza al abrir la pestaña y después de cada alta, edición o eliminación.
+- Para activar o desactivar un servidor se edita `disabled` en **Avanzado**.
 - Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
-- Un servidor en `error` muestra el motivo en una línea bajo su nombre.
 
 ### 5.7.2 Pestaña Agentes
 
@@ -336,6 +357,8 @@ principales no se editan aquí.
   selección no coincide con ninguno se muestra **Personalizado**.
 - Solo se listan las acciones disponibles para subagentes (`available_to_subagents`). Las que
   requieren aprobación se marcan con una nota.
+- **¿Puede usar MCP?:** bajo los permisos, una única casilla. Marcada, el agente usa todos los
+  servidores MCP conectados; sin marcar, no recibe ninguna herramienta MCP.
 - Estados de carga, error y vacío en español. El listado se actualiza al volver de una edición o alta.
 
 `Esc` cierra y el foco vuelve al elemento que lo abrió.

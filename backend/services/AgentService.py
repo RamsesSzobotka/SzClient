@@ -32,6 +32,7 @@ from models.AgentModel import (
     AgentUpdate,
     ToolSummary,
 )
+from services import McpConfigService
 from services.ChatService import get_user_chat
 from services.ToolCatalog import TOOLS
 from sqlalchemy import select
@@ -164,16 +165,25 @@ def _allowed_tools(db: Session, agent: Agent) -> list[str]:
     return list(config.allowed_tools) if config is not None else []
 
 
+def _use_mcp(db: Session, agent: Agent) -> bool:
+    config = _config(db, agent.id)
+    return bool(config.use_mcp) if config is not None else False
+
+
+def _is_read_only_agent(agent: Agent) -> bool:
+    return agent.agent_type == "main" and (
+        agent.name.casefold() == "plan"
+        or agent.prompt_path == "mainAgents/plan.md"
+    )
+
+
 def effective_tools(db: Session, agent: Agent) -> list[str]:
     allowed = _allowed_tools(db, agent)
     if "*" in allowed:
         allowed = sorted(ALLOWED_TOOLS)
     if agent.agent_type == "specialized":
         allowed = [name for name in allowed if name not in SUBAGENT_FORBIDDEN_TOOLS]
-    if agent.agent_type == "main" and (
-        agent.name.casefold() == "plan"
-        or agent.prompt_path == "mainAgents/plan.md"
-    ):
+    if _is_read_only_agent(agent):
         read_only_tools = {
             "list_files",
             "read_file",
@@ -187,6 +197,19 @@ def effective_tools(db: Session, agent: Agent) -> list[str]:
         }
         allowed = [name for name in allowed if name in read_only_tools]
     return allowed
+
+
+def effective_mcp(db: Session, agent: Agent) -> list[str]:
+    if _is_read_only_agent(agent):
+        return []
+    if not _use_mcp(db, agent):
+        return []
+    try:
+        return sorted(
+            item["name"] for item in McpConfigService.list_mcp_servers()
+        )
+    except McpConfigService.McpConfigError:
+        return []
 
 
 def _require_agent(db: Session, agent_id: str | None) -> Agent:
@@ -219,7 +242,7 @@ def serialize_summary(db: Session, agent: Agent) -> AgentSummary:
         specialty=agent.specialty,
         agent_type=agent.agent_type,
         allowed_tools=list(config.allowed_tools) if config is not None else [],
-        allowed_mcp=list(config.allowed_mcp) if config is not None else [],
+        use_mcp=bool(config.use_mcp) if config is not None else False,
         enabled=agent.enabled,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
@@ -264,7 +287,7 @@ def list_permissions(db: Session) -> list[AgentPermissionResponse]:
                 agent_type=agent.agent_type,
                 enabled=agent.enabled,
                 allowed_tools=list(config.allowed_tools) if config else [],
-                allowed_mcp=list(config.allowed_mcp) if config else [],
+                use_mcp=bool(config.use_mcp) if config else False,
             )
         )
     return permissions
@@ -275,13 +298,17 @@ def update_permissions(
 ) -> AgentPermissionsChange:
     agent = _require_agent(db, agent_id)
     current = _allowed_tools(db, agent)
-    agent = update_agent(db, agent.id, AgentUpdate(allowed_tools=payload.allowed_tools))
+    changes: dict[str, object] = {"allowed_tools": payload.allowed_tools}
+    if payload.use_mcp is not None:
+        changes["use_mcp"] = payload.use_mcp
+    agent = update_agent(db, agent.id, AgentUpdate(**changes))
     allowed = _allowed_tools(db, agent)
     return AgentPermissionsChange(
         agent_id=agent.id,
         name=agent.name,
         agent_type=agent.agent_type,
         allowed_tools=allowed,
+        use_mcp=_use_mcp(db, agent),
         added=sorted(set(allowed) - set(current)),
         removed=sorted(set(current) - set(allowed)),
     )
@@ -303,7 +330,7 @@ def create_agent(db: Session, payload: AgentCreate) -> Agent:
     config = AgentConfig(
         agent_id=agent_id,
         allowed_tools=payload.allowed_tools,
-        allowed_mcp=payload.allowed_mcp,
+        use_mcp=payload.use_mcp,
     )
     _write_prompt(agent, payload.system_prompt)
     db.add_all([agent, config])
@@ -346,8 +373,8 @@ def update_agent(db: Session, agent_id: str, payload: AgentUpdate) -> Agent:
         db.add(config)
     if "allowed_tools" in fields:
         config.allowed_tools = fields["allowed_tools"]
-    if "allowed_mcp" in fields:
-        config.allowed_mcp = fields["allowed_mcp"]
+    if "use_mcp" in fields:
+        config.use_mcp = bool(fields["use_mcp"])
     if "system_prompt" in fields:
         _write_prompt(agent, str(fields["system_prompt"]))
     agent.updated_at = utc_now()

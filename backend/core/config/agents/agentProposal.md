@@ -12,7 +12,7 @@ Keys:
   list its tools inside the prompt: the tools are injected from configuration at run time.
 - "allowed_tools": tool identifiers chosen only from the list below. These identifiers are internal:
   never mention them in "name", "description", "specialty" or "system_prompt".
-- "allowed_mcp": always an empty list.
+- "use_mcp": true only when the subagent needs external services or browser automation; they then receive every connected MCP server. Otherwise false.
 
 A subagent cannot administer agents: never include propose_agent, create_agent, update_agent or
 delete_agent. Respect any permissions or scope stated in the description and choose the minimum tools

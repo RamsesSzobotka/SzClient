@@ -13,6 +13,9 @@ build/
 .env.*
 !.env.example
 
+# Configuración local (puede contener API keys de MCP)
+backend/core/config/config.json
+
 # uv (uv.lock sí se versiona)
 
 # Bases de datos y almacenamiento local

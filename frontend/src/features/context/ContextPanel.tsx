@@ -12,7 +12,7 @@ import {
 } from '../../api/workspaces'
 import { diffStats, stripFileHeaders, type FileChange } from '../../lib/diff'
 import type { LiveToolActivityMap } from '../../hooks/liveToolActivity'
-import type { McpServerDefinition } from '../../types/Mcp'
+import type { McpServerDefinition, McpServerStatus } from '../../types/Mcp'
 import Collapsible from './Collapsible'
 import DiffDialog from './DiffDialog'
 import SubagentDialog from './SubagentDialog'
@@ -36,6 +36,13 @@ const CHANGE_ACTION_LABELS: Record<string, string> = {
   edit: 'Edición',
   delete: 'Eliminación',
   create_directory: 'Carpeta creada',
+}
+
+const MCP_STATUS_LABELS: Record<McpServerStatus, string> = {
+  connected: 'Conectado',
+  connecting: 'Conectando',
+  disabled: 'Deshabilitado',
+  error: 'Error',
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -520,10 +527,6 @@ export default function ContextPanel({
       id: 'mcp',
       title: 'MCP',
       icon: <Icon name="server" />,
-      trailing:
-        servers.length > 0 ? (
-          <span className="text-[10px] font-normal text-muted">{servers.length}</span>
-        ) : null,
       content: (
         <div className="grid gap-1.5">
           {serversError && (
@@ -536,13 +539,14 @@ export default function ContextPanel({
           ) : (
             <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
               {servers.map((server) => (
-                <li className="flex items-center gap-2 text-xs text-muted" key={server.name}>
+                <li className="flex items-center gap-2" key={server.name}>
                   <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      server.server.disabled ? 'bg-muted/40' : 'bg-accent-strong'
-                    }`}
+                    aria-label={MCP_STATUS_LABELS[server.status]}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${server.status === 'connected' ? 'bg-accent-strong' : 'bg-danger'}`}
+                    role="img"
+                    title={MCP_STATUS_LABELS[server.status]}
                   />
-                  <span className="truncate" title={server.name}>
+                  <span className="truncate text-xs text-text" title={server.name}>
                     {server.name}
                   </span>
                 </li>

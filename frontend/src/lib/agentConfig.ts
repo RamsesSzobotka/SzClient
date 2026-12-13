@@ -6,7 +6,7 @@ export interface AgentConfigValue {
   specialty: string
   system_prompt: string
   allowed_tools: string[]
-  allowed_mcp: string[]
+  use_mcp: boolean
   enabled: boolean
 }
 
@@ -16,7 +16,7 @@ export interface AgentConfigPatch {
   specialty?: string | null
   system_prompt?: string
   allowed_tools?: string[]
-  allowed_mcp?: string[]
+  use_mcp?: boolean
   enabled?: boolean
 }
 
@@ -26,7 +26,7 @@ interface AgentConfigSource {
   specialty: string | null
   system_prompt: string
   allowed_tools: string[]
-  allowed_mcp: string[]
+  use_mcp: boolean
   enabled: boolean
 }
 
@@ -36,7 +36,7 @@ export const EMPTY_AGENT_CONFIG: AgentConfigValue = {
   specialty: '',
   system_prompt: '',
   allowed_tools: [],
-  allowed_mcp: [],
+  use_mcp: false,
   enabled: true,
 }
 
@@ -47,7 +47,7 @@ export function agentConfigFrom(agent: AgentConfigSource): AgentConfigValue {
     specialty: agent.specialty ?? '',
     system_prompt: agent.system_prompt,
     allowed_tools: agent.allowed_tools,
-    allowed_mcp: agent.allowed_mcp,
+    use_mcp: agent.use_mcp,
     enabled: agent.enabled,
   }
 }
@@ -62,7 +62,7 @@ export function mergeAgentConfig(
     specialty: patch.specialty === undefined ? base.specialty : patch.specialty ?? '',
     system_prompt: patch.system_prompt ?? base.system_prompt,
     allowed_tools: patch.allowed_tools ?? base.allowed_tools,
-    allowed_mcp: patch.allowed_mcp ?? base.allowed_mcp,
+    use_mcp: patch.use_mcp ?? base.use_mcp,
     enabled: patch.enabled ?? base.enabled,
   }
 }
@@ -77,7 +77,7 @@ export function agentConfigToPayload(
     specialty: value.specialty.trim() || null,
     system_prompt: value.system_prompt.trim(),
     allowed_tools: value.allowed_tools,
-    allowed_mcp: value.allowed_mcp,
+    use_mcp: value.use_mcp,
     enabled: value.enabled,
     agent_type: agentType,
   }

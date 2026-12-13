@@ -57,7 +57,21 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
                 "WHERE agents.name = 'Plan'"
             )
         )
+        use_mcp = dict(
+            connection.execute(
+                text(
+                    "SELECT agents.name, agent_configs.use_mcp FROM agent_configs "
+                    "JOIN agents ON agents.id = agent_configs.agent_id"
+                )
+            ).all()
+        )
     assert "list_agents" in json.loads(plan_tools)
+    assert use_mcp == {"Plan": 0, "Build": 1}
+    config_columns = {
+        column["name"] for column in inspector.get_columns("agent_configs")
+    }
+    assert "use_mcp" in config_columns
+    assert "allowed_mcp" not in config_columns
     assert "agent_run_id" in {
         column["name"] for column in inspector.get_columns("authorization_requests")
     }

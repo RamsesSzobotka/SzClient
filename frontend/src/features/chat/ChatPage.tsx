@@ -87,8 +87,7 @@ function readProposedAgent(data: Record<string, unknown>): AgentConfigPatch {
   if (typeof data.system_prompt === 'string') patch.system_prompt = data.system_prompt
   const allowedTools = readStringList(data.allowed_tools)
   if (allowedTools) patch.allowed_tools = allowedTools
-  const allowedMcp = readStringList(data.allowed_mcp)
-  if (allowedMcp) patch.allowed_mcp = allowedMcp
+  if (typeof data.use_mcp === 'boolean') patch.use_mcp = data.use_mcp
   if (typeof data.enabled === 'boolean') patch.enabled = data.enabled
   return patch
 }
@@ -486,11 +485,15 @@ function ChatPage({ chatId }: { chatId?: string }) {
       })
     void listAgentPermissions()
       .then((permissions) => {
-        if (active) setAgentTools(permissions.tools)
+        if (active) {
+          setAgentTools(permissions.tools)
+        }
       })
       .catch(() => {
         // El catálogo solo ayuda a editar permisos; la aprobación sigue disponible.
-        if (active) setAgentTools([])
+        if (active) {
+          setAgentTools([])
+        }
       })
     return () => {
       active = false

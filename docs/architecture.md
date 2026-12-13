@@ -131,7 +131,9 @@ No importan FastAPI: `ChatService` recibe `is_disconnected` como callback y el c
 las respuestas HTTP. Chats y workspaces también pasan por controller, sin lógica en la ruta.
 `WorkspaceIndexService` conserva en SQLite el manifiesto por archivo/modelo, usa los proveedores
 para generar embeddings y persiste los fragmentos en colecciones Chroma separadas por workspace y
-modelo. La indexación aplica las exclusiones de `core/config/config.json`.
+modelo. La indexación aplica las exclusiones de `core/config/config.json`. `McpClientService`
+mantiene las conexiones MCP del proceso, reconcilia la configuración vigente, arma el catálogo de
+cada servidor y ejecuta sus herramientas con los permisos del agente que llama.
 
 ### Frontend (`frontend/`)
 
@@ -277,9 +279,11 @@ Los agentes se guardan en `agents` + `agent_configs` y son compartidos por el eq
 prompt vive en Markdown (en inglés) bajo `core/config/agents/` y la columna `prompt_path` guarda su
 ruta relativa. El prompt describe rol y límites y no lista herramientas: el catálogo
 (`services/ToolCatalog.py`, con nombre, descripción y esquema JSON) es la única fuente, y
-`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente. La migración de
+`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente y `use_mcp`, si recibe
+las de todos los servidores MCP. Las herramientas MCP se exponen como `<servidor>_<herramienta>` y
+no piden aprobación: los permisos del agente son el control de acceso. La migración de
 SZ-11 crea Plan y Build si esos nombres no existen; Plan queda limitado en el backend a lectura y
-búsqueda aunque su configuración solicite herramientas adicionales. Un subagente no puede incluir
+búsqueda aunque su configuración solicite herramientas adicionales, y no recibe herramientas MCP. Un subagente no puede incluir
 `propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni `delegate_task`, ni el comodín `*`.
 Antes de empezar, Plan y Build consultan `list_agents` y delegan en el subagente que mejor encaje;
 esperan su resultado, lo muestran y no repiten el trabajo delegado. Si ninguno encaja, lo hacen ellos.
@@ -322,8 +326,8 @@ define URLs por su cuenta: se importa el objeto de configuración del lado corre
 | Dato | Único lugar de definición | Único lugar de lectura |
 |---|---|---|
 | URL y puerto de la API, secretos | `backend/.env` | `backend/core/config/` |
-| Accesos de agentes (tools y MCP permitidos) | Tablas `agent_configs` (`allowed_tools`, `allowed_mcp`) | `backend/services/AgentService.py` |
-| Catálogo de herramientas y servidores MCP | `backend/services/ToolCatalog.py` y `backend/core/config/config.json` (`mcp`) | `backend/services/ToolCatalog.py`, `backend/core/config/` |
+| Accesos de agentes (tools y uso de MCP) | Tablas `agent_configs` (`allowed_tools`, `use_mcp`) | `backend/services/AgentService.py` |
+| Catálogo de herramientas y servidores MCP | `backend/services/ToolCatalog.py` y `backend/core/config/config.json` (`mcp`) | `backend/services/ToolCatalog.py`, `backend/services/McpClientService.py`, `backend/core/config/` |
 | URL del backend en el cliente | `frontend/.env` (`VITE_API_URL`) | `frontend/src/lib/config.ts` |
 
 Reglas:
@@ -392,7 +396,7 @@ del backend.
 1. **Separación estricta**: Controllers no acceden a DB directamente; usan services.
 2. **Config centralizada**: `core/config/config.json` para servidores MCP, proveedores e indexación, con el formato de MCP documentado en `backend/docs/mcp.md`. Un servidor MCP puede definirse a mano en ese archivo o desde la pestaña MCP de la aplicación: ambas vías escriben el mismo JSON.
 3. **Prompts en Markdown**: Agents y sub-agents en `.md` dentro de `core/config/agents/`, escritos en inglés. El prompt describe rol y límites; nunca lista herramientas, porque se inyectan desde la configuración del agente.
-4. **Permisos de agentes**: `allowed_tools` vive en `agent_configs` y se edita por API (`PUT /agents/{id}/permissions`), no en `config.json`. El catálogo de herramientas (nombre, descripción, esquema) vive en `services/ToolCatalog.py`.
+4. **Permisos de agentes**: `allowed_tools` y `use_mcp` viven en `agent_configs` y se editan por API (`PUT /agents/{id}/permissions`), no en `config.json`. `use_mcp` es un booleano: true da acceso a todos los servidores MCP configurados y false a ninguno. El catálogo de herramientas (nombre, descripción, esquema) vive en `services/ToolCatalog.py`; los servidores MCP disponibles se leen de `config.json`.
 5. **Variables sensibles**: Solo en `.env`, nunca en `config.json` ni código.
 6. **Services puros**: Sin dependencias de framework HTTP; testables aisladamente.
 7. **Frontend sin lógica de negocio**: solo renderiza estado y envía acciones a la API.
@@ -419,6 +423,6 @@ Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
 | Herramientas de archivos del workspace | Hecho (backend y panel de contexto con diffs, SZ-16) |
 | Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
 | Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
-| MCP | Definición, persistencia, API CRUD y modal de configuración hechos (SZ-12); conexión y consultas desde SzClient pendientes (SZ-24) |
+| MCP | Hecho (SZ-24): definición y CRUD (SZ-12), conexión local stdio y remota Streamable HTTP, catálogo de herramientas, estado en la API y permiso booleano `use_mcp` por agente |
 | RAG con ChromaDB | Hecho (backend, SZ-13): manifiesto incremental SQLite, extractores de documentos y búsqueda vectorial |
 | Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |

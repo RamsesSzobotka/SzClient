@@ -204,6 +204,24 @@ export default function AgentConfigForm({
         </div>
       </div>
 
+      <div className="grid gap-2 rounded-[var(--radio-s)] border border-line bg-bg p-2">
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input
+            checked={value.use_mcp}
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+            disabled={disabled}
+            onChange={(event) => update({ use_mcp: event.target.checked })}
+            type="checkbox"
+          />
+          <span className="min-w-0">
+            <span className="block text-xs font-medium text-text">¿Puede usar MCP?</span>
+            <span className="block text-[11px] leading-snug text-muted">
+              Usa todos los servidores MCP conectados. Si no, no recibe ninguna herramienta MCP.
+            </span>
+          </span>
+        </label>
+      </div>
+
       <label className="flex items-center gap-2 text-xs text-muted">
         <input
           checked={value.enabled}

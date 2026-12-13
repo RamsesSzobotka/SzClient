@@ -34,3 +34,11 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
         app.dependency_overrides.clear()
         del app.state.testing_session
         engine.dispose()
+
+
+@pytest.fixture
+def clean_new_env() -> Generator[None, None, None]:
+    existing = set(os.environ)
+    yield
+    for name in set(os.environ) - existing:
+        os.environ.pop(name, None)
