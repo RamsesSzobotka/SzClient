@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import select
@@ -481,7 +481,7 @@ def test_long_history_is_truncated_keeping_the_newest_user_turn(
     client, monkeypatch
 ) -> None:
     user = _register(client)
-    base = datetime.now(timezone.utc)
+    base = datetime.now(UTC)
     with client.app.state.testing_session() as db:
         chat = Chat(user_id=user.id, title="Largo")
         db.add(chat)
@@ -570,7 +570,7 @@ def test_bounded_history_keeps_tool_calls_with_all_results_or_drops_them() -> No
 
 def test_recent_tool_output_reaches_the_provider(client, monkeypatch) -> None:
     user = _register(client)
-    base = datetime.now(timezone.utc)
+    base = datetime.now(UTC)
     with client.app.state.testing_session() as db:
         chat = Chat(user_id=user.id, title="Herramientas")
         db.add(chat)

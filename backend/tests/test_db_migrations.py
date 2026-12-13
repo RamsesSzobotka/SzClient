@@ -4,9 +4,10 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from core.db.database import create_sqlite_engine
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
+
+from core.db.database import create_sqlite_engine
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 

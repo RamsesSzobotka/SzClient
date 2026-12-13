@@ -7,7 +7,6 @@ from core.db.models import User
 from core.security.auth import get_current_user
 from models.ProviderModel import ProviderModelResponse
 
-
 router = APIRouter(
     prefix="/models",
     tags=["models"],

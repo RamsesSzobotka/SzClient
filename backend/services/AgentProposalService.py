@@ -16,7 +16,6 @@ from services.AgentService import (
 )
 from services.ToolCatalog import TOOLS
 
-
 PROPOSAL_PROMPT_PATH = Path("core/config/agents/agentProposal.md")
 
 

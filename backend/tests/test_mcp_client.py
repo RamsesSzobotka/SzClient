@@ -1,10 +1,10 @@
 import asyncio
 import json
 import os
-from pathlib import Path
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 import uvicorn
@@ -22,7 +22,6 @@ from services.McpClientService import (
     resolve_env_references,
 )
 from services.McpConfigService import McpConfigStore
-
 
 SERVER_SCRIPT = "tests/fixtures/mcp_test_server.py"
 REMOTE_AUTH = "Bearer secreto"
@@ -283,7 +282,6 @@ def test_literal_header_is_stored_in_config_and_connects(
     assert stored["headers"] == {"Authorization": REMOTE_AUTH}
     assert REMOTE_AUTH in json.dumps(stored)
     # No se crea .env (la store ya no tiene env_path)
-    import os
     assert not os.path.exists(mcp_store.path.parent / ".env")
 
     async def run() -> None:

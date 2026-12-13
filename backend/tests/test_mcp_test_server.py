@@ -1,8 +1,7 @@
 import json
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 SERVER_PATH = Path(__file__).parent / "fixtures" / "mcp_test_server.py"
 

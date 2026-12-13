@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 # El .env se carga una sola vez en os.environ; Settings y public_config leen de ahí.

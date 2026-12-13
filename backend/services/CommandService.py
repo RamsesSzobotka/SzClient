@@ -3,6 +3,9 @@ import time
 from datetime import UTC
 from uuid import uuid4
 
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
 from core.config.settings import get_settings
 from core.db.models import (
     AuthorizationRequest,
@@ -23,8 +26,6 @@ from services.WorkspaceService import (
     get_workspace,
     resolve_workspace_path,
 )
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
 
 TOOL_NAME = "run_command"
 FILE_DELETE_TOOL = "delete_file"
@@ -101,7 +102,7 @@ def _consume_approval(db: Session, authorization_id: str) -> bool:
         .values(consumed_at=utc_now())
     )
     db.commit()
-    return result.rowcount == 1
+    return getattr(result, "rowcount", 0) == 1
 
 
 def _record_denial_once(

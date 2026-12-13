@@ -7,6 +7,7 @@ from zipfile import BadZipFile
 
 import chromadb
 from bs4 import BeautifulSoup
+from chromadb.errors import NotFoundError
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
@@ -21,12 +22,11 @@ from providers.registry import build_provider_registry
 from services.WorkspaceService import (
     MAX_WORKSPACE_FILE_BYTES,
     WorkspaceFileError,
-    get_workspace,
-    resolve_workspace_path,
     _file_exclusions,
     _is_excluded,
+    get_workspace,
+    resolve_workspace_path,
 )
-
 
 CHUNK_SIZE = 2000
 CHUNK_OVERLAP = 200
@@ -64,7 +64,7 @@ def _read_document(path: Path) -> str:
     if suffix == ".pdf":
         return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
     if suffix == ".docx":
-        document = Document(path)
+        document = Document(str(path))
         paragraphs = [paragraph.text for paragraph in document.paragraphs]
         paragraphs.extend(
             cell.text
@@ -217,7 +217,7 @@ async def index_workspace(
             hashlib.sha256(
                 (
                     f"{workspace.id}:{model_id}:{relative_path}:{index}:{chunk}"
-                ).encode("utf-8")
+                ).encode()
             ).hexdigest()
             for index, chunk in enumerate(document_chunks)
         ]
@@ -277,7 +277,7 @@ def _query_collection(
 ) -> list[dict[str, object]]:
     try:
         collection = chroma.get_collection(name=name)
-    except chromadb.errors.NotFoundError:
+    except NotFoundError:
         return []
     result = collection.query(
         query_embeddings=[embedding],
@@ -294,7 +294,7 @@ def _query_collection(
             "content": document,
             "distance": distance,
         }
-        for document, metadata, distance in zip(documents, metadatas, distances)
+        for document, metadata, distance in zip(documents, metadatas, distances, strict=True)
         if document is not None and metadata is not None and distance is not None
     ]
 
@@ -308,7 +308,7 @@ def workspace_has_index(
         collection = chroma.get_collection(
             name=_collection_name("workspace", model_id, workspace_id)
         )
-    except chromadb.errors.NotFoundError:
+    except NotFoundError:
         return False
     return collection.count() > 0
 
@@ -341,5 +341,5 @@ async def search_workspace(
     results: list[dict[str, object]] = []
     for name in names:
         results.extend(_query_collection(chroma, name, embedding, limit))
-    results.sort(key=lambda result: float(result["distance"]))
+    results.sort(key=lambda result: float(str(result["distance"])))
     return results[:limit]

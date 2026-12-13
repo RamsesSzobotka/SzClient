@@ -1,7 +1,9 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 
-from core.db.models import User
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from core.db.models import User
 from models.ChatModel import (
     AgentRunResponse,
     ChatCreateRequest,
@@ -13,7 +15,6 @@ from models.ChatModel import (
 )
 from services import ChatService
 from services.WorkspaceService import WorkspaceNotFoundError
-from sqlalchemy.orm import Session
 
 DisconnectCheck = Callable[[], Awaitable[bool]]
 

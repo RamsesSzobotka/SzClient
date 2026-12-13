@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 from core.config.public_config import CONFIG_PATH, load_public_config
 from core.db.models import Workspace, WorkspaceChange, WorkspaceState, utc_now
 
-
 MAX_WORKSPACE_FILE_BYTES = 1_000_000
 MAX_SEARCH_RESULTS = 500
 

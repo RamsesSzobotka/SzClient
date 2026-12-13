@@ -6,9 +6,13 @@ import re
 import tempfile
 import unicodedata
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from core.config.settings import get_settings
 from core.db.models import (
@@ -35,9 +39,6 @@ from models.AgentModel import (
 from services import McpConfigService
 from services.ChatService import get_user_chat
 from services.ToolCatalog import TOOLS
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +302,7 @@ def update_permissions(
     changes: dict[str, object] = {"allowed_tools": payload.allowed_tools}
     if payload.use_mcp is not None:
         changes["use_mcp"] = payload.use_mcp
-    agent = update_agent(db, agent.id, AgentUpdate(**changes))
+    agent = update_agent(db, agent.id, AgentUpdate.model_validate(changes))
     allowed = _allowed_tools(db, agent)
     return AgentPermissionsChange(
         agent_id=agent.id,
@@ -372,7 +373,7 @@ def update_agent(db: Session, agent_id: str, payload: AgentUpdate) -> Agent:
         config = AgentConfig(agent_id=agent.id)
         db.add(config)
     if "allowed_tools" in fields:
-        config.allowed_tools = fields["allowed_tools"]
+        config.allowed_tools = cast(list[str], fields["allowed_tools"])
     if "use_mcp" in fields:
         config.use_mcp = bool(fields["use_mcp"])
     if "system_prompt" in fields:
@@ -419,7 +420,8 @@ def _record_tool_message(
     elif request.action == "delete":
         content = "Subagente eliminado."
     else:
-        content = f"Subagente {agent.name} {'creado' if request.action == 'create' else 'actualizado'}."
+        agent_name = agent.name if agent is not None else "desconocido"
+        content = f"Subagente {agent_name} {'creado' if request.action == 'create' else 'actualizado'}."
     if agent is not None:
         agent_id = agent.id
     else:

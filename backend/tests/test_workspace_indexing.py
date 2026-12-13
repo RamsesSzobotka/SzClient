@@ -8,9 +8,9 @@ from core.config.settings import Settings
 from core.db.models import Chat, User, Workspace
 from providers.base import ProviderError
 from services import ChatService
+from services import WorkspaceIndexService as indexing
 from services.AgentRunService import provider_tool_definitions
 from services.ToolCatalog import TOOLS
-from services import WorkspaceIndexService as indexing
 
 
 class FakeProvider:

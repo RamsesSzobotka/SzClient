@@ -12,7 +12,6 @@ from providers.base import ModelProvider, ProviderError, ProviderModel
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
 
-
 logger = logging.getLogger(__name__)
 
 

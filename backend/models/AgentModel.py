@@ -96,7 +96,7 @@ class AgentProposalRequest(BaseModel):
 
 class AgentResponse(AgentFields):
     id: str
-    agent_type: Literal["main", "specialized"]
+    agent_type: str
     created_at: datetime
     updated_at: datetime
 
@@ -106,7 +106,7 @@ class AgentSummary(BaseModel):
     name: str
     description: str
     specialty: str | None
-    agent_type: Literal["main", "specialized"]
+    agent_type: str
     allowed_tools: list[str]
     use_mcp: bool
     enabled: bool
@@ -127,7 +127,7 @@ class AgentUpdateRequest(BaseModel):
 class AgentChangeResponse(BaseModel):
     status: Literal["pending_approval", "executed", "denied"]
     authorization_id: str
-    action: Literal["create", "update", "delete"]
+    action: str
     agent_id: str | None = None
     agent: AgentResponse | None = None
     denial_reason: str | None = None
@@ -157,7 +157,7 @@ class AgentPermissionResponse(BaseModel):
     agent_id: str
     name: str
     description: str
-    agent_type: Literal["main", "specialized"]
+    agent_type: str
     enabled: bool
     allowed_tools: list[str]
     use_mcp: bool
@@ -176,7 +176,7 @@ class AgentPermissionsUpdate(BaseModel):
 class AgentPermissionsChange(BaseModel):
     agent_id: str
     name: str
-    agent_type: Literal["main", "specialized"]
+    agent_type: str
     allowed_tools: list[str]
     use_mcp: bool
     added: list[str]

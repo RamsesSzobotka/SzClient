@@ -3,6 +3,10 @@ import json
 
 import httpx
 import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+
 from core.config.settings import Settings
 from core.db.base import Base
 from core.db.database import create_sqlite_engine
@@ -18,9 +22,6 @@ from providers.base import (
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
 from providers.registry import ProviderRegistry, build_provider_registry
-from pydantic import SecretStr
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
 
 
 def test_ollama_lists_models_as_local() -> None:

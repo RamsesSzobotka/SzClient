@@ -41,26 +41,25 @@ from models.WorkspaceModel import (
     WorkspaceFileEditRequest,
     WorkspaceFileEntry,
     WorkspaceFileWriteRequest,
+    WorkspaceIndexResponse,
     WorkspaceReconnect,
     WorkspaceResponse,
-    WorkspaceIndexResponse,
-    WorkspaceSemanticSearchResponse,
     WorkspaceSearchResponse,
     WorkspaceSelection,
+    WorkspaceSemanticSearchResponse,
     WorkspaceTreeEntry,
 )
+from providers.base import ProviderError
+from services.WorkspaceIndexService import index_workspace, search_workspace
 from services.WorkspaceService import (
     MAX_SEARCH_RESULTS,
+    WorkspaceConflictError,
     WorkspaceFileConflictError,
     WorkspaceFileError,
     WorkspaceFileNotFoundError,
-    WorkspaceConflictError,
     WorkspaceNotFoundError,
     WorkspacePathError,
 )
-from services.WorkspaceIndexService import index_workspace, search_workspace
-from providers.base import ProviderError
-
 
 router = APIRouter(
     prefix="/workspaces",

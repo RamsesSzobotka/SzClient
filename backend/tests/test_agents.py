@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from Main import app
 from core.db.models import Agent, AgentAuthorizationRequest, AgentConfig, Chat
+from Main import app
 from providers.base import GenerationChunk, ProviderToolCall
 from services import (
     AgentProposalService,

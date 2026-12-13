@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DbSession
 
-from Main import app
 from core.db.models import Chat, User, WorkspaceChange
+from Main import app
 from services import WorkspaceService
 from services.WorkspaceService import (
     MAX_WORKSPACE_FILE_BYTES,

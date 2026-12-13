@@ -2,7 +2,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-
 ProviderStatus = Literal["ready", "incomplete", "disabled"]
 CloudProviderType = Literal["opencode_zen", "nvidia"]
 

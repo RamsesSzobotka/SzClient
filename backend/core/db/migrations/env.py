@@ -4,10 +4,8 @@ from alembic import context
 from sqlalchemy import URL, engine_from_config, event, pool
 
 from core.config.settings import get_settings
-from core.db import models as _models
 from core.db.base import Base
 from core.db.database import enable_sqlite_foreign_keys
-
 
 config = context.config
 

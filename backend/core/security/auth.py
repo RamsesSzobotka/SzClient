@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from core.db.database import get_db
 from core.db.models import User, UserSession, utc_now
 
-
 SESSION_COOKIE_NAME = "szclient_session"
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8

@@ -16,7 +16,6 @@ from models.ProviderModel import (
     ProviderUpdateRequest,
 )
 
-
 router = APIRouter(prefix="/providers", tags=["providers"])
 
 
