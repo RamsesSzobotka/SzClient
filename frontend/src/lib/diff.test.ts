@@ -1,5 +1,4 @@
-import assert from 'node:assert/strict'
-import test from 'node:test'
+import { describe, expect, it } from 'vitest'
 
 import { diffStats, parseDiff, stripFileHeaders } from './diff.ts'
 
@@ -14,26 +13,28 @@ const diff = [
   '',
 ].join('\n')
 
-test('cuenta altas y bajas sin contar cabeceras', () => {
-  assert.deepEqual(diffStats(diff), { additions: 2, deletions: 1 })
-})
+describe('diff', () => {
+  it('cuenta altas y bajas sin contar cabeceras', () => {
+    expect(diffStats(diff)).toEqual({ additions: 2, deletions: 1 })
+  })
 
-test('clasifica cabeceras, altas, bajas y contexto', () => {
-  const kinds = parseDiff(diff).map((line) => line.kind)
-  assert.deepEqual(kinds, ['head', 'head', 'head', 'ctx', 'del', 'add', 'add', 'ctx'])
-})
+  it('clasifica cabeceras, altas, bajas y contexto', () => {
+    const kinds = parseDiff(diff).map((line) => line.kind)
+    expect(kinds).toEqual(['head', 'head', 'head', 'ctx', 'del', 'add', 'add', 'ctx'])
+  })
 
-test('un diff nulo o vacío no produce líneas ni cambios', () => {
-  assert.deepEqual(parseDiff(null), [])
-  assert.deepEqual(diffStats(null), { additions: 0, deletions: 0 })
-})
+  it('un diff nulo o vacío no produce líneas ni cambios', () => {
+    expect(parseDiff(null)).toEqual([])
+    expect(diffStats(null)).toEqual({ additions: 0, deletions: 0 })
+  })
 
-test('quita las cabeceras para concatenar diffs de varias operaciones', () => {
-  assert.equal(stripFileHeaders(diff), diff.split('\n').slice(2).join('\n'))
-  assert.equal(stripFileHeaders(null), '')
-})
+  it('quita las cabeceras para concatenar diffs de varias operaciones', () => {
+    expect(stripFileHeaders(diff)).toBe(diff.split('\n').slice(2).join('\n'))
+    expect(stripFileHeaders(null)).toBe('')
+  })
 
-test('dentro de un hunk, el contenido que empieza por guiones o más es cambio', () => {
-  const hunk = ['@@ -1 +1 @@', '--- comentario viejo', '+++ comentario nuevo'].join('\n')
-  assert.deepEqual(diffStats(hunk), { additions: 1, deletions: 1 })
+  it('dentro de un hunk, el contenido que empieza por guiones o más es cambio', () => {
+    const hunk = ['@@ -1 +1 @@', '--- comentario viejo', '+++ comentario nuevo'].join('\n')
+    expect(diffStats(hunk)).toEqual({ additions: 1, deletions: 1 })
+  })
 })
