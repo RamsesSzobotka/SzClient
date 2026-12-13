@@ -87,9 +87,11 @@ npm run dev     # servidor de desarrollo en http://127.0.0.1:5173
 npm run build   # compilar TypeScript y generar el build de producción
 npm run preview # servir el build generado
 npm run lint    # analizar el código con oxlint
+npm test        # ejecutar los tests una vez (Vitest)
+npm run test:watch # tests en modo vigilancia
 ```
 
-Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
+Runner y convenciones de tests: [`docs/testing.md`](./docs/testing.md).
 
 ## Documentación
 
@@ -98,6 +100,7 @@ Todavía no hay framework de tests; no se agrega uno sin acordarlo antes.
 - [`docs/Ai-Development-log.md`](../docs/Ai-Development-log.md) — registro de cambios de IA.
 - `frontend/docs/` — documentación exclusiva del frontend.
   - [`ui-spec.md`](./docs/ui-spec.md) — especificación visual, componentes y mockups objetivo.
+  - [`testing.md`](./docs/testing.md) — runner de tests y convenciones.
 
 ## Estado
 
