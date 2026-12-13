@@ -19,7 +19,7 @@ function GeneralSection() {
   )
 }
 
-function SettingsModal({
+export function SettingsModal({
   onClose,
   onOpenWorkspace,
 }: {

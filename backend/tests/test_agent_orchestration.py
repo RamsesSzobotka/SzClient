@@ -802,6 +802,72 @@ def test_delegation_is_capped_and_specialists_cannot_delegate_recursively(
     assert all("delegate_task" not in tools for tools in child_tool_sets)
 
 
+def test_ungranted_tool_call_is_denied_at_execution_time(
+    client, prompt_directory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    user = _register(client)
+    agent = _create_agent(
+        client,
+        name="Build",
+        agent_type="main",
+        allowed_tools=["read_file"],
+        prompt="Review.",
+    )
+    workspace_path = tmp_path / "workspace"
+    workspace_path.mkdir()
+    with client.app.state.testing_session() as db:
+        workspace = Workspace(name="Project", path=str(workspace_path))
+        db.add(workspace)
+        db.commit()
+        workspace_id = workspace.id
+    chat_id = _chat(client, user.id, workspace_id)
+    provider = ScriptedProvider(
+        [
+            [
+                GenerationChunk(
+                    kind="tool_call",
+                    tool_call_index=0,
+                    tool_call_id="call-write",
+                    tool_name="write_file",
+                    content='{"path":"forbidden.txt","content":"not allowed"}',
+                )
+            ],
+            [GenerationChunk(kind="token", content="No escribí nada.")],
+        ]
+    )
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+
+    events = _collect(
+        client,
+        user.id,
+        chat_id,
+        ChatStreamRequest(
+            content="Escribe forbidden.txt",
+            model="scripted:model",
+            agent_id=agent["id"],
+        ),
+    )
+
+    assert not (workspace_path / "forbidden.txt").exists()
+    assert any(event.startswith("event: fin") for event in events)
+    offered = [tool["function"]["name"] for tool in provider.calls[0][1]]
+    assert "read_file" in offered
+    assert "write_file" not in offered
+    with client.app.state.testing_session() as db:
+        tool_message = db.scalar(
+            select(Message).where(
+                Message.chat_id == chat_id,
+                Message.role == "tool",
+            )
+        )
+        assert tool_message is not None
+        assert tool_message.metadata_json["result"] == "denied"
+        assert "permiso" in tool_message.content
+
+
 def test_delegated_run_persists_its_thinking(
     client, prompt_directory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

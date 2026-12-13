@@ -1,21 +1,22 @@
-import assert from 'node:assert/strict'
-import test from 'node:test'
+import { describe, expect, it } from 'vitest'
 
 import { isNearBottom } from './scroll.ts'
 
-test('exactamente en el fondo cuenta como cerca del fondo', () => {
-  assert.equal(isNearBottom({ scrollTop: 900, scrollHeight: 1200, clientHeight: 300 }), true)
-})
+describe('isNearBottom', () => {
+  it('exactamente en el fondo cuenta como cerca del fondo', () => {
+    expect(isNearBottom({ scrollTop: 900, scrollHeight: 1200, clientHeight: 300 })).toBe(true)
+  })
 
-test('dentro del umbral cuenta como cerca del fondo', () => {
-  assert.equal(isNearBottom({ scrollTop: 850, scrollHeight: 1200, clientHeight: 300 }), true)
-})
+  it('dentro del umbral cuenta como cerca del fondo', () => {
+    expect(isNearBottom({ scrollTop: 850, scrollHeight: 1200, clientHeight: 300 })).toBe(true)
+  })
 
-test('fuera del umbral no cuenta como cerca del fondo', () => {
-  assert.equal(isNearBottom({ scrollTop: 800, scrollHeight: 1200, clientHeight: 300 }), false)
-})
+  it('fuera del umbral no cuenta como cerca del fondo', () => {
+    expect(isNearBottom({ scrollTop: 800, scrollHeight: 1200, clientHeight: 300 })).toBe(false)
+  })
 
-test('contenido más corto que el contenedor está en el fondo', () => {
-  assert.equal(isNearBottom({ scrollTop: 0, scrollHeight: 200, clientHeight: 400 }), true)
-  assert.equal(isNearBottom({ scrollTop: 0, scrollHeight: 0, clientHeight: 0 }), true)
+  it('contenido más corto que el contenedor está en el fondo', () => {
+    expect(isNearBottom({ scrollTop: 0, scrollHeight: 200, clientHeight: 400 })).toBe(true)
+    expect(isNearBottom({ scrollTop: 0, scrollHeight: 0, clientHeight: 0 })).toBe(true)
+  })
 })
