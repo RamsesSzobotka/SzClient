@@ -19,7 +19,9 @@ class CommandRunRequest(BaseModel):
     @field_validator("cwd")
     @classmethod
     def normalize_cwd(cls, cwd: str) -> str:
-        return cwd.strip().replace("\\", "/").strip("/") or "."
+        # Solo se recorta la barra final: una ruta absoluta debe llegar al guard de
+        # WorkspaceService y rechazarse con 400, no reinterpretarse como relativa.
+        return cwd.strip().replace("\\", "/").rstrip("/") or "."
 
 
 class CommandRunResponse(BaseModel):
