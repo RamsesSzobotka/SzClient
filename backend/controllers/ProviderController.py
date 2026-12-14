@@ -16,12 +16,12 @@ from services.ProviderService import (
     ProviderNotFoundError,
     ProviderSharedError,
     ProviderValidationError,
-    create_provider as create_provider_record,
-    delete_provider as delete_provider_record,
     list_available_models,
-    list_providers as list_provider_records,
-    update_provider as update_provider_record,
 )
+from services.ProviderService import create_provider as create_provider_record
+from services.ProviderService import delete_provider as delete_provider_record
+from services.ProviderService import list_providers as list_provider_records
+from services.ProviderService import update_provider as update_provider_record
 
 
 def _raise_provider_error(error: Exception) -> NoReturn:

@@ -4,6 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
+
 from core.db.models import (
     AgentRun,
     AuthorizationRequest,
@@ -22,7 +24,6 @@ from providers.base import (
 from providers.registry import ProviderRegistry
 from services.ChatService import _execute_agent_tool, stream_chat
 from services.ToolCatalog import TOOLS, ToolSpec
-from sqlalchemy import select
 
 
 class ScriptedProvider(ModelProvider):

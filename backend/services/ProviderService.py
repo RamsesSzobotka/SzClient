@@ -8,7 +8,6 @@ from core.security.encryption import encrypt_provider_api_key
 from providers.base import ProviderModel
 from providers.registry import build_provider_registry
 
-
 SHARED_OLLAMA_ID = "ollama"
 SUPPORTED_CLOUD_PROVIDERS = {
     "opencode_zen": {

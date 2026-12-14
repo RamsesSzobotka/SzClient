@@ -4,7 +4,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-
 CONFIG_PATH = Path(__file__).with_name("config.json")
 ENV_PLACEHOLDER_PREFIX = "{env:"
 

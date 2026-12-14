@@ -2,10 +2,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from Main import app
-from core.db.models import AuthorizationRequest, Message, User
-from services import CommandService
 from sqlalchemy import select
+
+from core.db.models import AuthorizationRequest, Message, User
+from Main import app
+from services import CommandService
 
 
 def _register(

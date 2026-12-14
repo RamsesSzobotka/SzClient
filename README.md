@@ -250,6 +250,32 @@ Copiar `frontend/.env.example` a `frontend/.env` y ajustar `VITE_API_URL`.
 
 ---
 
+## Calidad
+
+El pipeline de CI (`.github/workflows/ci.yml`) corre en cada PR a `dev` y `main`, y en cada push
+a `dev`. Dos jobs en `ubuntu-latest`: uno para el backend y otro para el frontend.
+
+### Backend (dentro de `backend/`)
+
+```bash
+uv sync
+cp .env.example .env     # solo la primera vez
+uv run ruff check .      # lint
+uv run pyright           # tipos
+uv run pytest -q         # tests
+```
+
+### Frontend (dentro de `frontend/`)
+
+```bash
+npm ci
+npm run lint             # oxlint
+npm run build            # tsc -b (tipos) + vite build
+npm test --if-present    # vitest; se ejecuta cuando el script exista
+```
+
+---
+
 ## Estado
 
 Backend implementado: autenticación por cookie, workspaces con rutas seguras, proveedores Ollama y

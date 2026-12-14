@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.config.settings import get_settings
 
-
 settings = get_settings()
 database_url = URL.create(
     "sqlite",

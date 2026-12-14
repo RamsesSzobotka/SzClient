@@ -314,7 +314,7 @@ def _bounded_history(
 
     selected_messages: dict[int, ProviderMessage] = {}
     used = 0
-    for index, content_limit in zip(sorted(required), content_limits):
+    for index, content_limit in zip(sorted(required), content_limits, strict=True):
         message = normalized[index]
         fixed_size = _provider_message_size(message) - len(message.content)
         bounded = _truncate_provider_message(message, fixed_size + content_limit)
@@ -363,7 +363,7 @@ def _bounded_history(
         size = sum(_provider_message_size(message) for message in unit_messages)
         if used + size > budget:
             continue
-        selected_messages.update(zip(unit_indices, unit_messages))
+        selected_messages.update(zip(unit_indices, unit_messages, strict=True))
         used += size
 
     return [selected_messages[index] for index in sorted(selected_messages)]
@@ -406,7 +406,7 @@ def interrupt_stale_streaming_messages(db: Session) -> int:
         .values(status="interrupted")
     )
     db.commit()
-    return result.rowcount
+    return getattr(result, "rowcount", 0)
 
 
 TITLE_PROMPT = (
@@ -802,7 +802,7 @@ async def _search_documents(
         {
             "path": str(result["path"]),
             "snippet": str(result["content"])[:SEARCH_DOCUMENTS_SNIPPET_CHARS],
-            "score": round(1 - float(result["distance"]), 3),
+            "score": round(1 - float(str(result["distance"])), 3),
         }
         for result in results
     ]
@@ -843,7 +843,7 @@ async def _wait_for_authorization(
             raise AgentRunService.AgentRunValidationError(
                 "La solicitud de autorización dejó de estar disponible."
             )
-        if request.status != "pending":
+        if getattr(request, "status", "") != "pending":
             return request
         if time.monotonic() >= deadline:
             raise ApprovalExpiredError(
@@ -972,7 +972,7 @@ async def _stream_agent_assistant(
 
         prompt_tokens = usage_stats["prompt_tokens"]
         completion_tokens = usage_stats["completion_tokens"]
-        content = str((run.result or content))
+        content = str(run.result or content)
         assistant_message.content = run.result or content
         assistant_message.thinking = thinking or None
         tokens = (
@@ -1111,8 +1111,9 @@ async def _run_agent_loop(
     import json
     from uuid import uuid4
 
-    from providers.base import ProviderToolCall
     from pydantic import ValidationError
+
+    from providers.base import ProviderToolCall
     from services import AgentRunService, AgentService, CommandService
     from services.WorkspaceService import (
         WorkspaceFileConflictError,

@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
+
 from providers.base import (
     GenerationChunk,
     ModelProvider,

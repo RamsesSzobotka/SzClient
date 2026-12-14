@@ -14,11 +14,11 @@ from services.McpConfigService import (
     McpConfigIOError,
     McpConfigNotFoundError,
     McpConfigValidationError,
-    create_mcp_server as create_mcp_server_record,
-    delete_mcp_server as delete_mcp_server_record,
-    list_mcp_servers as list_mcp_server_records,
-    update_mcp_server as update_mcp_server_record,
 )
+from services.McpConfigService import create_mcp_server as create_mcp_server_record
+from services.McpConfigService import delete_mcp_server as delete_mcp_server_record
+from services.McpConfigService import list_mcp_servers as list_mcp_server_records
+from services.McpConfigService import update_mcp_server as update_mcp_server_record
 
 
 def _raise_mcp_error(error: Exception) -> NoReturn:

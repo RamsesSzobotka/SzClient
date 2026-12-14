@@ -1,6 +1,6 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Body, Depends, Path, Response, status
 
 from controllers.McpController import (
     create_mcp_server,
@@ -18,7 +18,6 @@ from models.McpModel import (
     McpServerUpdateRequest,
     McpServerUpsertRequest,
 )
-
 
 _SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
 router = APIRouter(prefix="/mcp/servers", tags=["mcp"])
@@ -54,7 +53,7 @@ async def test_mcp_server_endpoint(
 @router.put("/{name}", response_model=McpServerResponse)
 async def update_mcp_server_endpoint(
     name: str = Path(pattern=_SERVER_NAME_PATTERN),
-    payload: McpServerUpdateRequest = ...,
+    payload: McpServerUpdateRequest = Body(...),
     _user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     return await update_mcp_server(name, payload.server)

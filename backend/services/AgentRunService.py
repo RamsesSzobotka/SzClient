@@ -1,12 +1,13 @@
 import json
 from collections.abc import Sequence
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from core.db.models import Agent, AgentRun, Chat, Message, utc_now
 from providers.base import ProviderToolCall
 from services import AgentService, WorkspaceService
 from services.ToolCatalog import TOOLS
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 
 class AgentRunValidationError(Exception):
