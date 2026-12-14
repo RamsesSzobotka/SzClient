@@ -119,3 +119,4 @@ Formato de cada fila: `Acción | Modelo | Razón | Fecha | Commit`.
 | Agregar workflow de CI con lint, tipos, tests y build | DeepSeek V4.1 Flash Free | Issue #22: que nada roto llegue a dev/main | 2026-12-13 | https://github.com/RamsesSzobotka/SzClient/commit/88a4e4d |
 | Configurar ruff y pyright en el backend y corregir hallazgos | DeepSeek V4.1 Flash Free | Issue #22: lint y tipos obligatorios en CI | 2026-12-13 | https://github.com/RamsesSzobotka/SzClient/commit/c6cad62 |
 | Documentar la sección de calidad y los comandos locales | DeepSeek V4.1 Flash Free | Issue #22: dejar los comandos de CI a la vista | 2026-12-13 |  |
+| Ordenar imports del backend y actualizar el comentario de CI | DeepSeek V4.1 Flash Free | El CI detectó imports desordenados que la verificación local con caché no vio | 2026-12-14 | https://github.com/RamsesSzobotka/SzClient/commit/8b99964 |
