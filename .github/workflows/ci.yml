@@ -66,7 +66,8 @@ jobs:
       - name: Tipos y build (tsc + vite)
         run: npm run build
 
-      # --if-present evita fallar mientras dev no tenga runner de tests (SZ-21);
-      # en cuanto exista el script, este paso ejecuta la suite sin tocar el workflow.
+      # --if-present mantiene el paso en verde mientras la rama no tenga el script
+      # de tests (SZ-21 llega por PR #48). En cuanto el script existe, npm test lo
+      # ejecuta y este paso corre la suite sola, sin tocar el workflow.
       - name: Tests (vitest)
         run: npm test --if-present

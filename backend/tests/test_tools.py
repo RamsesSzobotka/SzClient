@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from Main import app
 from core.db.models import Chat
+from Main import app
 from providers.base import ProviderToolCall
 from services import AgentRunService
 from services.AgentRunService import provider_tool_definitions
