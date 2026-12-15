@@ -83,7 +83,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene servidores MCP, proveedores y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
+| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene servidores MCP y exclusiones de indexación; no se versiona (está en `.gitignore`) y se crea con el esqueleto por defecto si falta. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
 | `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
