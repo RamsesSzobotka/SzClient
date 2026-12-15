@@ -133,7 +133,9 @@ las respuestas HTTP. Chats y workspaces también pasan por controller, sin lógi
 para generar embeddings y persiste los fragmentos en colecciones Chroma separadas por workspace y
 modelo. La indexación aplica las exclusiones de `core/config/config.json`. `McpClientService`
 mantiene las conexiones MCP del proceso, reconcilia la configuración vigente, arma el catálogo de
-cada servidor y ejecuta sus herramientas con los permisos del agente que llama.
+cada servidor y ejecuta sus herramientas con los permisos del agente que llama. `AttachmentService`
+guarda los archivos subidos, valida dueño, tipo y tamaño, y entrega al chat el contenido que viaja al
+proveedor (texto extraído o imagen en base64).
 
 ### Frontend (`frontend/`)
 
@@ -142,7 +144,7 @@ APIs externas, y no contiene lógica de negocio.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `mcp.ts`. |
+| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `attachments.ts`, `mcp.ts`. |
 | `src/features/` | Una carpeta por dominio (`chat/`, `context/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
 | `src/components/` | UI genérica y reutilizable (botones, modales, estados vacíos). Sin llamadas a la API. |
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
@@ -226,6 +228,26 @@ existente.
   si cambia, se emite una nueva solicitud.
 - Las rutas exactas se fijan en la especificación del backend; este documento define el contrato
   de eventos.
+
+---
+
+## Adjuntos del chat
+
+Un mensaje puede llevar archivos. La subida va aparte del stream: `POST /attachments` (multipart)
+guarda el archivo en `data/attachments/<usuario>/`, responde con su `id` y el envío lo referencia en
+`attachment_ids` de `POST /chats/{chat_id}/messages/stream`. Así el usuario puede subir antes de que
+exista el chat, quitar el adjunto (`DELETE /attachments/{id}`, sólo si aún no se envió) y el stream no
+necesita multipart. `GET /attachments/{id}` sirve el archivo y exige ser su dueño.
+
+- Antes de enviarse, el adjunto no tiene chat (`attachments.chat_id` nulo); al enviarse se vincula y
+  queda registrado en `metadata_json.attachments` del mensaje de usuario, de donde la interfaz toma
+  el preview del historial.
+- Límites: hasta 5 archivos y 20 MB por archivo; imágenes `png/jpeg/webp/gif` y documentos de texto
+  (`txt`, `md`, `csv`, `json`, `log`, `html`, `pdf`, `docx`, código y similares).
+- Al proveedor, `ProviderMessage.images` transporta las imágenes como data URL (`data:<mime>;base64,`):
+  Ollama recibe el base64 en `images` del mensaje y los proveedores compatibles OpenAI lo reciben como
+  partes `text` + `image_url`. El resto de documentos se extrae a texto con el mismo lector que usa
+  el índice semántico y se agrega al turno del usuario dentro de `<archivo nombre="...">`.
 
 ---
 
@@ -371,7 +393,8 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen y NVIDIA con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. El borrado es lógico: `deleted_at` lo oculta del listado sin eliminar sus mensajes. |
-| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
+| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. Los adjuntos del turno se listan en `metadata_json.attachments`. |
+| `attachments` | Archivo subido por el usuario: nombre, mime, tamaño y ruta en disco. `chat_id` es nulo hasta que viaja en un mensaje; el archivo sólo es accesible para su dueño. |
 | `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error, razonamiento (`thinking`) e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |

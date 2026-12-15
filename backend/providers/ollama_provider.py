@@ -249,6 +249,11 @@ def _serialize_message(message: ProviderMessage) -> dict[str, Any]:
         "role": message.role,
         "content": message.content,
     }
+    if message.images:
+        # Ollama espera el base64 sin el prefijo de la data URL.
+        serialized["images"] = [
+            image.partition(",")[2] for image in message.images
+        ]
     if message.name is not None:
         serialized["name"] = message.name
     if message.tool_call_id is not None:

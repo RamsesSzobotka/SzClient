@@ -285,6 +285,15 @@ def _serialize_message(message: ProviderMessage) -> dict[str, object]:
         "role": message.role,
         "content": message.content or None,
     }
+    if message.images:
+        # Formato multimodal de la API compatible con OpenAI.
+        serialized["content"] = [
+            {"type": "text", "text": message.content or ""},
+            *(
+                {"type": "image_url", "image_url": {"url": image}}
+                for image in message.images
+            ),
+        ]
     if message.name is not None:
         serialized["name"] = message.name
     if message.tool_call_id is not None:

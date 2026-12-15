@@ -33,6 +33,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
         "workspace_index_files",
         "chats",
         "messages",
+        "attachments",
         "workspace_changes",
         "agents",
         "agent_configs",

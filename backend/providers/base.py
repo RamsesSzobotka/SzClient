@@ -32,6 +32,8 @@ class ProviderMessage:
     name: str | None = None
     tool_call_id: str | None = None
     tool_calls: Sequence[ProviderToolCall] = ()
+    # Imágenes del turno como data URL: "data:image/png;base64,<datos>".
+    images: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

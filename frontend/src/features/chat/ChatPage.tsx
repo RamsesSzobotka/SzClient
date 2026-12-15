@@ -20,6 +20,11 @@ import {
   type ChatStreamEvent,
 } from '../../api/chat'
 import { decideAuthorization } from '../../api/approvals'
+import {
+  deleteAttachment,
+  uploadAttachment,
+  type AttachmentSummary,
+} from '../../api/attachments'
 import { listModels, type ProviderModel } from '../../api/models'
 import AgentConfigForm from '../../components/AgentConfigForm'
 import ThinkingTimeline from '../../components/ThinkingTimeline'
@@ -160,6 +165,14 @@ interface ContextUsage {
 }
 
 const MODEL_SELECTION_STORAGE_KEY = 'szclient.chat.model'
+const MAX_ATTACHMENTS = 5
+const ATTACHMENT_ACCEPT =
+  '.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.markdown,.csv,.json,.log,.html,.pdf,.docx,.py,.ts,.tsx,.js,.jsx,.sql,.yaml,.yml'
+
+interface PendingAttachment extends AttachmentSummary {
+  /** Sólo para imágenes: miniatura local antes de enviar. */
+  previewUrl: string | null
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error
@@ -228,6 +241,89 @@ function formatTokens(tokens: number | null): string {
   return tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 10000 ? 0 : 1)}k` : String(tokens)
 }
 
+function formatBytes(size: number): string {
+  if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`
+  if (size >= 1024) return `${Math.round(size / 1024)} kB`
+  return `${size} B`
+}
+
+function readAttachments(message: ChatMessage): AttachmentSummary[] {
+  const raw = message.metadata_json.attachments
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((item) => {
+    if (!isRecord(item)) return []
+    if (typeof item.id !== 'string' || typeof item.filename !== 'string') return []
+    return [
+      {
+        id: item.id,
+        filename: item.filename,
+        mime_type: typeof item.mime_type === 'string' ? item.mime_type : '',
+        size_bytes: typeof item.size_bytes === 'number' ? item.size_bytes : 0,
+      },
+    ]
+  })
+}
+
+function PaperclipIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M20.5 11.5 11.9 20a5.4 5.4 0 0 1-7.6-7.6l8.6-8.5a3.6 3.6 0 0 1 5.1 5.1l-8.6 8.5a1.8 1.8 0 0 1-2.5-2.5l7.9-7.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+      />
+    </svg>
+  )
+}
+
+function AttachmentChip({
+  attachment,
+  onRemove,
+  thumbnail,
+}: {
+  attachment: AttachmentSummary
+  onRemove?: () => void
+  thumbnail?: string | null
+}) {
+  return (
+    <div className="flex min-w-0 max-w-[260px] items-center gap-2 rounded-[var(--radio-s)] border border-line bg-surface-raised py-1 pl-1.5 pr-1">
+      {thumbnail ? (
+        <img
+          alt=""
+          className="h-6 w-6 shrink-0 rounded-[var(--radio-s)] object-cover"
+          src={thumbnail}
+        />
+      ) : (
+        <PaperclipIcon className="h-3.5 w-3.5 shrink-0 text-muted" />
+      )}
+      <span className="min-w-0 flex-1 truncate text-[11px] text-text">{attachment.filename}</span>
+      <span className="shrink-0 font-mono text-[10px] text-muted">
+        {formatBytes(attachment.size_bytes)}
+      </span>
+      {onRemove && (
+        <button
+          aria-label={`Quitar ${attachment.filename}`}
+          className="grid h-5 w-5 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-danger"
+          onClick={onRemove}
+          title="Quitar adjunto"
+          type="button"
+        >
+          <svg aria-hidden="true" className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" strokeWidth="2" />
+          </svg>
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ChatMessageItem({
   message,
   tools,
@@ -251,6 +347,7 @@ function ChatMessageItem({
       message.status === 'error')
   const thinkingId = `thinking-${message.id}`
   const thinking = message.thinking ?? ''
+  const messageAttachments = readAttachments(message)
 
   return (
     <article
@@ -288,9 +385,23 @@ function ChatMessageItem({
           </div>
         )}
         {isUser ? (
-          <div className="whitespace-pre-wrap rounded-[var(--radio-bubble)] bg-user px-4 py-3 text-sm leading-[1.55] text-user-text">
-            {message.content}
-          </div>
+          <>
+            {message.content && (
+              <div className="whitespace-pre-wrap rounded-[var(--radio-bubble)] bg-user px-4 py-3 text-sm leading-[1.55] text-user-text">
+                {message.content}
+              </div>
+            )}
+            {messageAttachments.length > 0 && (
+              <div
+                aria-label="Archivos adjuntos del mensaje"
+                className="mt-2 flex flex-wrap justify-end gap-2"
+              >
+                {messageAttachments.map((attachment) => (
+                  <AttachmentChip attachment={attachment} key={attachment.id} />
+                ))}
+              </div>
+            )}
+          </>
         ) : (
           <div className="assistant-markdown text-[15px] leading-[1.62] text-assistant-text">
             {message.content ? (
@@ -360,6 +471,8 @@ function ChatPage({ chatId }: { chatId?: string }) {
   )
   const [selectedAgentId, setSelectedAgentId] = useState('')
   const [draft, setDraft] = useState('')
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([])
+  const [uploadingAttachments, setUploadingAttachments] = useState(false)
   const [usage, setUsage] = useState<ContextUsage | null>(null)
   const [usageModelId, setUsageModelId] = useState<string | null>(null)
   const [loadedMessagesChatId, setLoadedMessagesChatId] = useState<string | null>(null)
@@ -376,6 +489,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const [regenerating, setRegenerating] = useState(false)
   const [activeRootRunId, setActiveRootRunId] = useState<string | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const attachmentsInputRef = useRef<HTMLInputElement>(null)
   const pendingMessageCounterRef = useRef(0)
   const thinkingLengthRef = useRef<Record<string, number>>({})
   const agentDraftRequestRef = useRef(0)
@@ -735,15 +849,73 @@ function ChatPage({ chatId }: { chatId?: string }) {
     }
   }
 
+  async function attachFiles(files: FileList | null) {
+    if (!files || files.length === 0) return
+    const available = MAX_ATTACHMENTS - attachments.length
+    if (available <= 0) {
+      setToast({
+        kind: 'warning',
+        message: `Puedes adjuntar hasta ${MAX_ATTACHMENTS} archivos por mensaje.`,
+      })
+      return
+    }
+    setUploadingAttachments(true)
+    try {
+      for (const file of Array.from(files).slice(0, available)) {
+        const uploaded = await uploadAttachment(file)
+        setAttachments((current) => [
+          ...current,
+          {
+            ...uploaded,
+            previewUrl: uploaded.mime_type.startsWith('image/')
+              ? URL.createObjectURL(file)
+              : null,
+          },
+        ])
+      }
+    } catch (error) {
+      setToast({ kind: 'error', message: errorMessage(error) })
+    } finally {
+      setUploadingAttachments(false)
+    }
+  }
+
+  function removeAttachment(attachment: PendingAttachment) {
+    if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl)
+    setAttachments((current) => current.filter((item) => item.id !== attachment.id))
+    // Si el borrado falla el archivo queda huérfano en el servidor; la interfaz no se bloquea.
+    void deleteAttachment(attachment.id).catch(() => undefined)
+  }
+
+  function clearAttachments() {
+    for (const attachment of attachments) {
+      if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl)
+    }
+    setAttachments([])
+  }
+
   async function sendMessage() {
     const content = draft.trim()
-    if (!content || isStreaming || messagesLoading || !selectedModel || !selectedAgentId) return
+    const pendingAttachments: AttachmentSummary[] = attachments.map(
+      ({ id, filename, mime_type, size_bytes }) => ({ id, filename, mime_type, size_bytes }),
+    )
+    if (
+      (!content && pendingAttachments.length === 0) ||
+      isStreaming ||
+      messagesLoading ||
+      !selectedModel ||
+      !selectedAgentId
+    )
+      return
 
     try {
       const chat =
         chatId
           ? { id: chatId }
-          : await createChat(content.slice(0, 80), workspaceId)
+          : await createChat(
+              (content || pendingAttachments[0].filename).slice(0, 80),
+              workspaceId,
+            )
       pendingMessageCounterRef.current += 1
       const messageId = `pending-${pendingMessageCounterRef.current}`
       const createdAt = new Date().toISOString()
@@ -755,7 +927,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
         status: 'completed',
         thinking: null,
         model: selectedModel.id,
-        metadata_json: {},
+        metadata_json: pendingAttachments.length
+          ? { attachments: pendingAttachments }
+          : {},
         created_at: createdAt,
       }
       const pendingAssistant: ChatMessage = {
@@ -771,6 +945,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
       }
       setMessages((current) => [...current, pendingUser, pendingAssistant])
       setDraft('')
+      clearAttachments()
       // Keep the last usage visible while the new response is generated.
       setUsageModelId(selectedModel.id)
       await runStream(chat.id, messageId, (onEvent, signal) =>
@@ -780,6 +955,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
             content,
             model: selectedModel.id,
             agent_id: selectedAgentId,
+            attachment_ids: pendingAttachments.map((attachment) => attachment.id),
             ...(selectedModel.num_ctx ? { num_ctx: selectedModel.num_ctx } : {}),
           },
           onEvent,
@@ -1045,6 +1221,26 @@ function ChatPage({ chatId }: { chatId?: string }) {
           )}
         </div>
         <div className="grid gap-2 rounded-[var(--radio-composer)] border border-line bg-surface p-3 shadow-[0_14px_35px_rgba(0,0,0,.2)] transition-colors focus-within:border-accent/50 focus-within:ring-4 focus-within:ring-accent/5">
+          {(attachments.length > 0 || uploadingAttachments) && (
+            <div
+              aria-label="Archivos adjuntos del mensaje nuevo"
+              className="flex flex-wrap gap-2"
+            >
+              {attachments.map((attachment) => (
+                <AttachmentChip
+                  attachment={attachment}
+                  key={attachment.id}
+                  onRemove={() => removeAttachment(attachment)}
+                  thumbnail={attachment.previewUrl}
+                />
+              ))}
+              {uploadingAttachments && (
+                <span className="self-center text-[11px] text-muted" role="status">
+                  Subiendo…
+                </span>
+              )}
+            </div>
+          )}
           <textarea
             aria-label="Escribe tu mensaje"
             className="min-h-[32px] max-h-[200px] resize-y border-0 bg-transparent px-1 py-1 text-sm text-text outline-none placeholder:text-placeholder"
@@ -1061,6 +1257,29 @@ function ChatPage({ chatId }: { chatId?: string }) {
           />
           <div className="flex items-center justify-between gap-3 border-t border-line pt-2">
             <div className="flex min-w-0 items-center gap-2">
+              <input
+                accept={ATTACHMENT_ACCEPT}
+                className="hidden"
+                id="attachment-input"
+                multiple
+                onChange={(event) => {
+                  void attachFiles(event.target.files)
+                  event.target.value = ''
+                }}
+                ref={attachmentsInputRef}
+                type="file"
+              />
+              <button
+                aria-label="Adjuntar archivos"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isStreaming || attachments.length >= MAX_ATTACHMENTS}
+                onClick={() => attachmentsInputRef.current?.click()}
+                title="Adjuntar archivos"
+                type="button"
+              >
+                <PaperclipIcon />
+              </button>
+              <span aria-hidden="true" className="h-4 border-l border-line" />
               <button
                 aria-controls="model-picker"
                 aria-expanded={modelPickerOpen}
@@ -1120,7 +1339,13 @@ function ChatPage({ chatId }: { chatId?: string }) {
                 <button
                   aria-label="Enviar mensaje"
                   className="grid h-9 w-9 place-items-center rounded-[var(--radio-s)] bg-accent text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={!draft.trim() || !selectedModel || !selectedAgentId || messagesLoading}
+                  disabled={
+                    (!draft.trim() && attachments.length === 0) ||
+                    !selectedModel ||
+                    !selectedAgentId ||
+                    messagesLoading ||
+                    uploadingAttachments
+                  }
                   onClick={() => void sendMessage()}
                   type="button"
                 >

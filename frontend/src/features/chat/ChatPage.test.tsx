@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { listAgentPermissions, listAgents } from '../../api/agents'
 import { decideAuthorization } from '../../api/approvals'
+import { deleteAttachment, uploadAttachment } from '../../api/attachments'
 import { listMessages, streamChat, type ChatMessage, type ChatStreamEvent } from '../../api/chat'
 import { listModels, type ProviderModel } from '../../api/models'
 import ChatPage from './ChatPage'
@@ -21,6 +22,10 @@ vi.mock('../../api/chat', () => ({
   streamChat: vi.fn(),
 }))
 vi.mock('../../api/approvals', () => ({ decideAuthorization: vi.fn() }))
+vi.mock('../../api/attachments', () => ({
+  deleteAttachment: vi.fn(),
+  uploadAttachment: vi.fn(),
+}))
 vi.mock('../../api/models', () => ({ listModels: vi.fn() }))
 
 const MODEL: ProviderModel = {
@@ -215,6 +220,73 @@ describe('ChatPage · tarjeta de aprobación', () => {
     await waitFor(() =>
       expect(screen.queryByText('¿Autorizar este comando?')).not.toBeInTheDocument(),
     )
+    pending.resolve()
+  })
+})
+
+describe('ChatPage · adjuntos', () => {
+  beforeEach(() => {
+    vi.mocked(listModels).mockResolvedValue([MODEL])
+    vi.mocked(listAgents).mockResolvedValue([PLAN_AGENT])
+    vi.mocked(listAgentPermissions).mockResolvedValue({ agents: [], tools: [] })
+    vi.mocked(listMessages).mockResolvedValue([])
+    vi.mocked(decideAuthorization).mockResolvedValue(undefined)
+    vi.mocked(deleteAttachment).mockResolvedValue(undefined)
+    vi.mocked(uploadAttachment).mockResolvedValue({
+      id: 'att-1',
+      filename: 'nota.txt',
+      mime_type: 'text/plain',
+      size_bytes: 2048,
+      created_at: '2026-12-14T00:00:00Z',
+    })
+  })
+
+  function chooseFile(name = 'nota.txt') {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('No se encontró el selector de archivos')
+    fireEvent.change(input, {
+      target: { files: [new File(['hola'], name, { type: 'text/plain' })] },
+    })
+  }
+
+  it('sube el archivo, lo muestra como preview y lo quita con la x', async () => {
+    const user = userEvent.setup()
+    renderChat()
+    await waitForComposerReady()
+
+    chooseFile()
+
+    const preview = await screen.findByLabelText('Archivos adjuntos del mensaje nuevo')
+    expect(preview).toHaveTextContent('nota.txt')
+    expect(preview).toHaveTextContent('2 kB')
+
+    await user.click(screen.getByRole('button', { name: 'Quitar nota.txt' }))
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Archivos adjuntos del mensaje nuevo')).not.toBeInTheDocument(),
+    )
+    expect(deleteAttachment).toHaveBeenCalledWith('att-1')
+  })
+
+  it('envía el adjunto sin texto y lo muestra bajo el mensaje', async () => {
+    const user = userEvent.setup()
+    const pending = mockStream()
+    renderChat()
+    await waitForComposerReady()
+
+    chooseFile()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeEnabled(),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Enviar mensaje' }))
+
+    expect(streamChat).toHaveBeenCalledTimes(1)
+    const [, payload] = vi.mocked(streamChat).mock.calls[0]
+    expect(payload.attachment_ids).toEqual(['att-1'])
+
+    const sent = await screen.findByLabelText('Archivos adjuntos del mensaje')
+    expect(sent).toHaveTextContent('nota.txt')
     pending.resolve()
   })
 })
