@@ -39,6 +39,7 @@ export interface ChatStreamPayload {
   content: string
   model: string
   agent_id: string
+  attachment_ids?: string[]
   num_ctx?: number
 }
 

@@ -232,6 +232,13 @@ Dos filas dentro de la misma caja:
   `--accent-strong`, medio `--warn`, alto `--danger`. Mientras se genera una respuesta conserva el
   último valor conocido en lugar de mostrar `—`.
 - **Botón enviar:** 36×36, radio 4px, menta. Mientras ejecuta se convierte en detener.
+- **Adjuntar archivos:** botón de clip de 32px a la izquierda de los selectores; abre el selector nativo
+  de Windows con selección múltiple (hasta 5 archivos y 20 MB cada uno). La franja de adjuntos va
+  encima del textarea, dentro de la misma caja: tarjetas de radio 4px sobre `--surface-raised` con
+  miniatura para imágenes (o el clip), nombre truncado, tamaño en mono 10px y `×` para quitarlas antes
+  de enviar. Mientras suben se muestra `Subiendo…`. El envío se habilita con texto **o** con adjuntos.
+- **Adjuntos enviados:** bajo la burbuja del usuario, alineadas a la derecha, con nombre y tamaño; no
+  usan miniatura remota (la imagen viaja al modelo, no al navegador).
 - Ningún control usa forma de píldora. Los bordes redondeados amplios quedan reservados a las
   burbujas de chat.
 

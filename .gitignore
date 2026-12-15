@@ -25,6 +25,8 @@ backend/core/config/config.json
 *.sqlite3
 core/db/storage/
 chroma/
+# Adjuntos subidos desde el chat
+backend/data/
 
 # Node / frontend
 node_modules/

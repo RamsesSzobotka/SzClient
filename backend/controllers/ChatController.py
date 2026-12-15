@@ -110,7 +110,11 @@ def stream_message(
 ) -> AsyncIterator[str]:
     try:
         chat = ChatService.get_user_chat(db, chat_id, user.id)
-    except ChatService.ChatNotFoundError as error:
+        ChatService.validate_stream_request(db, user.id, payload)
+    except (
+        ChatService.ChatNotFoundError,
+        ChatService.ChatValidationError,
+    ) as error:
         raise _http_error(error) from error
     return ChatService.stream_chat(db, user, chat, payload, is_disconnected)
 

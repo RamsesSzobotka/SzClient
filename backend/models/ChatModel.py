@@ -58,7 +58,10 @@ class MessageResponse(BaseModel):
 
 
 class ChatStreamRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=100_000)
+    # Vacío solo si el mensaje lleva adjuntos.
+    content: str = Field(default="", max_length=100_000)
+    # El tope se valida en el servicio para responder en español.
+    attachment_ids: list[str] = Field(default_factory=list)
     model: str = Field(min_length=3, max_length=320)
     num_ctx: int | None = Field(default=None, gt=0)
     think: bool | None = None

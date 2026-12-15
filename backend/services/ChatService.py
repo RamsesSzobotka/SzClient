@@ -11,10 +11,11 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from core.config.settings import get_settings
-from core.db.models import AgentRun, Chat, Message, User, utc_now
+from core.db.models import AgentRun, Attachment, Chat, Message, User, utc_now
 from models.ChatModel import ChatRegenerateRequest, ChatStreamRequest
 from providers.base import ProviderError, ProviderMessage
 from providers.registry import build_provider_registry
+from services import AttachmentService
 from services.ToolCatalog import TOOLS
 from services.WorkspaceService import get_workspace
 
@@ -218,23 +219,103 @@ def _truncate_provider_message(
     return replace(message, content=content)
 
 
-def _history_messages(history: Sequence[Message]) -> list[ProviderMessage]:
+def _history_messages(
+    db: Session, history: Sequence[Message]
+) -> list[ProviderMessage]:
     """Convierte mensajes persistidos en mensajes de proveedor conservando los de herramienta."""
+    attachment_ids = [
+        attachment_id
+        for message in history
+        if message.role == "user"
+        for attachment_id in _attachment_ids(message)
+    ]
+    attachments = (
+        {
+            attachment.id: attachment
+            for attachment in db.scalars(
+                select(Attachment).where(Attachment.id.in_(attachment_ids))
+            )
+        }
+        if attachment_ids
+        else {}
+    )
     messages: list[ProviderMessage] = []
     for message in history:
         metadata = message.metadata_json or {}
         is_tool = message.role == "tool"
         name = metadata.get("tool") if is_tool else None
         tool_call_id = metadata.get("tool_call_id") if is_tool else None
+        content = message.content
+        images: tuple[str, ...] = ()
+        if message.role == "user" and attachments:
+            found = [
+                attachments[attachment_id]
+                for attachment_id in _attachment_ids(message)
+                if attachment_id in attachments
+            ]
+            attached_images, attached_text = AttachmentService.attachment_blocks(found)
+            if attached_text:
+                content = f"{content}\n\n{attached_text}".strip()
+            images = tuple(attached_images)
         messages.append(
             ProviderMessage(
                 role=message.role,
-                content=message.content,
+                content=content,
                 name=name if isinstance(name, str) else None,
                 tool_call_id=tool_call_id if isinstance(tool_call_id, str) else None,
+                images=images,
             )
         )
     return messages
+
+
+def _attachment_ids(message: Message) -> list[str]:
+    metadata = (message.metadata_json or {}).get("attachments")
+    if not isinstance(metadata, list):
+        return []
+    return [
+        item["id"]
+        for item in metadata
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    ]
+
+
+def _resolve_attachments(
+    db: Session, user_id: int, payload: ChatStreamRequest
+) -> list[Attachment]:
+    try:
+        return AttachmentService.resolve_pending(db, user_id, payload.attachment_ids)
+    except AttachmentService.AttachmentValidationError as error:
+        raise ChatValidationError(str(error)) from error
+
+
+def _latest_user_has_attachments(history: Sequence[Message]) -> bool:
+    for message in reversed(history):
+        if message.role == "user":
+            return bool(_attachment_ids(message))
+    return False
+
+
+def _failure_text(error: Exception, had_attachments: bool) -> str:
+    """Explicación visible en la burbuja cuando el proveedor falla sin texto."""
+    message = str(error).strip() or "error inesperado."
+    text = f"No se pudo completar la respuesta: {message}"
+    if had_attachments:
+        text += (
+            "\n\nSi adjuntaste imágenes o documentos, el modelo o proveedor "
+            "seleccionado puede no aceptarlos; prueba con otro modelo o quita "
+            "los adjuntos."
+        )
+    return text
+
+
+def validate_stream_request(
+    db: Session, user_id: int, payload: ChatStreamRequest
+) -> None:
+    """Valida antes de abrir el stream: el error todavía puede ser un 4xx normal."""
+    if not payload.content.strip() and not payload.attachment_ids:
+        raise ChatValidationError("Escribe un mensaje o adjunta un archivo.")
+    _resolve_attachments(db, user_id, payload)
 
 
 def _bounded_history(
@@ -461,13 +542,22 @@ async def stream_chat(
         )
         is None
     )
+    content = payload.content.strip()
+    if not content and not payload.attachment_ids:
+        raise ChatValidationError("Escribe un mensaje o adjunta un archivo.")
+    attachments = _resolve_attachments(db, user.id, payload)
     user_created_at = utc_now()
     user_message = Message(
         chat_id=chat.id,
         role="user",
-        content=payload.content,
+        content=content,
         status="completed",
         model=payload.model,
+        metadata_json=(
+            {"attachments": AttachmentService.message_metadata(attachments)}
+            if attachments
+            else {}
+        ),
         created_at=user_created_at,
     )
     assistant_message = Message(
@@ -478,6 +568,8 @@ async def stream_chat(
         model=payload.model,
         created_at=user_created_at + timedelta(microseconds=1),
     )
+    for attachment in attachments:
+        attachment.chat_id = chat.id
     db.add_all([user_message, assistant_message])
     chat.updated_at = utc_now()
     db.commit()
@@ -489,7 +581,10 @@ async def stream_chat(
         yield event
 
     if is_first_message and assistant_message.status == "completed":
-        title = await _generate_title(db, user.id, payload.content, payload.model)
+        title_source = content or ", ".join(
+            attachment.filename for attachment in attachments
+        )
+        title = await _generate_title(db, user.id, title_source, payload.model)
         if title is not None:
             chat.title = title
             db.commit()
@@ -606,6 +701,7 @@ async def _stream_assistant(
     completion_tokens: int | None = None
     last_persist = 0.0
     last_length = 0
+    history: Sequence[Message] = ()
     try:
         registry = build_provider_registry(db, user.id)
         for skipped in registry.skipped_providers:
@@ -633,7 +729,7 @@ async def _stream_assistant(
                 )
             )
         )
-        messages = _bounded_history(_history_messages(history))
+        messages = _bounded_history(_history_messages(db, history))
         async for chunk in provider.generate_stream(
             model,
             messages,
@@ -712,7 +808,9 @@ async def _stream_assistant(
         _mark_message(db, assistant_message, "interrupted")
         raise
     except ProviderError as error:
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -721,7 +819,9 @@ async def _stream_assistant(
         logger.exception(
             "Error inesperado durante el streaming del chat %s", chat.id
         )
-        assistant_message.content = content
+        assistant_message.content = content or (
+            "No se pudo completar la respuesta por un error inesperado."
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -868,6 +968,7 @@ async def _stream_agent_assistant(
     thinking = ""
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    history: Sequence[Message] = ()
     try:
         agent, system_prompt, allowed_tools, allowed_mcp = (
             AgentRunService.get_agent_for_run(db, payload.agent_id or "")
@@ -926,7 +1027,7 @@ async def _stream_agent_assistant(
         messages = _bounded_history(
             [
                 ProviderMessage(role="system", content=system_prompt),
-                *_history_messages(history),
+                *_history_messages(db, history),
             ]
         )
         mcp_definitions = await _mcp_tool_definitions(allowed_mcp)
@@ -1036,7 +1137,9 @@ async def _stream_agent_assistant(
     except AgentRunService.AgentRunValidationError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1046,7 +1149,9 @@ async def _stream_agent_assistant(
     except ApprovalExpiredError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1056,7 +1161,9 @@ async def _stream_agent_assistant(
     except ProviderError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1071,7 +1178,9 @@ async def _stream_agent_assistant(
             AgentRunService.finish_agent_run(
                 db, run, "error", content, "Ocurrió un error inesperado."
             )
-        assistant_message.content = content
+        assistant_message.content = content or (
+            "No se pudo completar la respuesta por un error inesperado."
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")

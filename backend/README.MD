@@ -46,7 +46,8 @@ cuando el esquema se migra por fuera. Los timeouts de proveedores se ajustan con
 `CLOUD_PROVIDER_TIMEOUT` (segundos).
 
 Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.env` no se versiona.
-La configuración pública está en `core/config/config.json`; los secretos se mantienen fuera de ese
+La configuración pública está en `core/config/config.json` (local, fuera de git; si no existe se crea
+automáticamente con el esqueleto por defecto al arrancar); los secretos se mantienen fuera de ese
 archivo y se pueden referenciar con `{env:NOMBRE}`. Al iniciar la aplicación se crean los
 directorios de datos, SQLite y Chroma configurados por variables de entorno.
 

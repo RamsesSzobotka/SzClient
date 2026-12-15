@@ -191,17 +191,17 @@ def test_document_extractors_support_pdf_docx_and_html(
             },
         )(),
     )
-    assert indexing._read_document(pdf) == "PDF text"
+    assert indexing.read_document(pdf) == "PDF text"
 
     docx_path = tmp_path / "document.docx"
     document = Document()
     document.add_paragraph("DOCX text")
     document.save(docx_path)
-    assert indexing._read_document(docx_path) == "DOCX text"
+    assert indexing.read_document(docx_path) == "DOCX text"
 
     html = tmp_path / "document.html"
     html.write_text("<title>Title</title><p>HTML text</p>", encoding="utf-8")
-    assert "HTML text" in indexing._read_document(html)
+    assert "HTML text" in indexing.read_document(html)
 
 
 def test_chunk_overlap_preserves_context() -> None:

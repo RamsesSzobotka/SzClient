@@ -59,7 +59,7 @@ def _client(settings: Settings) -> Any:
     return _client_at(str(settings.resolved_path(settings.chroma_dir)))
 
 
-def _read_document(path: Path) -> str:
+def read_document(path: Path) -> str:
     suffix = path.suffix.casefold()
     if suffix == ".pdf":
         return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
@@ -188,7 +188,7 @@ async def index_workspace(
                 db.delete(previous)
             continue
         try:
-            text = _read_document(path)
+            text = read_document(path)
         except UnicodeDecodeError:
             skipped += 1
             if previous:

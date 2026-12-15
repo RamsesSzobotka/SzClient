@@ -43,6 +43,17 @@ def test_public_config_exclusions_cover_required_patterns() -> None:
     assert indexing["exclude_extensions"]
 
 
+def test_public_config_creates_default_when_missing(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.json"
+
+    config = load_public_config(config_path)
+
+    assert config_path.is_file()
+    assert config["mcp"]["servers"] == {}
+    assert {".git", "node_modules", ".venv"} <= set(config["indexing"]["exclude_directories"])
+    assert "*.pem" in config["indexing"]["exclude_patterns"]
+
+
 def test_public_config_resolves_env_placeholders(tmp_path: Path, monkeypatch) -> None:
     config_path = tmp_path / "config.json"
     config_path.write_text(
