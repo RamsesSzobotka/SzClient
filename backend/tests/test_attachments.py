@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from core.config.settings import Settings
 from core.db.models import Attachment, Chat, Message, User
-from providers.base import GenerationChunk, ModelProvider, ProviderModel
+from providers.base import GenerationChunk, ModelProvider, ProviderError, ProviderModel
 from providers.registry import ProviderRegistry
 
 
@@ -190,6 +190,46 @@ def test_stream_accepts_an_attachment_without_text(client, attachments, monkeypa
     )
     assert response.status_code == 200
     assert "hola mundo" in provider.recorded[0][-1].content
+
+
+def test_stream_failure_with_attachment_saves_visible_explanation(
+    client, attachments, monkeypatch
+) -> None:
+    user = _register(client)
+    chat_id = _create_chat(client, user)
+    attachment_id = _upload(
+        client, name="foto.png", data=b"\x89PNG", mime="image/png"
+    ).json()["id"]
+
+    class FailingProvider(RecordingProvider):
+        async def generate_stream(self, model, messages, *, num_ctx=None, think=None, tools=None):
+            raise ProviderError(
+                "NVIDIA tardó más de 120 s en responder. Prueba de nuevo o elige otro modelo."
+            )
+            yield GenerationChunk(kind="token", content="inalcanzable")
+
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([FailingProvider()]),
+    )
+
+    response = client.post(
+        f"/chats/{chat_id}/messages/stream",
+        json={"content": "¿Qué es esto?", "model": "fake:model", "attachment_ids": [attachment_id]},
+    )
+
+    assert response.status_code == 200
+    assert "event: error" in response.text
+    assert "NVIDIA tardó más de 120 s" in response.text
+
+    history = client.get(f"/chats/{chat_id}/messages").json()
+    assistant = next(item for item in history if item["role"] == "assistant")
+    assert assistant["status"] == "error"
+    assert "No se pudo completar la respuesta:" in assistant["content"]
+    assert "tardó más de 120 s" in assistant["content"]
+    assert "imágenes o documentos" in assistant["content"]
+    assert "quita los adjuntos" in assistant["content"]
+    assert assistant["content"] != ""
 
 
 def test_stream_rejects_a_message_without_text_or_attachments(client, attachments) -> None:

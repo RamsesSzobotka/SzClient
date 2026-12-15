@@ -289,6 +289,26 @@ def _resolve_attachments(
         raise ChatValidationError(str(error)) from error
 
 
+def _latest_user_has_attachments(history: Sequence[Message]) -> bool:
+    for message in reversed(history):
+        if message.role == "user":
+            return bool(_attachment_ids(message))
+    return False
+
+
+def _failure_text(error: Exception, had_attachments: bool) -> str:
+    """Explicación visible en la burbuja cuando el proveedor falla sin texto."""
+    message = str(error).strip() or "error inesperado."
+    text = f"No se pudo completar la respuesta: {message}"
+    if had_attachments:
+        text += (
+            "\n\nSi adjuntaste imágenes o documentos, el modelo o proveedor "
+            "seleccionado puede no aceptarlos; prueba con otro modelo o quita "
+            "los adjuntos."
+        )
+    return text
+
+
 def validate_stream_request(
     db: Session, user_id: int, payload: ChatStreamRequest
 ) -> None:
@@ -681,6 +701,7 @@ async def _stream_assistant(
     completion_tokens: int | None = None
     last_persist = 0.0
     last_length = 0
+    history: Sequence[Message] = ()
     try:
         registry = build_provider_registry(db, user.id)
         for skipped in registry.skipped_providers:
@@ -787,7 +808,9 @@ async def _stream_assistant(
         _mark_message(db, assistant_message, "interrupted")
         raise
     except ProviderError as error:
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -796,7 +819,9 @@ async def _stream_assistant(
         logger.exception(
             "Error inesperado durante el streaming del chat %s", chat.id
         )
-        assistant_message.content = content
+        assistant_message.content = content or (
+            "No se pudo completar la respuesta por un error inesperado."
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -943,6 +968,7 @@ async def _stream_agent_assistant(
     thinking = ""
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    history: Sequence[Message] = ()
     try:
         agent, system_prompt, allowed_tools, allowed_mcp = (
             AgentRunService.get_agent_for_run(db, payload.agent_id or "")
@@ -1111,7 +1137,9 @@ async def _stream_agent_assistant(
     except AgentRunService.AgentRunValidationError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1121,7 +1149,9 @@ async def _stream_agent_assistant(
     except ApprovalExpiredError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1131,7 +1161,9 @@ async def _stream_agent_assistant(
     except ProviderError as error:
         if run is not None:
             AgentRunService.finish_agent_run(db, run, "error", content, str(error))
-        assistant_message.content = content
+        assistant_message.content = content or _failure_text(
+            error, _latest_user_has_attachments(history)
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")
@@ -1146,7 +1178,9 @@ async def _stream_agent_assistant(
             AgentRunService.finish_agent_run(
                 db, run, "error", content, "Ocurrió un error inesperado."
             )
-        assistant_message.content = content
+        assistant_message.content = content or (
+            "No se pudo completar la respuesta por un error inesperado."
+        )
         assistant_message.thinking = thinking or None
         chat.updated_at = utc_now()
         _mark_message(db, assistant_message, "error")

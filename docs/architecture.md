@@ -213,8 +213,12 @@ Tipos de evento (contrato backend ↔ frontend):
 | `error` | Mensaje controlado en español | Implementado | Toast y burbuja de error |
 
 `uso` solo informa contadores reales del proveedor; si no los entrega, los valores van en `null`.
-`error` envía un mensaje controlado en español, sin cuerpos de respuesta ni credenciales del
-proveedor. Los fallos inesperados usan un mensaje genérico y su traza queda en el log del backend.
+`error` envía un mensaje controlado en español, sin credenciales del proveedor: los errores HTTP o
+eventos SSE del proveedor aportan su detalle en JSON acotado (con la API key oculta) y los timeouts
+indican el tiempo transcurrido y sugieren reintentar u otro modelo. El backend persiste en el
+mensaje del asistente ese texto (y, si el turno llevaba adjuntos, la aclaración de que el modelo
+puede no aceptarlos) para que la burbuja explique el fallo en lugar de quedar vacía; los fallos
+inesperados usan un mensaje genérico y su traza queda en el log del backend.
 
 Orden habitual: `agent_run` → `thinking`/`token` → `tool`/`aprobacion` (si aplica) → `uso` → `fin`.
 Los eventos `aviso` pueden aparecer al inicio. Las ejecuciones principales aceptan `agent_id` en el

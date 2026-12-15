@@ -291,6 +291,30 @@ describe('ChatPage · adjuntos', () => {
   })
 })
 
+describe('ChatPage · errores del asistente', () => {
+  beforeEach(() => {
+    vi.mocked(listModels).mockResolvedValue([MODEL])
+    vi.mocked(listAgents).mockResolvedValue([PLAN_AGENT])
+    vi.mocked(listAgentPermissions).mockResolvedValue({ agents: [], tools: [] })
+  })
+
+  it('muestra el texto guardado cuando la respuesta falla con adjuntos', async () => {
+    vi.mocked(listMessages).mockResolvedValue([
+      assistantMessage({
+        status: 'error',
+        content:
+          'No se pudo completar la respuesta: el proveedor tardó demasiado. Si adjuntaste imágenes o documentos, prueba con otro modelo.',
+      }),
+    ])
+
+    renderChat()
+
+    expect(
+      await screen.findByText(/Si adjuntaste imágenes o documentos/),
+    ).toBeInTheDocument()
+  })
+})
+
 describe('ChatPage · bloque Pensando', () => {
   beforeEach(() => {
     vi.mocked(listModels).mockResolvedValue([MODEL])

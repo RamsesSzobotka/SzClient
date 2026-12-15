@@ -10,6 +10,8 @@ from providers.base import (
     ProviderError,
     ProviderMessage,
     ProviderModel,
+    error_detail_from_payload,
+    response_error_detail,
 )
 
 
@@ -128,10 +130,20 @@ class OllamaProvider(ModelProvider):
         if think is not None:
             payload["think"] = think
 
+        produced = False
         try:
             async with self._client() as client:
                 async with client.stream("POST", "/api/chat", json=payload) as response:
-                    response.raise_for_status()
+                    if response.status_code >= 400:
+                        await response.aread()
+                        detail = response_error_detail(response)
+                        message = (
+                            f"Ollama respondió con HTTP {response.status_code} "
+                            "al generar texto."
+                        )
+                        raise ProviderError(
+                            f"{message} Detalle: {detail}" if detail else message
+                        )
                     async for line in response.aiter_lines():
                         if not line:
                             continue
@@ -141,6 +153,15 @@ class OllamaProvider(ModelProvider):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.") from error
                         if not isinstance(event, dict):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.")
+                        # Ollama puede mandar un error en el medio del stream con HTTP 200.
+                        if event.get("error") is not None:
+                            detail = (
+                                error_detail_from_payload(event)
+                                or "error desconocido"
+                            )
+                            raise ProviderError(
+                                f"Ollama no pudo generar la respuesta: {detail}"
+                            )
                         message = event.get("message", {})
                         if not isinstance(message, dict):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.")
@@ -149,6 +170,7 @@ class OllamaProvider(ModelProvider):
                         if isinstance(thinking, str) and thinking:
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
+                            produced = True
                             yield GenerationChunk(kind="token", content=content)
                         calls = message.get("tool_calls", [])
                         if not isinstance(calls, list):
@@ -180,6 +202,7 @@ class OllamaProvider(ModelProvider):
                                     "Ollama devolvió llamadas de herramientas "
                                     "inválidas."
                                 )
+                            produced = True
                             yield GenerationChunk(
                                 kind="tool_call",
                                 content=(
@@ -214,9 +237,12 @@ class OllamaProvider(ModelProvider):
                                     prompt_tokens=prompt_tokens,
                                     completion_tokens=completion_tokens,
                                 )
-        except httpx.HTTPStatusError as error:
+            if not produced:
+                raise ProviderError("Ollama no devolvió ninguna respuesta.")
+        except httpx.TimeoutException as error:
             raise ProviderError(
-                f"Ollama respondió con HTTP {error.response.status_code} al generar texto."
+                f"Ollama tardó más de {self.timeout:g} s en responder. "
+                "Prueba de nuevo o elige otro modelo."
             ) from error
         except httpx.RequestError as error:
             raise ProviderError("No se pudo completar la generación en Ollama.") from error
