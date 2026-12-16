@@ -1,4 +1,5 @@
 import logging
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -23,31 +24,77 @@ from services.ChatService import interrupt_stale_streaming_messages
 from services.McpClientService import mcp_manager
 
 BACKEND_ROOT = Path(__file__).resolve().parent
+
+# Setup logging to stderr
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    stream=sys.stderr,
+    force=True,
+)
 logger = logging.getLogger("szclient.startup")
+logger.setLevel(logging.DEBUG)
 
 settings = get_settings()
 
 
 def _run_startup_tasks() -> None:
-    command.upgrade(Config(str(BACKEND_ROOT / "alembic.ini")), "head")
-    with SessionLocal() as db:
-        interrupted = interrupt_stale_streaming_messages(db)
-    if interrupted:
-        logger.warning(
-            "Marked %s orphaned streaming messages as interrupted", interrupted
+    logger.info("Startup: running alembic upgrade")
+    import subprocess
+    import sys
+    
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=str(BACKEND_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
+        if result.returncode != 0:
+            logger.error("Startup: alembic upgrade failed with return code %d", result.returncode)
+            logger.error("STDOUT: %s", result.stdout)
+            logger.error("STDERR: %s", result.stderr)
+            raise RuntimeError(f"Alembic upgrade failed: {result.stderr}")
+        logger.info("Startup: alembic upgrade done")
+        logger.debug("Alembic stdout: %s", result.stdout)
+    except subprocess.TimeoutExpired:
+        logger.error("Startup: alembic upgrade TIMEOUT after 30 seconds")
+        raise RuntimeError("Alembic upgrade timed out")
+    except Exception as e:
+        logger.exception("Startup: alembic upgrade failed: %s", e)
+        raise
+    
+    try:
+        with SessionLocal() as db:
+            interrupted = interrupt_stale_streaming_messages(db)
+        if interrupted:
+            logger.warning(
+                "Marked %s orphaned streaming messages as interrupted", interrupted
+            )
+    except Exception as e:
+        logger.exception("Startup: interrupt check failed: %s", e)
+        raise
+    logger.info("Startup: tasks complete")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    logger.info("Lifespan: starting up")
     if settings.startup_tasks_enabled:
+        logger.info("Lifespan: running startup tasks")
         _run_startup_tasks()
+        logger.info("Lifespan: startup tasks done")
+    logger.info("Lifespan: starting MCP manager")
     await mcp_manager.start()
+    logger.info("Lifespan: MCP manager started, yielding")
     try:
         yield
     finally:
+        logger.info("Lifespan: shutting down")
         await mcp_manager.stop()
         CommandProcessService.stop_all()
+        logger.info("Lifespan: shutdown complete")
 
 
 app = FastAPI(title="SzClient API", version="0.1.0", lifespan=lifespan)

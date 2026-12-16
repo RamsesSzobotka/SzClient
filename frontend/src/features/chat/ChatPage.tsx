@@ -370,10 +370,10 @@ const ChatMessageItem = memo(function ChatMessageItem({
       {!isUser && (
         <div
           aria-label="SzAI"
-          className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[var(--radio)] bg-accent/10 font-serif text-accent"
+          className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[var(--radio)] bg-accent/10"
           role="img"
         >
-          ✦
+          <img src="/LogoSz.png" alt="SzAI" className="h-[24px] w-auto" />
         </div>
       )}
       <div className={`min-w-0 ${isUser ? 'max-w-[560px]' : 'max-w-[var(--ancho-lectura)] flex-1'}`}>

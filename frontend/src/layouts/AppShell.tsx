@@ -303,7 +303,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
             role="img"
             className="flex min-w-0 items-center gap-2 font-serif text-[19px] tracking-[-.02em] text-text"
           >
-            <span className="text-accent">✦</span>
+            <img src="/LogoSz.png" alt="SzAI" className="h-[19px] w-auto" />
             {!sidebarCollapsed && <span>SzAI</span>}
           </div>
           <button

@@ -42,7 +42,7 @@ export default function LoginPage() {
     <main className="grid h-full place-items-center overflow-auto bg-bg px-6 py-10">
       <section className="w-full max-w-[380px] rounded-[var(--radio)] border border-line bg-surface p-6 shadow-2xl">
         <div aria-label="SzAI" role="img" className="flex items-center gap-2 font-serif text-[19px] tracking-[-.02em]">
-          <span className="text-accent">✦</span>
+          <img src="/LogoSz.png" alt="SzAI" className="h-[19px] w-auto" />
           <span>SzAI</span>
         </div>
 
