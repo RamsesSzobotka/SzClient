@@ -34,7 +34,6 @@ from models.AgentModel import (
     AgentUpdateRequest,
 )
 
-
 router = APIRouter(
     tags=["agents"],
     dependencies=[Depends(get_current_user)],

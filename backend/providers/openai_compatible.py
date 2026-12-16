@@ -3,13 +3,45 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
+
 from providers.base import (
     GenerationChunk,
     ModelProvider,
     ProviderError,
     ProviderMessage,
     ProviderModel,
+    error_detail_from_payload,
+    response_error_detail,
 )
+
+
+def _safe_detail(detail: str | None, api_key: str) -> str | None:
+    if detail and api_key:
+        return detail.replace(api_key, "[oculta]")
+    return detail
+
+
+def _http_status_message(
+    provider_name: str,
+    status_code: int,
+    operation: str,
+    retry_after: str | None = None,
+    detail: str | None = None,
+) -> str:
+    message = (
+        f"El proveedor {provider_name} respondió con HTTP {status_code} "
+        f"{operation}."
+    )
+    if status_code == 429:
+        message += (
+            " El servicio limitó las solicitudes o alcanzó su cuota/capacidad; "
+            "inténtalo de nuevo más tarde y revisa la cuota si persiste."
+        )
+        if retry_after and retry_after.isdigit():
+            message += f" Espera al menos {retry_after} segundos."
+    if detail:
+        message += f" Detalle: {detail}"
+    return message
 
 
 class OpenAICompatibleProvider(ModelProvider):
@@ -49,8 +81,13 @@ class OpenAICompatibleProvider(ModelProvider):
                 models = response.json()["data"]
         except httpx.HTTPStatusError as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al listar modelos."
+                _http_status_message(
+                    self.provider_name,
+                    error.response.status_code,
+                    "al listar modelos",
+                    error.response.headers.get("Retry-After"),
+                    _safe_detail(response_error_detail(error.response), self.api_key),
+                )
             ) from error
         except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
             raise ProviderError(
@@ -90,12 +127,25 @@ class OpenAICompatibleProvider(ModelProvider):
         }
         if tools:
             payload["tools"] = list(tools)
+        produced = False
         try:
             async with self._client() as client:
                 async with client.stream(
                     "POST", "/chat/completions", json=payload
                 ) as response:
-                    response.raise_for_status()
+                    if response.status_code >= 400:
+                        await response.aread()
+                        raise ProviderError(
+                            _http_status_message(
+                                self.provider_name,
+                                response.status_code,
+                                "al generar texto",
+                                response.headers.get("Retry-After"),
+                                _safe_detail(
+                                    response_error_detail(response), self.api_key
+                                ),
+                            )
+                        )
                     async for line in response.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -111,6 +161,14 @@ class OpenAICompatibleProvider(ModelProvider):
                         if not isinstance(event, dict):
                             raise ProviderError(
                                 f"{self.provider_name} devolvió un evento de streaming inválido."
+                            )
+                        # Varios proveedores mandan el error como evento SSE con HTTP 200.
+                        if event.get("error") is not None:
+                            detail = _safe_detail(
+                                error_detail_from_payload(event), self.api_key
+                            )
+                            raise ProviderError(
+                                f"{self.provider_name} rechazó la solicitud: {detail or 'error desconocido'}"
                             )
                         usage = event.get("usage")
                         if isinstance(usage, dict):
@@ -154,6 +212,7 @@ class OpenAICompatibleProvider(ModelProvider):
                         if isinstance(thinking, str) and thinking:
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
+                            produced = True
                             yield GenerationChunk(kind="token", content=content)
                         calls = delta.get("tool_calls", [])
                         if not isinstance(calls, list):
@@ -199,6 +258,7 @@ class OpenAICompatibleProvider(ModelProvider):
                                     f"{self.provider_name} devolvió llamadas de "
                                     "herramientas inválidas."
                                 )
+                            produced = True
                             yield GenerationChunk(
                                 kind="tool_call",
                                 content=arguments or "",
@@ -208,10 +268,14 @@ class OpenAICompatibleProvider(ModelProvider):
                                 tool_call_id=call_id,
                                 tool_name=name,
                             )
-        except httpx.HTTPStatusError as error:
+            if not produced:
+                raise ProviderError(
+                    f"{self.provider_name} no devolvió ninguna respuesta."
+                )
+        except httpx.TimeoutException as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al generar texto."
+                f"{self.provider_name} tardó más de {self.timeout:g} s en responder. "
+                "Prueba de nuevo o elige otro modelo."
             ) from error
         except httpx.RequestError as error:
             raise ProviderError(
@@ -229,8 +293,13 @@ class OpenAICompatibleProvider(ModelProvider):
                 records: list[dict[str, Any]] = response.json()["data"]
         except httpx.HTTPStatusError as error:
             raise ProviderError(
-                f"El proveedor {self.provider_name} respondió con HTTP "
-                f"{error.response.status_code} al generar embeddings."
+                _http_status_message(
+                    self.provider_name,
+                    error.response.status_code,
+                    "al generar embeddings",
+                    error.response.headers.get("Retry-After"),
+                    _safe_detail(response_error_detail(error.response), self.api_key),
+                )
             ) from error
         except (httpx.RequestError, KeyError, TypeError, ValueError) as error:
             raise ProviderError(
@@ -252,6 +321,15 @@ def _serialize_message(message: ProviderMessage) -> dict[str, object]:
         "role": message.role,
         "content": message.content or None,
     }
+    if message.images:
+        # Formato multimodal de la API compatible con OpenAI.
+        serialized["content"] = [
+            {"type": "text", "text": message.content or ""},
+            *(
+                {"type": "image_url", "image_url": {"url": image}}
+                for image in message.images
+            ),
+        ]
     if message.name is not None:
         serialized["name"] = message.name
     if message.tool_call_id is not None:

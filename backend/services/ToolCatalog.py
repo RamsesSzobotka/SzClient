@@ -84,8 +84,11 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec(
             name="delete_file",
-            description="Delete a workspace file.",
+            description=(
+                "Delete a workspace file. Every deletion needs the user's approval."
+            ),
             parameters=_object({"path": _PATH}, ["path"]),
+            requires_approval=True,
         ),
         ToolSpec(
             name="create_directory",
@@ -103,8 +106,34 @@ TOOLS: dict[str, ToolSpec] = {
             parameters=_object({"query": _QUERY, "limit": _LIMIT}, ["query"]),
         ),
         ToolSpec(
+            name="search_documents",
+            description=(
+                "Busca fragmentos relevantes en el índice semántico del workspace "
+                "y devuelve ruta, fragmento y puntuación. No indexa nada."
+            ),
+            parameters=_object(
+                {
+                    "query": {
+                        "type": "string",
+                        "description": "Consulta en lenguaje natural.",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "default": 5,
+                        "description": "Número máximo de fragmentos a devolver.",
+                    },
+                },
+                ["query"],
+            ),
+        ),
+        ToolSpec(
             name="list_agents",
-            description="List enabled agents that can be used for task delegation.",
+            description=(
+                "List enabled specialized agents. Call this before starting a task to check "
+                "whether one can do it better."
+            ),
             parameters=_object({}),
         ),
         ToolSpec(
@@ -115,7 +144,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="delegate_task",
             description=(
-                "Delegate one task to a specialized agent and receive its result."
+                "Delegate one task to a specialized agent, wait for its result, and present "
+                "that result to the user."
             ),
             parameters=_object(
                 {
@@ -173,7 +203,9 @@ TOOLS: dict[str, ToolSpec] = {
             name="propose_agent",
             description=(
                 "Draft a configuration for a new subagent from a natural-language "
-                "description. It saves nothing."
+                "description. It saves nothing. Use it to show the user the draft "
+                "after interviewing them about the permissions it needs and "
+                "recommending the least privileges."
             ),
             parameters=_object(
                 {
@@ -189,7 +221,8 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="create_agent",
             description=(
-                "Create a subagent after the user approves the proposed configuration."
+                "Create a subagent only after interviewing the user, letting them "
+                "choose the permissions, and confirming the proposed configuration."
             ),
             parameters=_object(
                 {
@@ -198,6 +231,7 @@ TOOLS: dict[str, ToolSpec] = {
                     "specialty": {"type": ["string", "null"]},
                     "system_prompt": {"type": "string"},
                     "allowed_tools": {"type": "array", "items": {"type": "string"}},
+                    "use_mcp": {"type": "boolean"},
                 },
                 ["name", "description", "system_prompt"],
             ),
@@ -217,6 +251,7 @@ TOOLS: dict[str, ToolSpec] = {
                     "specialty": {"type": ["string", "null"]},
                     "system_prompt": {"type": "string"},
                     "allowed_tools": {"type": "array", "items": {"type": "string"}},
+                    "use_mcp": {"type": "boolean"},
                     "enabled": {"type": "boolean"},
                 },
                 ["agent_id"],

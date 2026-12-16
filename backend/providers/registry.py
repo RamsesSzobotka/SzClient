@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,7 +11,6 @@ from core.security.encryption import decrypt_provider_api_key
 from providers.base import ModelProvider, ProviderError, ProviderModel
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
-
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +42,37 @@ class ProviderRegistry:
     async def list_models(self) -> list[ProviderModel]:
         models: list[ProviderModel] = []
         for provider in self._providers.values():
-            models.extend(await provider.list_models())
+            try:
+                provider_models = await provider.list_models()
+            except ProviderError as error:
+                logger.warning(
+                    "Skipping models for provider %s: %s",
+                    provider.provider_id,
+                    error,
+                )
+                continue
+            for model in provider_models:
+                context_length = model.context_length
+                num_ctx = model.num_ctx
+                if context_length is None or num_ctx is None:
+                    try:
+                        discovered_context, discovered_num_ctx = (
+                            await provider.get_model_context(model.model)
+                        )
+                    except ProviderError as error:
+                        logger.warning(
+                            "Could not retrieve context settings for model %s: %s",
+                            model.id,
+                            error,
+                        )
+                    else:
+                        if context_length is None:
+                            context_length = discovered_context
+                        if num_ctx is None:
+                            num_ctx = discovered_num_ctx
+                models.append(
+                    replace(model, context_length=context_length, num_ctx=num_ctx)
+                )
         return models
 
 

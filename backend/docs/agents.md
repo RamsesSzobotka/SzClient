@@ -30,19 +30,31 @@ Las ejecuciones se guardan en `agent_runs` y se consultan con `GET /chats/{chat_
 `GET /chats/{chat_id}/agent-runs/{run_id}`. Ambas rutas verifican que el usuario sea dueño del chat.
 Cada fila conserva el agente y nombre, chat, tarea, resultado/error, estado, fechas y `parent_run_id`;
 `duration_ms` se deriva de `started_at` y `finished_at`. Los estados terminales son `completed`,
-`error` e `interrupted`.
+`error` e `interrupted`. Las ejecuciones de subagentes guardan además su `thinking` acumulado, que
+se persiste con el mismo throttling que la respuesta principal.
 
 Los agentes principales pueden delegar con `delegate_task` a un agente `specialized` habilitado. El
 subagente recibe solo su tarea y contexto explícito, guarda su propio resultado y apunta a la
 ejecución principal; no recibe herramientas de administración ni de delegación. El límite es de tres
-delegaciones por ejecución principal. La herramienta `run_command` emite `aprobacion` y espera la
-decisión del dueño del chat; el comando no se ejecuta mientras permanezca pendiente. Los mensajes
-`tool` y las solicitudes de autorización guardan el `agent_run_id`.
+delegaciones por ejecución principal. Antes de empezar una tarea, ambos agentes principales consultan
+`list_agents` y, si un subagente encaja mejor, le delegan esa parte, esperan el resultado y lo
+muestran citando al agente; si ninguno encaja, lo hacen ellos mismos. La herramienta `run_command` emite
+`aprobacion` y espera la decisión del dueño del chat; el comando no se ejecuta mientras permanezca
+pendiente. Los mensajes
+`tool` y las solicitudes de autorización guardan el `agent_run_id`; los mensajes `tool` incluyen
+además el nombre de la herramienta, su estado, los argumentos recibidos y el resultado en `content`.
 
 El stream emite `agent_run` al iniciar cada ejecución, `tool` al resolver una llamada de herramienta,
 `aprobacion` al solicitar autorización, y mantiene `token`, `thinking`, `uso`, `fin` y `error` para
-la respuesta principal. La tarjeta visual de aprobación y el selector de agente pertenecen a los
-issues de frontend.
+la respuesta principal. El evento `aprobacion` de administración de agentes incluye `kind: "agent"` y
+`agent` con la configuración propuesta (un objeto al crear o editar, `null` al eliminar). La tarjeta
+visual de aprobación y el selector de agente pertenecen a los issues de frontend.
+
+Las herramientas de servidores MCP se suman al catálogo en cada ejecución y se nombran
+`<servidor>_<herramienta>`. Cada agente las recibe todas solo si `use_mcp` es true; si es false, no
+recibe ninguna. Es un booleano, no una lista de servidores. El agente Plan no recibe ninguna. Sus
+llamadas no piden aprobación: los permisos del agente son el control de acceso. La conexión y el
+estado de los servidores se documentan en `backend/docs/mcp.md`.
 
 ## Catálogo de herramientas
 
@@ -77,29 +89,37 @@ Todas las rutas requieren sesión.
 | `GET /agents/{id}` | — | Agente con `system_prompt` leído del archivo |
 | `POST /agents` | `AgentCreate` | Crea el agente, su configuración y el archivo del prompt |
 | `PATCH /agents/{id}` | `AgentUpdate` | Actualiza solo los campos enviados |
-| `GET /agent-permissions` | — | Agentes con `allowed_tools`/`allowed_mcp` más el catálogo de herramientas |
-| `PUT /agents/{id}/permissions` | `{"allowed_tools": [...]}` | Reemplaza las herramientas permitidas y devuelve el cambio |
+| `GET /agent-permissions` | — | Agentes con `allowed_tools`/`use_mcp` y catálogo de herramientas |
+| `PUT /agents/{id}/permissions` | `{"allowed_tools": [...], "use_mcp": true}` | Reemplaza las herramientas y el uso de MCP y devuelve el cambio |
 | `DELETE /agents/{id}` | — | Elimina el agente y su prompt |
 | `POST /agents/proposals` | `{"description", "model"}` | Pide al modelo una configuración editable; no guarda nada |
 | `POST /chats/{chat_id}/agents` | `{"acting_agent_id", "agent": AgentCreate}` | Solicita crear un subagente |
 | `PATCH /chats/{chat_id}/agents/{id}` | `{"acting_agent_id", "agent": AgentUpdate}` | Solicita editar un subagente |
 | `DELETE /chats/{chat_id}/agents/{id}?acting_agent_id=` | — | Solicita eliminar un subagente |
-| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason"}` | Aprueba o deniega la solicitud |
+| `POST /agent-authorizations/{id}/decision` | `{"approved", "reason", "agent"}` | Aprueba o deniega la solicitud; `agent` opcional reemplaza la configuración propuesta |
 
 `AgentCreate` contiene `name`, `description`, `specialty`, `system_prompt`, `allowed_tools`,
-`allowed_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
+`use_mcp`, `agent_type` y `enabled`. `AgentUpdate` acepta los mismos campos de forma opcional.
 
 La propuesta fuerza `agent_type = "specialized"` y valida las herramientas devueltas por el modelo.
 Si el modelo no devuelve JSON válido o propone herramientas de administración, responde `422`.
 
+Los agentes principales entrevistan al usuario antes de crear un subagente: preguntan qué debe poder
+hacer, recomiendan los permisos mínimos que cumplen la tarea y muestran el borrador con
+`propose_agent`; `create_agent` solo se usa después de que el usuario confirma esa configuración. La
+propuesta escribe nombre, descripción y especialidad en el idioma del usuario, con acciones en
+lenguaje natural ("leer archivos", "ejecutar comandos") y sin identificadores internos de
+herramientas; solo el `system_prompt` se guarda en inglés.
+
 ## Permisos
 
 `GET /agent-permissions` es la vista para la interfaz: devuelve cada agente con `allowed_tools` y
-`allowed_mcp`, y el catálogo con `description`, `requires_approval` y `available_to_subagents`.
-`*` significa todas las herramientas y solo es válido para un agente principal.
+`use_mcp`, y el catálogo con `description`, `requires_approval` y `available_to_subagents`. `*`
+significa todas las herramientas y solo es válido para un agente principal. `use_mcp` true da acceso
+a las herramientas de todos los servidores MCP configurados; false, a ninguna.
 
-`PUT /agents/{id}/permissions` recibe la lista completa, la valida contra el catálogo según el tipo
-del agente y responde con el resultado y la diferencia:
+`PUT /agents/{id}/permissions` recibe la lista completa de herramientas y, opcionalmente, `use_mcp`.
+Valida las herramientas contra el catálogo y responde con el resultado y la diferencia:
 
 ```json
 {
@@ -107,12 +127,14 @@ del agente y responde con el resultado y la diferencia:
   "name": "Plan",
   "agent_type": "main",
   "allowed_tools": ["read_file"],
+  "use_mcp": true,
   "added": [],
   "removed": ["list_files"]
 }
 ```
 
-La diferencia se calcula sobre la lista literal: quitar `*` aparece como `removed: ["*"]`.
+La diferencia se calcula sobre la lista literal: quitar `*` aparece como `removed: ["*"]`. Si se
+omite `use_mcp`, el valor no cambia.
 
 ## Flujo de aprobación
 
@@ -125,6 +147,11 @@ Igual que `run_command`:
 4. Una aprobación vale para esa acción y esa configuración exactas. La siguiente llamada idéntica
    ejecuta el cambio, lo marca con `consumed_at` y registra un mensaje `tool` en el chat.
 5. Una denegación devuelve `denied` con `denial_reason` y no modifica agentes.
+
+Al aprobar se puede enviar `agent` con la configuración editada. Se valida igual que la propuesta
+original, reemplaza el `payload` de la solicitud y conserva su hash, así que la siguiente llamada
+idéntica ejecuta la versión aprobada. Si la configuración no es válida responde `422` y la solicitud
+sigue pendiente. Al eliminar, `agent` se ignora.
 
 La operación exacta se identifica con un hash de la acción, el agente objetivo y la configuración
 propuesta, por lo que editar cualquier campo genera una solicitud nueva.

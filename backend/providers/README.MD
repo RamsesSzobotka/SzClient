@@ -9,9 +9,10 @@ Su responsabilidad es abstraer las diferencias entre las APIs de los proveedores
 La interfaz ejecutable está definida en `base.py`. Se implementan:
 
 - **Locales:** modelos ejecutados mediante Ollama.
-- **Cloud:** APIs compatibles con OpenAI, inicialmente OpenCode Zen.
+- **Cloud:** APIs compatibles con OpenAI para OpenCode Zen y NVIDIA.
 
-A futuro se podrán incorporar proveedores como OpenRouter, NVIDIA y OpenAI sin modificar la lógica principal del sistema.
+El alta desde la aplicación solo acepta OpenCode Zen y NVIDIA. Sus endpoints se determinan en el
+backend; las API keys se guardan cifradas.
 
 ## 2. Responsabilidades
 
@@ -106,6 +107,8 @@ en memoria durante la llamada al proveedor.
 
 Para OpenCode Zen, el registro usa `provider_type="opencode_zen"` y
 `base_url="https://opencode.ai/zen/v1"`. No se guarda una API key cloud en `.env`.
+Para NVIDIA, se usa `provider_type="nvidia"` y
+`base_url="https://integrate.api.nvidia.com/v1"`.
 
 No se deben asumir las mismas capacidades para todos los proveedores compatibles. Cada uno puede tener diferencias en tool calling, streaming y otros parámetros.
 
@@ -118,9 +121,8 @@ Su responsabilidad es identificar qué implementación debe utilizarse según el
 Ejemplo conceptual:
 
 - `ollama` → OllamaProvider.
-- `opencode` → OpenAICompatibleProvider.
-- `openrouter` → OpenAICompatibleProvider.
-- `nvidia` → OpenAICompatibleProvider, únicamente si su API es compatible.
+- `opencode_zen` → OpenAICompatibleProvider.
+- `nvidia` → OpenAICompatibleProvider.
 
 El Registry debe permitir registrar nuevos proveedores sin modificar la lógica principal del Chat Service.
 
@@ -201,7 +203,9 @@ Las API Keys:
 Ollama no necesita una API Key para su instalación local habitual.
 
 Los errores HTTP incluyen el código de estado, nunca el cuerpo de respuesta del proveedor ni sus
-encabezados de autenticación.
+encabezados de autenticación. Para HTTP 429 el mensaje indica que puede tratarse de un límite de
+solicitudes, cuota o capacidad temporal; si el proveedor envía `Retry-After` numérico, también se
+indica cuánto esperar.
 
 ## 7. Reglas de desarrollo
 

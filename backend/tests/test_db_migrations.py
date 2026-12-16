@@ -1,11 +1,13 @@
+import json
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from core.db.database import create_sqlite_engine
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
+
+from core.db.database import create_sqlite_engine
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +33,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
         "workspace_index_files",
         "chats",
         "messages",
+        "attachments",
         "workspace_changes",
         "agents",
         "agent_configs",
@@ -49,6 +52,28 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
                 )
             )
         )
+        plan_tools = connection.scalar(
+            text(
+                "SELECT agent_configs.allowed_tools FROM agent_configs "
+                "JOIN agents ON agents.id = agent_configs.agent_id "
+                "WHERE agents.name = 'Plan'"
+            )
+        )
+        use_mcp = dict(
+            connection.execute(
+                text(
+                    "SELECT agents.name, agent_configs.use_mcp FROM agent_configs "
+                    "JOIN agents ON agents.id = agent_configs.agent_id"
+                )
+            ).all()
+        )
+    assert "list_agents" in json.loads(plan_tools)
+    assert use_mcp == {"Plan": 0, "Build": 1}
+    config_columns = {
+        column["name"] for column in inspector.get_columns("agent_configs")
+    }
+    assert "use_mcp" in config_columns
+    assert "allowed_mcp" not in config_columns
     assert "agent_run_id" in {
         column["name"] for column in inspector.get_columns("authorization_requests")
     }

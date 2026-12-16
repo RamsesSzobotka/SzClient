@@ -1,7 +1,9 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 
-from core.db.models import User
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from core.db.models import User
 from models.ChatModel import (
     AgentRunResponse,
     ChatCreateRequest,
@@ -13,7 +15,6 @@ from models.ChatModel import (
 )
 from services import ChatService
 from services.WorkspaceService import WorkspaceNotFoundError
-from sqlalchemy.orm import Session
 
 DisconnectCheck = Callable[[], Awaitable[bool]]
 
@@ -109,7 +110,11 @@ def stream_message(
 ) -> AsyncIterator[str]:
     try:
         chat = ChatService.get_user_chat(db, chat_id, user.id)
-    except ChatService.ChatNotFoundError as error:
+        ChatService.validate_stream_request(db, user.id, payload)
+    except (
+        ChatService.ChatNotFoundError,
+        ChatService.ChatValidationError,
+    ) as error:
         raise _http_error(error) from error
     return ChatService.stream_chat(db, user, chat, payload, is_disconnected)
 

@@ -3,18 +3,25 @@ import json
 
 import httpx
 import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+
 from core.config.settings import Settings
 from core.db.base import Base
 from core.db.database import create_sqlite_engine
 from core.db.models import Provider, User
 from core.security import encryption
-from providers.base import ProviderError, ProviderMessage, ProviderToolCall
+from providers.base import (
+    ModelProvider,
+    ProviderError,
+    ProviderMessage,
+    ProviderModel,
+    ProviderToolCall,
+)
 from providers.ollama_provider import OllamaProvider
 from providers.openai_compatible import OpenAICompatibleProvider
-from providers.registry import build_provider_registry
-from pydantic import SecretStr
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
+from providers.registry import ProviderRegistry, build_provider_registry
 
 
 def test_ollama_lists_models_as_local() -> None:
@@ -30,6 +37,77 @@ def test_ollama_lists_models_as_local() -> None:
 
     assert models[0].id == "ollama:luna:latest"
     assert models[0].provider_type == "local"
+
+
+def test_model_catalog_includes_provider_context_length_when_available() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(
+                200,
+                json={"models": [{"name": "luna:latest"}]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "model_info": {"llama.context_length": 32768},
+                "parameters": "num_ctx 8192\ntemperature 0.6",
+            },
+        )
+
+    registry = ProviderRegistry(
+        [
+            OllamaProvider(
+                "http://ollama.test",
+                transport=httpx.MockTransport(handle),
+            )
+        ]
+    )
+
+    models = asyncio.run(registry.list_models())
+
+    assert models[0].context_length == 32768
+    assert models[0].num_ctx == 8192
+
+
+def test_provider_registry_keeps_models_when_one_provider_fails() -> None:
+    class FailingProvider(ModelProvider):
+        provider_id = "broken"
+        provider_type = "local"
+
+        async def list_models(self) -> list[ProviderModel]:
+            raise ProviderError("Ollama no está disponible")
+
+        def generate_stream(self, *args, **kwargs):
+            raise NotImplementedError
+
+        async def embed(self, model, inputs):
+            raise NotImplementedError
+
+    class WorkingProvider(ModelProvider):
+        provider_id = "good"
+        provider_type = "cloud"
+
+        async def list_models(self) -> list[ProviderModel]:
+            return [
+                ProviderModel(
+                    id="good:model",
+                    provider_id="good",
+                    provider_type="cloud",
+                    model="model",
+                )
+            ]
+
+        def generate_stream(self, *args, **kwargs):
+            raise NotImplementedError
+
+        async def embed(self, model, inputs):
+            raise NotImplementedError
+
+    registry = ProviderRegistry([FailingProvider(), WorkingProvider()])
+
+    models = asyncio.run(registry.list_models())
+
+    assert [model.id for model in models] == ["good:model"]
 
 
 def test_ollama_embeddings_use_normalized_response() -> None:
@@ -402,6 +480,216 @@ def test_openai_compatible_errors_do_not_include_response_body() -> None:
 
     assert api_key not in str(error.value)
     assert "HTTP 401" in str(error.value)
+
+
+def test_nvidia_rate_limit_error_explains_retry_without_exposing_body() -> None:
+    api_key = "private-test-key"
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            429,
+            text=f"rate limit for {api_key}",
+            headers={"Retry-After": "30"},
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        api_key,
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(provider.list_models())
+
+    assert "NVIDIA" in str(error.value)
+    assert "HTTP 429" in str(error.value)
+    assert "30 segundos" in str(error.value)
+    assert "cuota" in str(error.value)
+    assert api_key not in str(error.value)
+    assert "rate limit" not in str(error.value)
+
+
+def test_nvidia_chat_rate_limit_error_explains_retry() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(429, headers={"Retry-After": "15"})
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        "private-test-key",
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    assert "NVIDIA respondió con HTTP 429 al generar texto." in str(error.value)
+    assert "15 segundos" in str(error.value)
+
+
+def test_stream_http_error_surfaces_provider_detail_without_leaking_key() -> None:
+    api_key = "private-test-key"
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            400,
+            json={"error": {"message": f"image input not supported for {api_key}"}},
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        api_key,
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    message = str(error.value)
+    assert "HTTP 400" in message
+    assert "image input not supported" in message
+    assert api_key not in message
+    assert "[oculta]" in message
+
+
+def test_stream_sse_error_event_is_reported_as_provider_error() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            text='data: {"error":{"message":"invalid image payload"}}\n\ndata: [DONE]\n\n',
+            headers={"Content-Type": "text/event-stream"},
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        "private-test-key",
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    assert "NVIDIA rechazó la solicitud: invalid image payload" in str(error.value)
+
+
+def test_stream_timeout_explains_elapsed_time_and_alternative() -> None:
+    def raise_timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    transport = httpx.MockTransport(raise_timeout)
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        "private-test-key",
+        timeout=5,
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    message = str(error.value)
+    assert "NVIDIA tardó más de 5 s en responder." in message
+    assert "otro modelo" in message
+
+
+def test_stream_without_content_or_tool_calls_is_an_error() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            text="data: [DONE]\n\n",
+            headers={"Content-Type": "text/event-stream"},
+        )
+    )
+    provider = OpenAICompatibleProvider(
+        "nvidia-provider",
+        "https://cloud.test/v1",
+        "private-test-key",
+        transport=transport,
+        provider_name="NVIDIA",
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "meta/model",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    assert "NVIDIA no devolvió ninguna respuesta." in str(error.value)
+
+
+def test_ollama_stream_error_event_surfaces_detail() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            text='{"error":"model requires a vision projector"}\n',
+        )
+    )
+    provider = OllamaProvider("http://ollama.test", transport=transport)
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in provider.generate_stream(
+                "luna:latest",
+                [ProviderMessage(role="user", content="hello")],
+            )
+        ]
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(collect())
+
+    assert "Ollama no pudo generar la respuesta: model requires a vision projector" in str(
+        error.value
+    )
 
 
 def test_provider_registry_loads_only_authenticated_users_encrypted_providers(

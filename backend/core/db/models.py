@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from core.db.base import Base
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -16,6 +15,8 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+
+from core.db.base import Base
 
 
 def utc_now() -> datetime:
@@ -171,6 +172,9 @@ class Chat(Base):
     )
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     context_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
@@ -211,6 +215,28 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
+class Attachment(Base):
+    __tablename__ = "attachments"
+    __table_args__ = (
+        Index("ix_attachments_user_created", "user_id", "created_at"),
+        Index("ix_attachments_chat", "chat_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Nulo hasta que el adjunto viaja en un mensaje: permite subir antes de crear el chat.
+    chat_id: Mapped[str | None] = mapped_column(
+        ForeignKey("chats.id", ondelete="CASCADE"), nullable=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String(4096), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class WorkspaceChange(Base):
     __tablename__ = "workspace_changes"
     __table_args__ = (
@@ -228,6 +254,8 @@ class WorkspaceChange(Base):
     path: Mapped[str] = mapped_column(String(4096), nullable=False)
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     diff: Mapped[str | None] = mapped_column(Text, nullable=True)
+    before_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kept: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
@@ -261,7 +289,7 @@ class AgentConfig(Base):
         ForeignKey("agents.id", ondelete="CASCADE"), primary_key=True
     )
     allowed_tools: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
-    allowed_mcp: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    use_mcp: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     settings: Mapped[dict[str, object]] = mapped_column(JSON, default=dict, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
@@ -296,6 +324,7 @@ class AgentRun(Base):
     task: Mapped[str] = mapped_column(Text, nullable=False)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    thinking: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
@@ -365,6 +394,9 @@ class AuthorizationRequest(Base):
         ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
     )
     tool_call_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(20), default="command", nullable=False
+    )
     command: Mapped[str] = mapped_column(Text, nullable=False)
     cwd: Mapped[str] = mapped_column(String(4096), nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)

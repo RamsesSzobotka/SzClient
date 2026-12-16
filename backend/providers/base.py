@@ -3,7 +3,33 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+import httpx
+
 ProviderType = Literal["local", "cloud"]
+
+
+def error_detail_from_payload(payload: object) -> str | None:
+    """Mensaje corto del error que devolvió el proveedor, si viene en el cuerpo."""
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    detail: object = error
+    if isinstance(error, dict):
+        detail = error.get("message") or error.get("detail") or error.get("code")
+    if not detail:
+        detail = payload.get("detail") or payload.get("message")
+    if not isinstance(detail, str):
+        return None
+    text = " ".join(detail.split())
+    return text[:300] or None
+
+
+def response_error_detail(response: httpx.Response) -> str | None:
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    return error_detail_from_payload(payload)
 
 
 @dataclass(frozen=True)
@@ -14,6 +40,7 @@ class ProviderModel:
     model: str
     provider_name: str | None = None
     context_length: int | None = None
+    num_ctx: int | None = None
     capabilities: frozenset[str] = frozenset()
 
 
@@ -31,6 +58,8 @@ class ProviderMessage:
     name: str | None = None
     tool_call_id: str | None = None
     tool_calls: Sequence[ProviderToolCall] = ()
+    # Imágenes del turno como data URL: "data:image/png;base64,<datos>".
+    images: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +87,9 @@ class ModelProvider(ABC):
     @abstractmethod
     async def list_models(self) -> list[ProviderModel]:
         raise NotImplementedError
+
+    async def get_model_context(self, model: str) -> tuple[int | None, int | None]:
+        return None, None
 
     @abstractmethod
     def generate_stream(

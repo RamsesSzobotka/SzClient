@@ -6,7 +6,13 @@ import re
 import tempfile
 import unicodedata
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from core.config.settings import get_settings
 from core.db.models import (
@@ -30,11 +36,9 @@ from models.AgentModel import (
     AgentUpdate,
     ToolSummary,
 )
+from services import McpConfigService
 from services.ChatService import get_user_chat
 from services.ToolCatalog import TOOLS
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -162,16 +166,25 @@ def _allowed_tools(db: Session, agent: Agent) -> list[str]:
     return list(config.allowed_tools) if config is not None else []
 
 
+def _use_mcp(db: Session, agent: Agent) -> bool:
+    config = _config(db, agent.id)
+    return bool(config.use_mcp) if config is not None else False
+
+
+def _is_read_only_agent(agent: Agent) -> bool:
+    return agent.agent_type == "main" and (
+        agent.name.casefold() == "plan"
+        or agent.prompt_path == "mainAgents/plan.md"
+    )
+
+
 def effective_tools(db: Session, agent: Agent) -> list[str]:
     allowed = _allowed_tools(db, agent)
     if "*" in allowed:
         allowed = sorted(ALLOWED_TOOLS)
     if agent.agent_type == "specialized":
         allowed = [name for name in allowed if name not in SUBAGENT_FORBIDDEN_TOOLS]
-    if agent.agent_type == "main" and (
-        agent.name.casefold() == "plan"
-        or agent.prompt_path == "mainAgents/plan.md"
-    ):
+    if _is_read_only_agent(agent):
         read_only_tools = {
             "list_files",
             "read_file",
@@ -185,6 +198,19 @@ def effective_tools(db: Session, agent: Agent) -> list[str]:
         }
         allowed = [name for name in allowed if name in read_only_tools]
     return allowed
+
+
+def effective_mcp(db: Session, agent: Agent) -> list[str]:
+    if _is_read_only_agent(agent):
+        return []
+    if not _use_mcp(db, agent):
+        return []
+    try:
+        return sorted(
+            item["name"] for item in McpConfigService.list_mcp_servers()
+        )
+    except McpConfigService.McpConfigError:
+        return []
 
 
 def _require_agent(db: Session, agent_id: str | None) -> Agent:
@@ -217,7 +243,7 @@ def serialize_summary(db: Session, agent: Agent) -> AgentSummary:
         specialty=agent.specialty,
         agent_type=agent.agent_type,
         allowed_tools=list(config.allowed_tools) if config is not None else [],
-        allowed_mcp=list(config.allowed_mcp) if config is not None else [],
+        use_mcp=bool(config.use_mcp) if config is not None else False,
         enabled=agent.enabled,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
@@ -262,7 +288,7 @@ def list_permissions(db: Session) -> list[AgentPermissionResponse]:
                 agent_type=agent.agent_type,
                 enabled=agent.enabled,
                 allowed_tools=list(config.allowed_tools) if config else [],
-                allowed_mcp=list(config.allowed_mcp) if config else [],
+                use_mcp=bool(config.use_mcp) if config else False,
             )
         )
     return permissions
@@ -273,13 +299,17 @@ def update_permissions(
 ) -> AgentPermissionsChange:
     agent = _require_agent(db, agent_id)
     current = _allowed_tools(db, agent)
-    agent = update_agent(db, agent.id, AgentUpdate(allowed_tools=payload.allowed_tools))
+    changes: dict[str, object] = {"allowed_tools": payload.allowed_tools}
+    if payload.use_mcp is not None:
+        changes["use_mcp"] = payload.use_mcp
+    agent = update_agent(db, agent.id, AgentUpdate.model_validate(changes))
     allowed = _allowed_tools(db, agent)
     return AgentPermissionsChange(
         agent_id=agent.id,
         name=agent.name,
         agent_type=agent.agent_type,
         allowed_tools=allowed,
+        use_mcp=_use_mcp(db, agent),
         added=sorted(set(allowed) - set(current)),
         removed=sorted(set(current) - set(allowed)),
     )
@@ -301,7 +331,7 @@ def create_agent(db: Session, payload: AgentCreate) -> Agent:
     config = AgentConfig(
         agent_id=agent_id,
         allowed_tools=payload.allowed_tools,
-        allowed_mcp=payload.allowed_mcp,
+        use_mcp=payload.use_mcp,
     )
     _write_prompt(agent, payload.system_prompt)
     db.add_all([agent, config])
@@ -343,9 +373,9 @@ def update_agent(db: Session, agent_id: str, payload: AgentUpdate) -> Agent:
         config = AgentConfig(agent_id=agent.id)
         db.add(config)
     if "allowed_tools" in fields:
-        config.allowed_tools = fields["allowed_tools"]
-    if "allowed_mcp" in fields:
-        config.allowed_mcp = fields["allowed_mcp"]
+        config.allowed_tools = cast(list[str], fields["allowed_tools"])
+    if "use_mcp" in fields:
+        config.use_mcp = bool(fields["use_mcp"])
     if "system_prompt" in fields:
         _write_prompt(agent, str(fields["system_prompt"]))
     agent.updated_at = utc_now()
@@ -390,7 +420,8 @@ def _record_tool_message(
     elif request.action == "delete":
         content = "Subagente eliminado."
     else:
-        content = f"Subagente {agent.name} {'creado' if request.action == 'create' else 'actualizado'}."
+        agent_name = agent.name if agent is not None else "desconocido"
+        content = f"Subagente {agent_name} {'creado' if request.action == 'create' else 'actualizado'}."
     if agent is not None:
         agent_id = agent.id
     else:
@@ -558,6 +589,25 @@ def decide_agent_authorization(
         raise AgentNotFoundError("No se encontró la solicitud de aprobación.")
     if request.status != "pending":
         raise AgentConflictError("La solicitud de aprobación ya fue resuelta.")
+
+    if payload.approved and payload.agent is not None and request.action in {
+        "create",
+        "update",
+    }:
+        try:
+            if request.action == "create":
+                edited: AgentCreate | AgentUpdate = AgentCreate.model_validate(
+                    {**payload.agent, "agent_type": "specialized"}
+                )
+            else:
+                edited = AgentUpdate.model_validate(payload.agent)
+        except ValidationError as error:
+            raise AgentValidationError(
+                "La configuración editada del agente no es válida."
+            ) from error
+        request.payload = _validate_change(
+            db, request.action, request.target_agent_id, edited
+        )
 
     request.status = "approved" if payload.approved else "denied"
     request.denial_reason = (

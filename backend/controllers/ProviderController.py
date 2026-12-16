@@ -16,12 +16,12 @@ from services.ProviderService import (
     ProviderNotFoundError,
     ProviderSharedError,
     ProviderValidationError,
-    create_provider as create_provider_record,
-    delete_provider as delete_provider_record,
     list_available_models,
-    list_providers as list_provider_records,
-    update_provider as update_provider_record,
 )
+from services.ProviderService import create_provider as create_provider_record
+from services.ProviderService import delete_provider as delete_provider_record
+from services.ProviderService import list_providers as list_provider_records
+from services.ProviderService import update_provider as update_provider_record
 
 
 def _raise_provider_error(error: Exception) -> NoReturn:
@@ -80,9 +80,7 @@ def create_provider(
         provider = create_provider_record(
             db,
             user_id,
-            payload.name,
             payload.provider_type,
-            payload.base_url,
             payload.api_key.get_secret_value(),
         )
     except (
@@ -142,6 +140,7 @@ def _serialize_model(model: ProviderModel) -> ProviderModelResponse:
         model=model.model,
         provider_name=model.provider_name,
         context_length=model.context_length,
+        num_ctx=model.num_ctx,
         capabilities=sorted(model.capabilities),
     )
 

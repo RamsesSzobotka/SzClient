@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from controllers.WorkspaceController import (
     add_workspace,
+    browse,
     create_directory,
     delete_file,
     edit_file,
@@ -13,11 +14,14 @@ from controllers.WorkspaceController import (
     get_files,
     get_tree,
     get_workspaces,
+    keep_changes,
     open_existing_workspace,
     raise_workspace_error,
     read_file,
     reconnect,
     remove_workspace,
+    reveal,
+    revert_changes,
     search_files,
     select_active,
     write_file,
@@ -26,33 +30,36 @@ from core.db.database import get_db
 from core.db.models import User
 from core.security.auth import get_current_user
 from models.WorkspaceModel import (
-    WorkspaceCreate,
+    WorkspaceBrowseResponse,
+    WorkspaceChangeActionResponse,
+    WorkspaceChangeKeepRequest,
     WorkspaceChangeResponse,
+    WorkspaceChangeRevertRequest,
+    WorkspaceCreate,
     WorkspaceDirectoryCreateRequest,
     WorkspaceFileContent,
     WorkspaceFileEditRequest,
     WorkspaceFileEntry,
     WorkspaceFileWriteRequest,
+    WorkspaceIndexResponse,
     WorkspaceReconnect,
     WorkspaceResponse,
-    WorkspaceIndexResponse,
-    WorkspaceSemanticSearchResponse,
     WorkspaceSearchResponse,
     WorkspaceSelection,
+    WorkspaceSemanticSearchResponse,
     WorkspaceTreeEntry,
 )
+from providers.base import ProviderError
+from services.WorkspaceIndexService import index_workspace, search_workspace
 from services.WorkspaceService import (
     MAX_SEARCH_RESULTS,
+    WorkspaceConflictError,
     WorkspaceFileConflictError,
     WorkspaceFileError,
     WorkspaceFileNotFoundError,
-    WorkspaceConflictError,
     WorkspaceNotFoundError,
     WorkspacePathError,
 )
-from services.WorkspaceIndexService import index_workspace, search_workspace
-from providers.base import ProviderError
-
 
 router = APIRouter(
     prefix="/workspaces",
@@ -71,8 +78,24 @@ def create_endpoint(
     payload: WorkspaceCreate, db: Session = Depends(get_db)
 ) -> WorkspaceResponse:
     try:
-        return add_workspace(db, payload.name, payload.path, payload.description)
+        return add_workspace(
+            db,
+            payload.name,
+            payload.path,
+            payload.description,
+            payload.create_missing,
+        )
     except (WorkspacePathError, WorkspaceConflictError) as error:
+        raise_workspace_error(error)
+
+
+@router.get("/browse", response_model=WorkspaceBrowseResponse)
+def browse_endpoint(
+    path: str = Query(default="", max_length=4096),
+) -> dict[str, object]:
+    try:
+        return browse(path)
+    except WorkspacePathError as error:
         raise_workspace_error(error)
 
 
@@ -111,6 +134,19 @@ def reconnect_endpoint(
         return reconnect(db, workspace_id, payload.path)
     except (WorkspaceNotFoundError, WorkspaceConflictError, WorkspacePathError) as error:
         raise_workspace_error(error)
+
+
+@router.post(
+    "/{workspace_id}/reveal", status_code=status.HTTP_204_NO_CONTENT
+)
+def reveal_endpoint(
+    workspace_id: str, db: Session = Depends(get_db)
+) -> Response:
+    try:
+        reveal(db, workspace_id)
+    except (WorkspaceNotFoundError, WorkspacePathError) as error:
+        raise_workspace_error(error)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{workspace_id}/tree", response_model=list[WorkspaceTreeEntry])
@@ -257,14 +293,14 @@ def search_endpoint(
 
 
 @router.post("/{workspace_id}/index", response_model=WorkspaceIndexResponse)
-def index_endpoint(
+async def index_endpoint(
     workspace_id: str,
     model_id: str = Query(min_length=1, max_length=320),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     try:
-        return index_workspace(db, workspace_id, user.id, model_id)
+        return await index_workspace(db, workspace_id, user.id, model_id)
     except (WorkspaceNotFoundError, WorkspacePathError, WorkspaceFileError) as error:
         raise_workspace_error(error)
     except ProviderError as error:
@@ -275,7 +311,7 @@ def index_endpoint(
     "/{workspace_id}/semantic-search",
     response_model=WorkspaceSemanticSearchResponse,
 )
-def semantic_search_endpoint(
+async def semantic_search_endpoint(
     workspace_id: str,
     query: str = Query(min_length=1, max_length=4096),
     model_id: str = Query(min_length=1, max_length=320),
@@ -284,7 +320,7 @@ def semantic_search_endpoint(
     db: Session = Depends(get_db),
 ) -> dict[str, list[dict[str, object]]]:
     try:
-        results = search_workspace(
+        results = await search_workspace(
             db, workspace_id, user.id, query, model_id, limit
         )
     except WorkspaceNotFoundError as error:
@@ -300,12 +336,50 @@ def semantic_search_endpoint(
 def changes_endpoint(
     workspace_id: str,
     limit: int = Query(default=100, ge=1, le=500),
+    chat_id: str | None = Query(default=None, max_length=64),
     db: Session = Depends(get_db),
 ) -> list[WorkspaceChangeResponse]:
     try:
-        return get_changes(db, workspace_id, limit)
+        return get_changes(db, workspace_id, limit, chat_id)
     except WorkspaceNotFoundError as error:
         raise_workspace_error(error)
+
+
+@router.post(
+    "/{workspace_id}/changes/revert",
+    response_model=WorkspaceChangeActionResponse,
+)
+def revert_changes_endpoint(
+    workspace_id: str,
+    payload: WorkspaceChangeRevertRequest,
+    db: Session = Depends(get_db),
+) -> WorkspaceChangeActionResponse:
+    try:
+        updated = revert_changes(db, workspace_id, payload.chat_id, payload.path)
+    except (
+        WorkspaceNotFoundError,
+        WorkspaceFileNotFoundError,
+        WorkspacePathError,
+        WorkspaceFileError,
+    ) as error:
+        raise_workspace_error(error)
+    return WorkspaceChangeActionResponse(updated=updated)
+
+
+@router.post(
+    "/{workspace_id}/changes/keep",
+    response_model=WorkspaceChangeActionResponse,
+)
+def keep_changes_endpoint(
+    workspace_id: str,
+    payload: WorkspaceChangeKeepRequest,
+    db: Session = Depends(get_db),
+) -> WorkspaceChangeActionResponse:
+    try:
+        updated = keep_changes(db, workspace_id, payload.chat_id)
+    except (WorkspaceNotFoundError, WorkspacePathError) as error:
+        raise_workspace_error(error)
+    return WorkspaceChangeActionResponse(updated=updated)
 
 
 @router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)

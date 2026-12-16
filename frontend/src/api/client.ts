@@ -1,5 +1,8 @@
 import { config } from '../lib/config'
 
+/** Emitted when a non-auth call returns 401, so the session can be cleared. */
+export const UNAUTHORIZED_EVENT = 'szclient:unauthorized'
+
 function getErrorDetail(payload: unknown): string | undefined {
   if (typeof payload !== 'object' || payload === null || !('detail' in payload)) {
     return undefined
@@ -37,7 +40,8 @@ export async function apiRequest(
   init: RequestInit = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers)
-  if (init.body && !headers.has('Content-Type')) {
+  // FormData fija su propio Content-Type con el boundary; sólo el texto va como JSON.
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
@@ -58,6 +62,11 @@ export async function apiRequest(
   }
 
   if (!response.ok) {
+    // Auth calls handle their own 401 (bad credentials on login); skip the global reset there.
+    if (response.status === 401 && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+    }
+
     const body = await response.text()
     let detail: string | undefined
     if (body) {

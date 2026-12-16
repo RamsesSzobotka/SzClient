@@ -127,11 +127,17 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 
 - Marca `✦ SzAI` en `--accent`, margen derecho para el botón colapsar.
 - Botón colapsar absoluto arriba-derecha (28px).
-- **Nuevo chat**: ancho completo, 40px, radio 6px, fondo `rgba(141,225,208,.08)`, borde `.32`, texto
-  `--accent`, peso 650, `:active` escala .98.
-- El historial aparece debajo de **Nuevo chat**, ocupa el espacio restante de la barra y tiene
+- **Nuevo chat**: ancho completo, 40px, radio 6px, fondo transparente, sin borde, texto `--accent`,
+  peso 650, icono y texto alineados a la izquierda, `:active` escala .98 y hover `--surface-hover`.
+- **Documentos**: debajo de **Nuevo chat**, mismo alto y estilo base sin borde, icono de documento y
+  texto alineados a la izquierda; en hover aclara el fondo y sube el texto a `--text`. Abre el modal
+  de documentos. Con la sidebar colapsada ambos botones muestran sólo el icono centrado.
+- El historial aparece debajo de **Documentos**, ocupa el espacio restante de la barra y tiene
   scroll propio. Ítems de 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
   `--surface-raised`, texto `--text`, punto relleno con glow menta.
+- Cada ítem muestra un icono de papelera de 24px al pasar el ratón o al enfocarlo. Al pulsarlo, la
+  fila se sustituye por una confirmación en línea («¿Eliminar «título»?» con iconos de gancho y
+  aspa, sin modal). El borrado es lógico: oculta el chat y su historial del listado sin eliminarlos.
 - No hay un enlace de navegación separado para Chat, proyectos, modelos ni agentes. Las sesiones
   cambian desde el historial y los agentes se administran desde Configuración.
 - **Configuración** fijo al pie.
@@ -140,8 +146,10 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 
 Grid `1fr auto 1fr`, 56px, borde inferior. Izquierda: título de la página en 13px `--muted`.
 Centro: selector segmentado del proyecto de la conversación (dos botones separados por un borde de
-1px). Un chat nuevo muestra **Sin proyecto**; asociar un proyecto lo asigna a esa sesión. Derecha:
-botón **Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `--accent`.
+1px). Un chat nuevo muestra **Sin proyecto**; asociar un proyecto lo asigna a esa sesión. El
+desplegable lista los workspaces y permite crear uno desde cualquier carpeta del sistema en un
+modal independiente. Derecha: botón **Contexto** de 36px, radio 4px; con `aria-expanded="true"` se
+pinta en `--accent`.
 
 ### 5.3 Mensajes
 
@@ -149,6 +157,8 @@ botón **Contexto** de 36px, radio 4px; con `aria-expanded="true"` se pinta en `
 - **Usuario:** `row-reverse`, burbuja a la derecha, máximo 560px, radio 14px, fondo `--user`. Es el
   único elemento con borde muy redondeado.
 - Metadatos 11px `--muted`. Copiar: 30px, oculto hasta hover/focus del mensaje.
+- **Scroll:** la lista sigue el contenido nuevo solo mientras el usuario está abajo (umbral 64px).
+  Subir durante el streaming no obliga a volver; al llegar al fondo se reanuda el seguimiento.
 
 #### Markdown obligatorio
 
@@ -184,6 +194,12 @@ flecha `▶` a la derecha. Toda la fila es el botón; no hay flecha suelta.
 - Al volver a hacer clic se cierra y la flecha regresa a `▶`. Es un interruptor de dos estados.
 - El cuadro usa una tipografía más técnica: mono 12px, fondo `--thinking-bg`, borde `--line`,
   radio 4px, máximo 15em con scroll propio.
+- Las llamadas a herramientas aparecen dentro del mismo cuadro, intercaladas con el razonamiento en
+  el orden real: el texto que el modelo pensó, después la herramienta y luego el razonamiento que
+  siguió. Cada llamada es una tarjeta más oscura (`--bg`, borde `--line`, radio 4px) con un icono de
+  herramienta antes del nombre en `--text` y la fuente mono 11px; mientras se ejecuta muestra un
+  cuadrado animado de 2.5px que desaparece cuando la herramienta responde. El cuadro se abre mientras
+  la respuesta está en streaming.
 - Mientras el modelo piensa y todavía no hay texto: **tres burbujas de chat animadas** dentro de la
   burbuja, con retardos escalonados. No se usan puntos sueltos ni spinner.
 - `aria-expanded` en la fila y `aria-controls` al cuadro. `Esc` no lo cierra; solo el clic.
@@ -199,20 +215,33 @@ Dos filas dentro de la misma caja:
 ┌──────────────────────────────────────────────────────────────┐
 │ Escribe tu mensaje…                                          │
 ├──────────────────────────────────────────────────────────────┤
-│ Luna-Latest ▼                                23k (8%)   [➤]  │
+│ Luna-Latest ▼  │  Plan ▼                  23k (8%)   [➤]   │
 └──────────────────────────────────────────────────────────────┘
 ```
 
 - **Fila superior:** textarea sin borde, una línea inicial (32px), ampliable hasta 200px,
   placeholder `#687482`.
-- **Fila inferior:** selector de modelo a la izquierda, uso de contexto a la derecha y botón enviar
-  al final.
+- **Fila inferior:** selectores de modelo y agente principal a la izquierda, uso de contexto a la
+  derecha y botón enviar al final.
 - **Selector de modelo:** sin caja, sin borde y sin fondo; solo texto 12px y chevron de 14px. Hover
   sube el texto a `--text`; foco con anillo menta. El menú es `--surface-raised`, radio 4px, ítems
-  de 32px con hover `--surface-hover`.
+  de 32px con hover `--surface-hover`; los modelos se agrupan por proveedor y se ordenan por nombre
+  dentro de cada grupo. El nombre del proveedor se muestra en blanco, con fondo más oscuro y dos
+  puntos al final.
+- **Selector de agente:** mismo estilo que el selector de modelo; lista solo agentes principales
+  habilitados y empieza con **Plan**. Cambiarlo no crea otro chat ni elimina el historial; solo cambia
+  el agente que atenderá el siguiente mensaje.
 - **Uso de contexto:** mono 11px con el patrón `23k (8%)`. Color por nivel: bajo
-  `--accent-strong`, medio `--warn`, alto `--danger`.
+  `--accent-strong`, medio `--warn`, alto `--danger`. Mientras se genera una respuesta conserva el
+  último valor conocido en lugar de mostrar `—`.
 - **Botón enviar:** 36×36, radio 4px, menta. Mientras ejecuta se convierte en detener.
+- **Adjuntar archivos:** botón de clip de 32px a la izquierda de los selectores; abre el selector nativo
+  de Windows con selección múltiple (hasta 5 archivos y 20 MB cada uno). La franja de adjuntos va
+  encima del textarea, dentro de la misma caja: tarjetas de radio 4px sobre `--surface-raised` con
+  miniatura para imágenes (o el clip), nombre truncado, tamaño en mono 10px y `×` para quitarlas antes
+  de enviar. Mientras suben se muestra `Subiendo…`. El envío se habilita con texto **o** con adjuntos.
+- **Adjuntos enviados:** bajo la burbuja del usuario, alineadas a la derecha, con nombre y tamaño; no
+  usan miniatura remota (la imagen viaja al modelo, no al navegador).
 - Ningún control usa forma de píldora. Los bordes redondeados amplios quedan reservados a las
   burbujas de chat.
 
@@ -221,23 +250,38 @@ Dos filas dentro de la misma caja:
 264px, borde izquierdo, scroll propio. Secciones en orden fijo:
 | Sección | Contenido |
 |---|---|
-| Proyecto | Nombre, ruta, estado |
-| Archivos cambiados | Tarjetas con archivo y `+n −n`; clic abre el diff |
-| MCP / Herramientas | Lista con punto; habilitado en `--accent-strong` |
-| Subagentes | Ejecuciones: agente, estado, duración |
+| Proyecto | Nombre, ruta, estado y acciones de icono para abrir la carpeta o gestionar |
+| Archivos cambiados | Cambios del chat actual agrupados por archivo, con `+n −n` y **Deshacer** por archivo; clic abre el diff |
+| MCP | Listado simple de servidores: punto verde si está conectado, rojo si no |
+| Subagentes | Ejecuciones: agente, estado, duración; clic abre el detalle |
 
-Los títulos van en 13px mayúsculas. Cada sección vacía muestra un texto corto en español, nunca un
-hueco. Agregar una sección = agregar una entrada a la lista, sin tocar el layout. Las tarjetas de
-archivo usan radio 4px.
+Los títulos van en 13px mayúsculas. Cada sección es un acordeón: clic en el título la expande o
+colapsa (▶ / ▼). Por defecto **Proyecto** y **Archivos cambiados** están abiertos, y **MCP** y
+**Subagentes** cerrados. Las cabeceras muestran el conteo cuando aplica y, si hay subagentes en curso,
+un cuadro animado. Cada sección vacía muestra un texto corto en español, nunca un hueco. Agregar una sección =
+agregar una entrada a la lista, sin tocar el layout. Las tarjetas de archivo usan radio 4px. Las listas
+de **Archivos cambiados**, **MCP** y **Subagentes** tienen altura máxima de 208px (`max-h-52`) con
+scroll propio, para que el panel no cambie de tamaño. **Archivos cambiados** solo lista los cambios del
+chat abierto y solo documentos: las carpetas creadas o eliminadas no aparecen; sin chat no muestra
+ninguno. Sus acciones de icono (retroceder y gancho) deshacen o
+mantienen todo el chat: deshacer restaura los archivos y limpia la lista; mantener la vacía y deja los
+cambios como base de una sesión nueva. Cada sección lleva un icono muted antes del título y sus
+acciones son botones de icono de 26px, con `aria-label` y tooltip en español.
 
-### 5.6 Tarjeta de aprobación de comando
+### 5.6 Tarjeta de aprobación
 
 **No es un modal.** Se dibuja encima del composer, mismo ancho, sin backdrop, sin bloquear la
 pantalla. Fondo `--surface-raised`, borde `--line`, radio 6px.
 
-- Comando en mono, con salto de línea y seleccionable.
-- Directorio de trabajo en mono 11px `--muted`.
-- Nota: la aprobación aplica solo a ese comando exacto.
+- Para comandos: comando en mono, con salto de línea y seleccionable; directorio de trabajo en mono
+  11px `--muted`; nota de que la aprobación aplica solo a ese comando exacto.
+- Para eliminar archivos: muestra la ruta seleccionable.
+- Para cambios de agentes: indica si se crea, actualiza o elimina y muestra el agente afectado.
+  Para crear o actualizar, un botón **Detalles** abre el formulario de configuración del agente
+  (`AgentConfigForm`) editable: nombre, descripción, especialidad, prompt, permisos por herramienta y
+  estado; por defecto la tarjeta se mantiene compacta. En una actualización se carga el agente actual
+  y se superponen los cambios propuestos. La aprobación envía la configuración editada; denegar no
+  envía configuración. Para eliminar solo se muestra el nombre, sin formulario.
 - **Aprobar** primario menta; **Denegar** fantasma con hover `--danger`.
 - Al resolver desaparece y un toast confirma el resultado.
 
@@ -256,32 +300,105 @@ Secciones actuales:
 | Sección | Configurables |
 |---|---|
 | General | Tema (oscuro, fijo), idioma (español, fijo) |
-| Agentes | Crear y administrar agentes |
-| Modelos y proveedores | Ollama local, proveedores cloud, credenciales (se guardan en el backend) |
+| Workspaces | Abrir en un chat nuevo, reconexión, apertura en el explorador y eliminación del registro; el alta se hace desde el selector de proyecto de la cabecera |
+| Agentes | Listado de subagentes, edición de su prompt y permisos, y alta desde una descripción con propuesta editable |
+| Modelos y proveedores | Acordeones para OpenCode Zen y NVIDIA; los conectados listan sus modelos y los pendientes solicitan API key |
 | MCP | Servidores MCP: listado, estado de conexión y alta, edición y eliminación |
 
 La selección de modelo por conversación está en el composer, no en Configuración.
 
+En **Modelos y proveedores**, cada proveedor se presenta como un acordeón. Al abrir uno conectado
+se muestra su lista de modelos; al abrir uno pendiente se solicita únicamente su API key. El backend
+determina la URL del proveedor y conserva la credencial cifrada.
+
 ### 5.7.1 Pestaña MCP
 
-La implementación actual lista las definiciones y su estado habilitado/deshabilitado. Los estados de
-conexión (`connected`, `connecting`, `error`) y el número de herramientas quedan pendientes de SZ-24.
+La lista muestra el estado real de cada servidor (`connected`, `connecting`, `disabled`, `error`) y,
+cuando está conectado, cuántas herramientas expone. Un servidor en `error` muestra el motivo en una
+línea bajo su nombre.
 
-- Cada fila: nombre, tipo (`local` o `remote`), estado habilitado/deshabilitado y acciones.
-- Alta y edición mediante una definición JSON validada por el backend. Las variables de entorno y
-  cabeceras sensibles se referencian como `{env:NOMBRE}`, nunca con el valor.
-- **Probar conexión** y consultar herramientas quedan pendientes de SZ-24.
-- **Eliminar** el servidor; para activarlo o desactivarlo se edita `disabled` en la definición.
+- Cada fila: punto de estado, nombre, tipo (`local` o `remote`), estado de conexión, número de
+  herramientas y el motivo cuando hay error.
+- Una sola acción primaria, **Conectar**, abre el alta. El detalle del servidor seleccionado muestra
+  sus herramientas, los nombres de las cabeceras configuradas en un remoto y las acciones de icono
+  **Editar** y **Eliminar**; el borrado se confirma en línea.
+- Formulario: dos pestañas, **Estándar** y **Avanzado**. Al guardar se usa la pestaña activa y
+  cambiar de pestaña no pierde lo escrito en la otra. El nombre y las acciones quedan siempre
+  visibles; al editar, el nombre no cambia.
+- **Estándar**: tipo **Local (stdio)** o **Remoto (HTTP)**; local pide **Comando** (se separa por
+  espacios) y directorio de trabajo opcional; remoto pide **URL** y una lista de cabeceras con
+  nombre y valor, un botón **+** (`aria-label` «Añadir cabecera») para agregar filas y un icono para
+  quitar cada una. Las filas con ambos campos vacíos se ignoran; una fila a medias, un nombre vacío
+  o duplicado (sin distinguir mayúsculas) muestra un error en español.
+- El valor de la cabecera es el valor **real** (por ejemplo, `Bearer sk-...`). El archivo
+  `config.json` es local y está en `.gitignore`, así que los secretos se guardan directamente ahí.
+  Para compatibilidad, también se admiten referencias `{env:NOMBRE}`.
+- **Avanzado**: un área de texto con la definición completa en JSON (`type`, `command`/`url`, `cwd`,
+  `environment`/`headers`, `disabled`, `timeout`; nunca `status`, `error` ni `tools`). Al entrar
+  desde Estándar con el texto vacío se rellena con los campos estándar si son válidos; un texto
+  existente no se sobrescribe. Ayuda: «El JSON contiene la definición completa del servidor. Al
+  guardar se usa la pestaña activa.»
+- **Conectar**, junto a Guardar y Cancelar, valida la pestaña activa y prueba la conexión sin
+  guardar. El resultado aparece en línea (`role="status"`): «Conectando…», «Conexión correcta: N
+  herramienta(s)» o el error del backend en color de peligro. No usa modal.
+- El estado se actualiza al abrir la pestaña y después de cada alta, edición o eliminación.
+- Para activar o desactivar un servidor se edita `disabled` en **Avanzado**.
 - Las acciones se ejecutan contra la API del backend; la interfaz nunca edita el archivo de
   configuración. El formato de MCP está en [`backend/docs/mcp.md`](../../backend/docs/mcp.md).
-- Un servidor en `error` muestra el motivo en una línea bajo su nombre.
+
+### 5.7.2 Pestaña Agentes
+
+La sección **Agentes** administra los subagentes (`agent_type` = `specialized`). Los agentes
+principales no se editan aquí.
+
+- **Listado:** una fila por subagente con nombre, especialidad y descripción; a la derecha, estado
+  habilitado/deshabilitado. Al hacer clic en una fila se abre el editor.
+- **Crear agente:** primero se pide una descripción en español. **Generar propuesta** usa el modelo
+  elegido en el chat (o el primero disponible) y devuelve una configuración que aún no se guarda.
+  Después se muestra el mismo formulario, editable, y **Crear agente** la persiste. **Volver** regresa
+  al listado sin guardar.
+- **Editor:** carga el agente con su prompt y permite guardar cambios. El formulario compartido
+  (`AgentConfigForm`) incluye nombre, descripción, especialidad, prompt en un área mono alta y
+  permisos presentados como acciones en lenguaje natural (**Leer archivos**, **Ejecutar comandos**),
+  nunca como identificadores internos de herramienta.
+- El prompt indica que el system prompt se guarda en inglés; la propuesta escribe nombre, descripción
+  y especialidad en español y tampoco menciona identificadores de herramientas. Los presets de
+  permisos son **Solo lectura**, **Lectura y escritura** y **Escritura + comandos**; cuando la
+  selección no coincide con ninguno se muestra **Personalizado**.
+- Solo se listan las acciones disponibles para subagentes (`available_to_subagents`). Las que
+  requieren aprobación se marcan con una nota.
+- **¿Puede usar MCP?:** bajo los permisos, una única casilla. Marcada, el agente usa todos los
+  servidores MCP conectados; sin marcar, no recibe ninguna herramienta MCP.
+- Estados de carga, error y vacío en español. El listado se actualiza al volver de una edición o alta.
 
 `Esc` cierra y el foco vuelve al elemento que lo abrió.
 
 ### 5.8 Modal de diff
 
-480px de ancho, radio 10px: nombre del archivo en cabecera y diff unificado en mono 10.5px. `+` en
-`--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`, cabeceras `--diff-head`.
+480px de ancho, altura fija de 460px con scroll interno, radio 10px: nombre del archivo en cabecera y
+diff unificado en mono 10.5px. `+` en `--diff-add`, `-` en `--diff-del`, contexto `--diff-ctx`,
+cabeceras `--diff-head`. La cabecera incluye un botón de icono (retroceder) para restaurar el archivo a
+su estado previo a los cambios del chat.
+
+### 5.8.1 Modal de subagente
+
+560px de ancho y altura fija de 520px, con scroll propio en el cuerpo. Cabecera con agente y estado.
+El cuerpo se ve como el chat: un acordeón **Tarea** y un bloque **Pensando** con el razonamiento y,
+intercaladas en el orden real, las llamadas a herramientas. Cada herramienta es una tarjeta más oscura
+con icono, nombre, estado y un cuadrado animado mientras se ejecuta; al hacer clic en el nombre se
+despliega debajo un panel pequeño con argumentos y resultado, sin tapar el razonamiento. Fuera del
+bloque de pensamiento se muestra la respuesta en Markdown (o el error en texto plano). **Tarea** y
+**Pensando** abren por defecto. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el
+cuadro animado. El cuerpo sigue el contenido nuevo solo si el usuario está al fondo, igual que el chat.
+`Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
+
+### 5.8.2 Modal de documentos
+
+`<dialog>` nativo de hasta 680px de ancho y 80vh de alto, radio 10px, cabecera fija y lista con
+scroll propio. Muestra miniatura para imágenes y icono por extensión (PDF, Word, hoja, código o
+archivo genérico) para el resto, con nombre, tamaño y fecha. Cada fila permite adjuntar a un chat
+o a un chat nuevo (selector en línea con scroll que incluye **Nuevo chat**), eliminar con
+confirmación y, en la cabecera, **Eliminar todos**. Los estados y errores se muestran en español; no hay errores crudos.
 
 ### 5.9 Toasts, menú y avisos
 
@@ -316,7 +433,7 @@ los tokens de advertencia, nunca rojo.
 │                │ ┌───────────────────────────────────────┐ │                 │
 │                │ │ Escribe tu mensaje…                   │ │                 │
 │                │ ├───────────────────────────────────────┤ │                 │
-│ ⚙ Configuración│ │ Luna-Latest ▼            23k (8%) [➤] │ │                 │
+│ ⚙ Configuración│ │ Luna-Latest ▼ │ Plan ▼  23k (8%) [➤] │ │                 │
 │                │ └───────────────────────────────────────┘ │                 │
 └────────────────┴───────────────────────────────────────────┴─────────────────┘
 ```
@@ -420,8 +537,5 @@ lugar de las palabras.
 
 ## 10. Pendientes
 
-- Conectar el historial, el selector de proyecto, el selector de modelos y la administración de
-  agentes con sus APIs en SZ-15, SZ-18 y SZ-19.
-- Endpoints del backend para alimentar el panel: workspace, cambios de archivo, MCP, ejecuciones.
 - Campos exactos de **Modelos y proveedores** y **MCP**.
 - Definir si el panel de contexto recuerda su estado entre sesiones.

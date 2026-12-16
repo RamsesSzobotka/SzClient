@@ -12,7 +12,6 @@ from models.CommandModel import (
     CommandRunResponse,
 )
 
-
 router = APIRouter(tags=["commands"])
 
 

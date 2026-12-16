@@ -8,7 +8,6 @@ from core.db.models import User
 from core.security.auth import SESSION_COOKIE_NAME, get_current_user
 from models.UserModel import UserLogin, UserRegistration, UserResponse
 
-
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
 

@@ -11,7 +11,6 @@ from core.security.auth import (
     verify_password,
 )
 
-
 # Hash ficticio para que un usuario inexistente cueste lo mismo que una contraseña incorrecta.
 _DUMMY_PASSWORD_HASH = hash_password("szclient-dummy-password")
 

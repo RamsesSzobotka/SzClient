@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 # El .env se carga una sola vez en os.environ; Settings y public_config leen de ahí.
@@ -24,6 +23,8 @@ class Settings(BaseSettings):
     sqlite_path: Path = Path("./core/db/storage/szclient.db")
     chroma_dir: Path = Path("./core/db/storage/chroma")
     ollama_base_url: str = "http://127.0.0.1:11434"
+    opencode_zen_base_url: str = "https://opencode.ai/zen/v1"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     ollama_timeout: int = Field(default=120, ge=1)
     cloud_provider_timeout: int = Field(default=120, ge=1)
     startup_tasks_enabled: bool = True
@@ -31,6 +32,9 @@ class Settings(BaseSettings):
     session_max_age_seconds: int = Field(default=604800, ge=60)
     provider_encryption_key: SecretStr | None = None
     agents_prompts_dir: Path = Path("./core/config/agents")
+    approval_timeout_seconds: int = Field(default=300, ge=1)
+    # Presupuesto en caracteres del historial enviado al proveedor (~4 chars/token).
+    history_max_chars: int = Field(default=48000, ge=1000)
 
     @property
     def parsed_cors_origins(self) -> list[str]:

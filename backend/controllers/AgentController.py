@@ -195,6 +195,6 @@ def decide_agent_authorization(
         request = AgentService.decide_agent_authorization(
             db, user, authorization_id, payload
         )
-    except (AgentNotFoundError, AgentConflictError) as error:
+    except (AgentNotFoundError, AgentConflictError, AgentValidationError) as error:
         _raise_agent_error(error)
     return AgentAuthorizationResponse.model_validate(request)

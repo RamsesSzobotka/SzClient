@@ -8,8 +8,15 @@ from core.security.encryption import encrypt_provider_api_key
 from providers.base import ProviderModel
 from providers.registry import build_provider_registry
 
-
 SHARED_OLLAMA_ID = "ollama"
+SUPPORTED_CLOUD_PROVIDERS = {
+    "opencode_zen": {
+        "name": "OpenCode Zen",
+    },
+    "nvidia": {
+        "name": "NVIDIA",
+    },
+}
 
 
 class ProviderNotFoundError(Exception):
@@ -91,22 +98,23 @@ def _commit(db: Session) -> None:
 def create_provider(
     db: Session,
     user_id: int,
-    name: str,
     provider_type: str,
-    base_url: str,
     api_key: str,
 ) -> Provider:
-    if not name.strip():
-        raise ProviderValidationError("El nombre del proveedor no puede estar vacío.")
-    if provider_type == "ollama":
-        raise ProviderSharedError(
-            "Ollama local es un proveedor compartido y no se puede crear."
-        )
+    configuration = SUPPORTED_CLOUD_PROVIDERS.get(provider_type)
+    if configuration is None:
+        raise ProviderValidationError("El proveedor solicitado no está permitido.")
     if not api_key:
         raise ProviderValidationError("La API key es obligatoria.")
+    settings = get_settings()
+    base_url = (
+        settings.opencode_zen_base_url
+        if provider_type == "opencode_zen"
+        else settings.nvidia_base_url
+    )
     provider = Provider(
         owner_user_id=user_id,
-        name=name.strip(),
+        name=configuration["name"],
         provider_type=provider_type,
         base_url=base_url,
         api_key_encrypted=encrypt_provider_api_key(api_key),

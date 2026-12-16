@@ -46,7 +46,8 @@ cuando el esquema se migra por fuera. Los timeouts de proveedores se ajustan con
 `CLOUD_PROVIDER_TIMEOUT` (segundos).
 
 Variables de entorno: copiar `.env.example` a `.env` y ajustar los valores. `.env` no se versiona.
-La configuración pública está en `core/config/config.json`; los secretos se mantienen fuera de ese
+La configuración pública está en `core/config/config.json` (local, fuera de git; si no existe se crea
+automáticamente con el esqueleto por defecto al arrancar); los secretos se mantienen fuera de ese
 archivo y se pueden referenciar con `{env:NOMBRE}`. Al iniciar la aplicación se crean los
 directorios de datos, SQLite y Chroma configurados por variables de entorno.
 
@@ -115,12 +116,13 @@ no se mantiene una tabla separada de ejecuciones de comandos.
 `GET /models` consulta Ollama y los proveedores cloud habilitados del usuario autenticado. Cada
 proveedor guarda la URL y la API key cifrada en la tabla `providers`; `.env` solo contiene la clave
 maestra `PROVIDER_ENCRYPTION_KEY`, no las API keys. La respuesta identifica cada modelo con su
-proveedor y tipo (`local` o `cloud`), y nunca incluye credenciales.
+proveedor y tipo (`local` o `cloud`), incluye `context_length` y `num_ctx` cuando el proveedor puede
+determinarlos y nunca incluye credenciales.
 
 | Método y ruta | Cuerpo | Respuesta |
 |---|---|---|
 | `GET /providers` | — | 200 con la lista; incluye Ollama local como compartido |
-| `POST /providers` | `{name, provider_type?, base_url, api_key}` | 201 con el proveedor creado |
+| `POST /providers` | `{provider_type, api_key}` | 201 con OpenCode Zen o NVIDIA conectado |
 | `PATCH /providers/{id}` | `{name?, base_url?, api_key?, enabled?}` | 200 con el proveedor actualizado |
 | `DELETE /providers/{id}` | — | 204 |
 
@@ -136,9 +138,10 @@ y nunca se devuelve. `ready` indica configuración completa, no conectividad ver
 | 409 | Ya existe un proveedor con ese nombre |
 | 422 | Validación: `provider_type` inválido u `ollama`, URL sin `http(s)://`, nombre o API key vacíos |
 
-`POST /providers` crea proveedores cloud por usuario (`provider_type` por defecto
-`openai_compatible`). Ollama local es compartido y de solo lectura, y `PATCH` no cambia el tipo de
-proveedor.
+`POST /providers` solo acepta `provider_type="opencode_zen"` o `"nvidia"`. El backend asigna el
+nombre y la URL oficial de cada proveedor (`https://opencode.ai/zen/v1` y
+`https://integrate.api.nvidia.com/v1`), cifra la API key y no acepta URLs personalizadas durante
+el alta. Ollama local es compartido y de solo lectura; `PATCH` no cambia el tipo de proveedor.
 
 Los proveedores cloud con configuración incompleta o credenciales ilegibles se omiten de `/models` y
 del chat; el stream lo informa con el evento `aviso` sin cortarlo.
@@ -167,6 +170,7 @@ Ollama local no requiere API key.
 ## Estado
 
 Backend operativo: autenticación, workspaces y rutas seguras, proveedores Ollama y cloud, chats con
-historial, streaming SSE, herramientas de archivos y orquestación Plan/Build. La definición, la
-persistencia y el CRUD de servidores MCP están implementados; faltan la conexión MCP real (SZ-24) y
-RAG (SZ-13) en [`docs/issues.md`](../docs/issues.md).
+historial y adjuntos, streaming SSE, herramientas de archivos con diffs, comandos y operaciones de
+agentes con aprobación humana, orquestación Plan/Build, conexión MCP real y RAG con ChromaDB.
+Cubierto con 193 tests (pytest), ruff y pyright en CI. Estado por issue en
+[`docs/issues.md`](../docs/issues.md).

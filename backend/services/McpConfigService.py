@@ -1,16 +1,15 @@
-from copy import deepcopy
-from hashlib import sha256
 import json
 import os
+from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
-import re
 from tempfile import NamedTemporaryFile
 from threading import RLock
 from typing import Any
 
 from pydantic import ValidationError
 
-from core.config.public_config import CONFIG_PATH
+from core.config.public_config import CONFIG_PATH, ensure_config_file
 from models.McpModel import (
     McpLocalServer,
     McpRemoteServer,
@@ -18,12 +17,6 @@ from models.McpModel import (
     parse_mcp_server,
     validate_server_name,
 )
-
-
-_SENSITIVE_NAME = re.compile(
-    r"(api[_-]?key|auth|credential|password|secret|token)", re.IGNORECASE
-)
-_ENV_REFERENCE = re.compile(r"\{env:[A-Za-z_][A-Za-z0-9_]*\}")
 
 
 class McpConfigError(Exception):
@@ -67,8 +60,7 @@ def _validate_mcp_section(value: Any) -> dict[str, Any]:
     for name, server in servers.items():
         try:
             validate_server_name(name)
-            parsed = parse_mcp_server(server)
-            _validate_secret_references(parsed)
+            parse_mcp_server(server)
         except ValueError as error:
             raise McpConfigValidationError(
                 f"El servidor MCP «{name}» no es válido: {error}"
@@ -87,22 +79,17 @@ def _validate_configuration(value: Any) -> dict[str, Any]:
     return config
 
 
-def _validate_secret_references(
-    server: McpLocalServer | McpRemoteServer,
-) -> None:
-    values = server.environment if isinstance(server, McpLocalServer) else server.headers
-    for key, value in values.items():
-        if _SENSITIVE_NAME.search(key) and not _ENV_REFERENCE.search(value):
-            raise McpConfigValidationError(
-                f"El campo «{key}» debe usar una referencia {{env:NOMBRE}}."
-            )
-
-
 class McpConfigStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._lock = RLock()
         self._snapshot: tuple[str, int | None, dict[str, Any]] | None = None
+
+    def get_timeouts(self) -> dict[str, int]:
+        with self._lock:
+            config = self._load_locked()
+            timeout = config["mcp"].get("timeout") or {}
+            return {key: value for key, value in timeout.items() if value is not None}
 
     def list_servers(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -121,7 +108,6 @@ class McpConfigStore:
             if name in servers:
                 raise McpConfigConflictError("Ya existe un servidor con ese nombre.")
             server_data = server.model_dump(mode="json", exclude_none=True)
-            _validate_secret_references(server)
             servers[name] = server_data
             self._write_locked(config)
             return {"name": name, "server": deepcopy(server_data)}
@@ -135,7 +121,6 @@ class McpConfigStore:
             if name not in servers:
                 raise McpConfigNotFoundError("No se encontró el servidor MCP.")
             server_data = server.model_dump(mode="json", exclude_none=True)
-            _validate_secret_references(server)
             servers[name] = server_data
             self._write_locked(config)
             return {"name": name, "server": deepcopy(server_data)}
@@ -151,11 +136,9 @@ class McpConfigStore:
 
     def _load_locked(self) -> dict[str, Any]:
         try:
+            ensure_config_file(self.path)
             raw = self.path.read_bytes()
             modified_ns = self.path.stat().st_mtime_ns
-        except FileNotFoundError:
-            raw = b'{"mcp":{"servers":{}}}'
-            modified_ns = None
         except OSError as error:
             raise McpConfigIOError("No se pudo leer la configuración MCP.") from error
 
@@ -210,6 +193,10 @@ mcp_config_store = McpConfigStore(CONFIG_PATH)
 
 def list_mcp_servers() -> list[dict[str, Any]]:
     return mcp_config_store.list_servers()
+
+
+def get_mcp_timeouts() -> dict[str, int]:
+    return mcp_config_store.get_timeouts()
 
 
 def create_mcp_server(

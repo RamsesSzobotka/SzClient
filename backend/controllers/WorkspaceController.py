@@ -15,12 +15,14 @@ from services.WorkspaceService import (
     WorkspaceFileNotFoundError,
     WorkspaceNotFoundError,
     WorkspacePathError,
+    browse_directories,
     create_workspace,
     create_workspace_directory,
     delete_workspace,
     delete_workspace_file,
     edit_workspace_file,
     get_active_workspace,
+    keep_workspace_changes,
     list_workspace_changes,
     list_workspace_files,
     list_workspace_tree,
@@ -28,6 +30,9 @@ from services.WorkspaceService import (
     open_workspace,
     read_workspace_file,
     reconnect_workspace,
+    reveal_workspace,
+    revert_workspace_change,
+    revert_workspace_chat_changes,
     search_workspace_files,
     select_active_workspace,
     workspace_is_available,
@@ -82,9 +87,23 @@ def get_workspaces(db: Session) -> list[WorkspaceResponse]:
 
 
 def add_workspace(
-    db: Session, name: str, path: str, description: str | None
+    db: Session,
+    name: str,
+    path: str,
+    description: str | None,
+    create_missing: bool = False,
 ) -> WorkspaceResponse:
-    return _serialize_workspace(create_workspace(db, name, path, description))
+    return _serialize_workspace(
+        create_workspace(db, name, path, description, create_missing)
+    )
+
+
+def browse(path: str | None) -> dict[str, object]:
+    return browse_directories(path)
+
+
+def reveal(db: Session, workspace_id: str) -> None:
+    reveal_workspace(db, workspace_id)
 
 
 def get_active(db: Session) -> WorkspaceResponse | None:
@@ -169,9 +188,27 @@ def search_files(
 
 
 def get_changes(
-    db: Session, workspace_id: str, limit: int
+    db: Session,
+    workspace_id: str,
+    limit: int,
+    chat_id: str | None = None,
 ) -> list[WorkspaceChangeResponse]:
     return [
         WorkspaceChangeResponse.model_validate(change)
-        for change in list_workspace_changes(db, workspace_id, limit)
+        for change in list_workspace_changes(db, workspace_id, limit, chat_id)
     ]
+
+
+def revert_changes(
+    db: Session,
+    workspace_id: str,
+    chat_id: str,
+    relative_path: str | None = None,
+) -> int:
+    if relative_path:
+        return revert_workspace_change(db, workspace_id, chat_id, relative_path)
+    return revert_workspace_chat_changes(db, workspace_id, chat_id)
+
+
+def keep_changes(db: Session, workspace_id: str, chat_id: str) -> int:
+    return keep_workspace_changes(db, workspace_id, chat_id)

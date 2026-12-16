@@ -1,18 +1,21 @@
+import os
 from collections.abc import Generator
 from pathlib import Path
-import os
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 # Los tests crean su propio esquema: no ejecutar migraciones ni barridos al arrancar.
 os.environ.setdefault("STARTUP_TASKS_ENABLED", "false")
+# Clave de cifrado propia de la suite: no depender del .env del desarrollador.
+# load_dotenv() no sobrescribe variables ya presentes, así que esta gana.
+os.environ["PROVIDER_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
 
-from Main import app
 from core.db.base import Base
 from core.db.database import create_sqlite_engine, get_db
-from core.db import models as _models
+from Main import app
 
 
 @pytest.fixture
@@ -34,3 +37,11 @@ def client(tmp_path: Path) -> Generator[TestClient, None, None]:
         app.dependency_overrides.clear()
         del app.state.testing_session
         engine.dispose()
+
+
+@pytest.fixture
+def clean_new_env() -> Generator[None, None, None]:
+    existing = set(os.environ)
+    yield
+    for name in set(os.environ) - existing:
+        os.environ.pop(name, None)

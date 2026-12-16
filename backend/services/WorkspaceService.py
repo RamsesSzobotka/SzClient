@@ -1,6 +1,8 @@
 import difflib
 import fnmatch
 import os
+import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
@@ -11,12 +13,13 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from core.config.public_config import load_public_config
+from core.config.public_config import CONFIG_PATH, load_public_config
 from core.db.models import Workspace, WorkspaceChange, WorkspaceState, utc_now
-
 
 MAX_WORKSPACE_FILE_BYTES = 1_000_000
 MAX_SEARCH_RESULTS = 500
+
+_exclusions_cache: tuple[int, dict[str, set[str]]] | None = None
 
 
 class WorkspaceNotFoundError(Exception):
@@ -52,8 +55,13 @@ class UnsafeWorkspacePathError(WorkspacePathError):
 
 
 def _file_exclusions() -> dict[str, set[str]]:
+    global _exclusions_cache
+    modified_ns = CONFIG_PATH.stat().st_mtime_ns
+    if _exclusions_cache is not None and _exclusions_cache[0] == modified_ns:
+        return _exclusions_cache[1]
+
     indexing = load_public_config().get("indexing", {})
-    return {
+    exclusions = {
         "directories": {
             directory.casefold()
             for directory in indexing.get("exclude_directories", [])
@@ -63,6 +71,8 @@ def _file_exclusions() -> dict[str, set[str]]:
         },
         "patterns": set(indexing.get("exclude_patterns", [])),
     }
+    _exclusions_cache = (modified_ns, exclusions)
+    return exclusions
 
 
 def _is_excluded(relative_path: str, exclusions: dict[str, set[str]]) -> bool:
@@ -170,6 +180,7 @@ def _add_change(
     action: str,
     diff: str | None,
     chat_id: str | None = None,
+    before_content: str | None = None,
 ) -> WorkspaceChange:
     change = WorkspaceChange(
         workspace_id=workspace_id,
@@ -177,6 +188,7 @@ def _add_change(
         path=path,
         action=action,
         diff=diff,
+        before_content=before_content,
     )
     db.add(change)
     try:
@@ -263,9 +275,61 @@ def list_workspaces(db: Session) -> list[Workspace]:
     return list(db.scalars(select(Workspace).order_by(Workspace.name, Workspace.id)))
 
 
+def _browse_roots() -> list[dict[str, str]]:
+    if os.name == "nt":
+        try:
+            return [{"name": drive, "path": drive} for drive in os.listdrives()]
+        except OSError:
+            return []
+    root = Path("/")
+    return [{"name": str(root), "path": str(root)}]
+
+
+def browse_directories(path: str | None) -> dict[str, object]:
+    if path and path.strip():
+        try:
+            target = Path(path).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError, ValueError) as error:
+            raise WorkspacePathError(
+                "La carpeta no existe o no es accesible."
+            ) from error
+        if not target.is_dir():
+            raise WorkspacePathError("La ruta debe ser una carpeta.")
+    else:
+        target = Path.home().resolve()
+
+    try:
+        children = sorted(target.iterdir(), key=lambda child: child.name.casefold())
+        directories = [
+            {"name": child.name, "path": str(child)}
+            for child in children
+            if child.is_dir()
+        ]
+    except OSError as error:
+        raise WorkspacePathError("No se pudo leer la carpeta.") from error
+
+    return {
+        "path": str(target),
+        "parent": None if target.parent == target else str(target.parent),
+        "roots": _browse_roots(),
+        "directories": directories,
+    }
+
+
 def create_workspace(
-    db: Session, name: str, path: str, description: str | None
+    db: Session,
+    name: str,
+    path: str,
+    description: str | None,
+    create_missing: bool = False,
 ) -> Workspace:
+    if create_missing and not Path(path).expanduser().exists():
+        try:
+            Path(path).expanduser().mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise WorkspacePathError(
+                "No se pudo crear la carpeta del workspace."
+            ) from error
     resolved_path = _existing_directory(path)
     workspace = Workspace(
         name=name.strip(),
@@ -333,6 +397,25 @@ def open_workspace(db: Session, workspace_id: str) -> Workspace:
     db.commit()
     db.refresh(workspace)
     return workspace
+
+
+def reveal_workspace(db: Session, workspace_id: str) -> None:
+    workspace = get_workspace(db, workspace_id)
+    resolve_workspace_path(workspace.path)
+    if sys.platform == "win32":
+        command = ["explorer", workspace.path]
+    elif sys.platform == "darwin":
+        command = ["open", workspace.path]
+    else:
+        command = ["xdg-open", workspace.path]
+    try:
+        subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    except OSError as error:
+        raise WorkspacePathError(
+            "No se pudo abrir la carpeta en el explorador."
+        ) from error
 
 
 def reconnect_workspace(db: Session, workspace_id: str, path: str) -> Workspace:
@@ -459,7 +542,13 @@ def _write_workspace_content(
     old_content = _read_text_file(path) if existed else ""
     diff = _unified_diff(relative_path, old_content, content)
     change = _add_change(
-        db, workspace.id, relative_path, action, diff, chat_id=chat_id
+        db,
+        workspace.id,
+        relative_path,
+        action,
+        diff,
+        chat_id=chat_id,
+        before_content=old_content if existed else None,
     )
     try:
         _atomic_write(path, content)
@@ -536,7 +625,13 @@ def delete_workspace_file(
     original = _read_text_file(path)
     diff = _unified_diff(normalized_path, original, "")
     change = _add_change(
-        db, workspace.id, normalized_path, "delete", diff, chat_id=chat_id
+        db,
+        workspace.id,
+        normalized_path,
+        "delete",
+        diff,
+        chat_id=chat_id,
+        before_content=original,
     )
     try:
         path.unlink()
@@ -666,13 +761,113 @@ def search_workspace_files(
 
 
 def list_workspace_changes(
-    db: Session, workspace_id: str, limit: int
+    db: Session,
+    workspace_id: str,
+    limit: int,
+    chat_id: str | None = None,
 ) -> list[WorkspaceChange]:
     get_workspace(db, workspace_id)
-    statement = (
-        select(WorkspaceChange)
-        .where(WorkspaceChange.workspace_id == workspace_id)
-        .order_by(WorkspaceChange.created_at.desc(), WorkspaceChange.id.desc())
-        .limit(limit)
+    statement = select(WorkspaceChange).where(
+        WorkspaceChange.workspace_id == workspace_id,
+        WorkspaceChange.kept.is_(False),
+    )
+    if chat_id is not None:
+        statement = statement.where(WorkspaceChange.chat_id == chat_id)
+    statement = statement.order_by(
+        WorkspaceChange.created_at.desc(), WorkspaceChange.id.desc()
+    ).limit(limit)
+    return list(db.scalars(statement))
+
+
+def _revert_change_content(
+    workspace: Workspace, change: WorkspaceChange
+) -> None:
+    target, _ = _resolve_file_target(workspace, change.path, _file_exclusions())
+    if change.before_content is None:
+        if target.is_dir():
+            try:
+                target.rmdir()
+            except OSError as error:
+                raise WorkspaceFileError(
+                    "No se pudo deshacer el cambio: la carpeta no está vacía."
+                ) from error
+        elif target.exists():
+            try:
+                target.unlink()
+            except OSError as error:
+                raise WorkspaceFileError(
+                    "No se pudo deshacer el cambio del archivo."
+                ) from error
+        return
+    if target.exists() and not target.is_file():
+        raise WorkspaceFileError("La ruta de destino no es un archivo.")
+    if not target.parent.is_dir():
+        raise WorkspacePathError("La carpeta de destino no existe.")
+    _atomic_write(target, change.before_content)
+
+
+def _changes_for_chat(
+    db: Session, workspace_id: str, chat_id: str, path: str | None = None
+) -> list[WorkspaceChange]:
+    statement = select(WorkspaceChange).where(
+        WorkspaceChange.workspace_id == workspace_id,
+        WorkspaceChange.chat_id == chat_id,
+        WorkspaceChange.kept.is_(False),
+    )
+    if path is not None:
+        statement = statement.where(WorkspaceChange.path == path)
+    statement = statement.order_by(
+        WorkspaceChange.created_at.asc(), WorkspaceChange.id.asc()
     )
     return list(db.scalars(statement))
+
+
+def revert_workspace_change(
+    db: Session, workspace_id: str, chat_id: str, relative_path: str
+) -> int:
+    workspace = get_workspace(db, workspace_id)
+    _, normalized_path = _resolve_file_target(
+        workspace, relative_path, _file_exclusions()
+    )
+    changes = _changes_for_chat(db, workspace_id, chat_id, normalized_path)
+    if not changes:
+        raise WorkspaceFileNotFoundError(
+            "No hay cambios para deshacer en ese archivo."
+        )
+    _revert_change_content(workspace, changes[0])
+    for change in changes:
+        db.delete(change)
+    db.commit()
+    return len(changes)
+
+
+def revert_workspace_chat_changes(
+    db: Session, workspace_id: str, chat_id: str
+) -> int:
+    workspace = get_workspace(db, workspace_id)
+    changes = _changes_for_chat(db, workspace_id, chat_id)
+    if not changes:
+        raise WorkspaceFileNotFoundError(
+            "No hay cambios para deshacer en esta conversación."
+        )
+
+    earliest: dict[str, WorkspaceChange] = {}
+    for change in changes:
+        earliest.setdefault(change.path, change)
+    # Files inside a created folder go first so the folder can be removed empty.
+    for path in sorted(earliest, key=lambda value: value.count("/"), reverse=True):
+        _revert_change_content(workspace, earliest[path])
+
+    for change in changes:
+        db.delete(change)
+    db.commit()
+    return len(changes)
+
+
+def keep_workspace_changes(db: Session, workspace_id: str, chat_id: str) -> int:
+    get_workspace(db, workspace_id)
+    changes = _changes_for_chat(db, workspace_id, chat_id)
+    for change in changes:
+        change.kept = True
+    db.commit()
+    return len(changes)

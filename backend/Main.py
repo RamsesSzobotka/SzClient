@@ -10,15 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from core.config.settings import get_settings
 from core.db.database import SessionLocal
 from routes.AgentRoutes import router as agent_router
+from routes.AttachmentRoutes import router as attachment_router
 from routes.AuthRoutes import router as auth_router
 from routes.ChatRoutes import router as chat_router
 from routes.CommandRoutes import router as command_router
-from routes.ModelRoutes import router as model_router
 from routes.McpRoutes import router as mcp_router
+from routes.ModelRoutes import router as model_router
 from routes.ProviderRoutes import router as provider_router
 from routes.WorkspaceRoutes import router as workspace_router
 from services.ChatService import interrupt_stale_streaming_messages
-
+from services.McpClientService import mcp_manager
 
 BACKEND_ROOT = Path(__file__).resolve().parent
 logger = logging.getLogger("szclient.startup")
@@ -40,7 +41,11 @@ def _run_startup_tasks() -> None:
 async def lifespan(app: FastAPI):
     if settings.startup_tasks_enabled:
         _run_startup_tasks()
-    yield
+    await mcp_manager.start()
+    try:
+        yield
+    finally:
+        await mcp_manager.stop()
 
 
 app = FastAPI(title="SzClient API", version="0.1.0", lifespan=lifespan)
@@ -54,6 +59,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(agent_router)
+app.include_router(attachment_router)
 app.include_router(chat_router)
 app.include_router(command_router)
 app.include_router(model_router)

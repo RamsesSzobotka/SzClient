@@ -3,12 +3,15 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 import httpx
+
 from providers.base import (
     GenerationChunk,
     ModelProvider,
     ProviderError,
     ProviderMessage,
     ProviderModel,
+    error_detail_from_payload,
+    response_error_detail,
 )
 
 
@@ -66,7 +69,7 @@ class OllamaProvider(ModelProvider):
             if isinstance(model, dict) and isinstance(model.get("name"), str)
         ]
 
-    async def get_context_length(self, model: str) -> int | None:
+    async def get_model_context(self, model: str) -> tuple[int | None, int | None]:
         try:
             async with self._client() as client:
                 response = await client.post("/api/show", json={"model": model})
@@ -82,10 +85,26 @@ class OllamaProvider(ModelProvider):
         model_info: Any = payload.get("model_info") if isinstance(payload, dict) else None
         if not isinstance(model_info, dict):
             raise ProviderError("Ollama devolvió información de modelo inválida.")
+        context_length = None
         for key, value in model_info.items():
             if key.endswith(".context_length") and isinstance(value, int):
-                return value
-        return None
+                context_length = value
+                break
+
+        num_ctx = None
+        parameters = payload.get("parameters")
+        if isinstance(parameters, str):
+            for line in parameters.splitlines():
+                name, separator, value = line.strip().partition(" ")
+                if name == "num_ctx" and separator:
+                    try:
+                        num_ctx = int(value.strip())
+                    except ValueError as error:
+                        raise ProviderError(
+                            "Ollama devolvió un num_ctx inválido para el modelo."
+                        ) from error
+                    break
+        return context_length, num_ctx
 
     async def generate_stream(
         self,
@@ -111,10 +130,20 @@ class OllamaProvider(ModelProvider):
         if think is not None:
             payload["think"] = think
 
+        produced = False
         try:
             async with self._client() as client:
                 async with client.stream("POST", "/api/chat", json=payload) as response:
-                    response.raise_for_status()
+                    if response.status_code >= 400:
+                        await response.aread()
+                        detail = response_error_detail(response)
+                        message = (
+                            f"Ollama respondió con HTTP {response.status_code} "
+                            "al generar texto."
+                        )
+                        raise ProviderError(
+                            f"{message} Detalle: {detail}" if detail else message
+                        )
                     async for line in response.aiter_lines():
                         if not line:
                             continue
@@ -124,6 +153,15 @@ class OllamaProvider(ModelProvider):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.") from error
                         if not isinstance(event, dict):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.")
+                        # Ollama puede mandar un error en el medio del stream con HTTP 200.
+                        if event.get("error") is not None:
+                            detail = (
+                                error_detail_from_payload(event)
+                                or "error desconocido"
+                            )
+                            raise ProviderError(
+                                f"Ollama no pudo generar la respuesta: {detail}"
+                            )
                         message = event.get("message", {})
                         if not isinstance(message, dict):
                             raise ProviderError("Ollama devolvió un evento de streaming inválido.")
@@ -132,6 +170,7 @@ class OllamaProvider(ModelProvider):
                         if isinstance(thinking, str) and thinking:
                             yield GenerationChunk(kind="thinking", content=thinking)
                         if isinstance(content, str) and content:
+                            produced = True
                             yield GenerationChunk(kind="token", content=content)
                         calls = message.get("tool_calls", [])
                         if not isinstance(calls, list):
@@ -163,6 +202,7 @@ class OllamaProvider(ModelProvider):
                                     "Ollama devolvió llamadas de herramientas "
                                     "inválidas."
                                 )
+                            produced = True
                             yield GenerationChunk(
                                 kind="tool_call",
                                 content=(
@@ -197,9 +237,12 @@ class OllamaProvider(ModelProvider):
                                     prompt_tokens=prompt_tokens,
                                     completion_tokens=completion_tokens,
                                 )
-        except httpx.HTTPStatusError as error:
+            if not produced:
+                raise ProviderError("Ollama no devolvió ninguna respuesta.")
+        except httpx.TimeoutException as error:
             raise ProviderError(
-                f"Ollama respondió con HTTP {error.response.status_code} al generar texto."
+                f"Ollama tardó más de {self.timeout:g} s en responder. "
+                "Prueba de nuevo o elige otro modelo."
             ) from error
         except httpx.RequestError as error:
             raise ProviderError("No se pudo completar la generación en Ollama.") from error
@@ -232,6 +275,11 @@ def _serialize_message(message: ProviderMessage) -> dict[str, Any]:
         "role": message.role,
         "content": message.content,
     }
+    if message.images:
+        # Ollama espera el base64 sin el prefijo de la data URL.
+        serialized["images"] = [
+            image.partition(",")[2] for image in message.images
+        ]
     if message.name is not None:
         serialized["name"] = message.name
     if message.tool_call_id is not None:

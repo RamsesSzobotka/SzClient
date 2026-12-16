@@ -17,7 +17,7 @@ SzClient/
 │   ├── alembic.ini         # Configuración de Alembic (migraciones en core/db/migrations/)
 │   ├── pyproject.toml      # Dependencias y configuración de herramientas (uv)
 │   ├── tests/              # Tests del backend (pytest)
-│   ├── docs/               # Documentación exclusiva del backend (mcp.md)
+│   ├── docs/               # Documentación exclusiva del backend (mcp.md, agents.md)
 │   ├── models/             # Schemas Pydantic de entrada y salida de la API
 │   ├── providers/          # Proveedores externos (ver README en providers/)
 │   ├── core/               # Núcleo central del backend
@@ -56,11 +56,11 @@ SzClient/
 │   │   ├── layouts/        # Estructura visual compartida (AppShell)
 │   │   ├── hooks/          # Hooks compartidos entre features
 │   │   ├── lib/            # Utilidades puras y configuración (config.ts)
-│   │   ├── types/          # Tipos generados desde el OpenAPI del backend
+│   │   ├── types/          # Tipos de API; manuales actualmente
 │   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── public/             # Assets estáticos
-│   ├── docs/               # Documentación exclusiva del frontend (ui-spec.md)
+│   ├── docs/               # Documentación exclusiva del frontend (ui-spec.md, testing.md)
 │   └── package.json
 │
 └── docs/                   # Documentación del proyecto
@@ -68,7 +68,8 @@ SzClient/
     ├── architecture.md     # Este archivo
     ├── issues.md           # Backlog de issues y su estado
     ├── Ai-Development-log.md  # Registro de cambios realizados por IA
-    └── PROJECT_ANALYSIS.md # Análisis del proyecto anterior, material de referencia
+    ├── Documento-Final.md  # Documento de entrega del MVP
+    └── specs/              # Outcome, reglas de negocio, API y criterios de aceptación
 ```
 
 Las carpetas que aún no existen se implementarán respetando esta estructura. `backend/` es la raíz
@@ -83,7 +84,7 @@ aplicación propia desde `Main.py`, no como paquete distribuible.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene servidores MCP, proveedores y exclusiones de indexación. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
+| `config/` | Configuraciones públicas y sensibles del backend. `config.json` contiene servidores MCP y exclusiones de indexación; no se versiona (está en `.gitignore`) y se crea con el esqueleto por defecto si falta. Pydantic Settings carga `.env`, crea los directorios locales y resuelve sustituciones `{env:NOMBRE}` sin guardar secretos en el JSON público. |
 | `config/agents/mainAgents/` | Prompts en Markdown de los agentes principales. |
 | `config/agents/subAgents/` | Prompts en Markdown de los sub-agentes (usados por agentes principales). |
 | `db/` | Modelos SQLAlchemy, sesiones, migraciones Alembic y almacenamiento local (SQLite, Chroma). |
@@ -131,7 +132,11 @@ No importan FastAPI: `ChatService` recibe `is_disconnected` como callback y el c
 las respuestas HTTP. Chats y workspaces también pasan por controller, sin lógica en la ruta.
 `WorkspaceIndexService` conserva en SQLite el manifiesto por archivo/modelo, usa los proveedores
 para generar embeddings y persiste los fragmentos en colecciones Chroma separadas por workspace y
-modelo. La indexación aplica las exclusiones de `core/config/config.json`.
+modelo. La indexación aplica las exclusiones de `core/config/config.json`. `McpClientService`
+mantiene las conexiones MCP del proceso, reconcilia la configuración vigente, arma el catálogo de
+cada servidor y ejecuta sus herramientas con los permisos del agente que llama. `AttachmentService`
+guarda los archivos subidos, valida dueño, tipo y tamaño, y entrega al chat el contenido que viaja al
+proveedor (texto extraído o imagen en base64).
 
 ### Frontend (`frontend/`)
 
@@ -140,17 +145,18 @@ APIs externas, y no contiene lógica de negocio.
 
 | Carpeta | Responsabilidad |
 |---------|-----------------|
-| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `mcp.ts`. |
-| `src/features/` | Una carpeta por dominio (`chat/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
+| `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `attachments.ts`, `mcp.ts`. |
+| `src/features/` | Una carpeta por dominio (`chat/`, `context/`, `agents/`, `workspaces/`, `models/`, `mcp/`, `documents/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
 | `src/components/` | UI genérica y reutilizable (botones, modales, estados vacíos). Sin llamadas a la API. |
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
 | `src/hooks/` | Hooks reutilizables entre features (aprobaciones, streaming). |
 | `src/lib/` | Funciones puras y configuración. `config.ts` es el **único** archivo que lee variables de entorno; el resto importa `config`. |
-| `src/types/` | Tipos generados desde `/openapi.json` del backend. No se editan a mano. |
+| `src/types/` | Tipos de la API mantenidos manualmente; generarlos desde `/openapi.json` queda pendiente. |
 
-**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS, React Router (ruta `/chat`; la
-configuración se presenta en un modal), TanStack Query para estado de servidor y Zustand solo si
-aparece estado global compartido. Tipos generados con `openapi-typescript`.
+**Stack del frontend:** Vite, React, TypeScript, Tailwind CSS y React Router (ruta `/chat`; la
+configuración se presenta en un modal). El estado se gestiona actualmente con hooks de React; los
+tipos de API se mantienen manualmente. TanStack Query, Zustand y la generación con
+`openapi-typescript` quedan pendientes.
 
 **Aislamiento entre features:** una feature nunca importa de otra feature; lo compartido sube a
 `components/`, `hooks/` o `lib/`.
@@ -170,16 +176,18 @@ Request → Routes → Controllers → Services → (DB / Providers / Otros Serv
 ## Flujo del Frontend
 
 ```
-Usuario → Feature (componente) → Hook / TanStack Query → src/api/<recurso>.ts
+Usuario → Feature (componente) → Hook de React → src/api/<recurso>.ts
                                                               ↓
                                             src/api/client.ts → API HTTP del backend
 ```
 
 1. La ruta (`App.tsx` / React Router) monta la feature correspondiente dentro del `AppShell`.
 2. El componente renderiza estado y dispara acciones; no llama a `fetch` directamente.
-3. Los hooks de TanStack Query envuelven cada módulo de `src/api/`.
+3. Los hooks de React coordinan la carga y el estado; cada módulo de `src/api/` encapsula las
+   llamadas HTTP del recurso.
 4. `client.ts` centraliza la URL base (`VITE_API_URL`), los headers y la normalización de errores.
-5. Los tipos de request/response vienen de `src/types/` (generados del OpenAPI).
+5. Los tipos de request/response viven en `src/types/` y se mantienen manualmente; generarlos desde
+   el OpenAPI queda pendiente.
 
 ---
 
@@ -198,16 +206,20 @@ Tipos de evento (contrato backend ↔ frontend):
 | `agent_run` | ID, agente, ejecución padre y estado | Implementado (SZ-11) | Estado del agente/subagente |
 | `thinking` | Fragmento del razonamiento del modelo | Implementado | Bloque **Pensando** dentro de la burbuja |
 | `token` | Fragmento de texto de la respuesta | Implementado | Burbuja del asistente (Markdown) |
-| `tool` | Ejecución, herramienta, llamada y resultado | Implementado (SZ-11) | Panel de contexto (MCP / Subagentes) |
-| `aprobacion` | Tipo, identificador, ejecución y datos exactos de la acción | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
+| `tool` | Inicio (`running`) y fin de la herramienta, con llamada y resultado | Implementado (SZ-11) | Pensando y panel de contexto (MCP y subagentes) |
+| `aprobacion` | Tipo (comando, borrado o agente), identificador, ejecución y datos exactos de la acción; en agentes incluye `agent` con la configuración propuesta (`null` al eliminar) | Implementado (SZ-11); tarjeta en SZ-17 | Tarjeta de aprobación sobre el composer |
 | `uso` | Tokens usados, `num_ctx` y porcentaje | Implementado | Indicador de contexto del composer |
 | `aviso` | `{"tipo","mensaje"}`; no fatal, p. ej. proveedor omitido | Implementado | Banner o toast |
 | `fin` | Identificador del mensaje y estado final | Implementado | Cierre del stream y persistencia |
 | `error` | Mensaje controlado en español | Implementado | Toast y burbuja de error |
 
 `uso` solo informa contadores reales del proveedor; si no los entrega, los valores van en `null`.
-`error` envía un mensaje controlado en español, sin cuerpos de respuesta ni credenciales del
-proveedor. Los fallos inesperados usan un mensaje genérico y su traza queda en el log del backend.
+`error` envía un mensaje controlado en español, sin credenciales del proveedor: los errores HTTP o
+eventos SSE del proveedor aportan su detalle en JSON acotado (con la API key oculta) y los timeouts
+indican el tiempo transcurrido y sugieren reintentar u otro modelo. El backend persiste en el
+mensaje del asistente ese texto (y, si el turno llevaba adjuntos, la aclaración de que el modelo
+puede no aceptarlos) para que la burbuja explique el fallo en lugar de quedar vacía; los fallos
+inesperados usan un mensaje genérico y su traza queda en el log del backend.
 
 Orden habitual: `agent_run` → `thinking`/`token` → `tool`/`aprobacion` (si aplica) → `uso` → `fin`.
 Los eventos `aviso` pueden aparecer al inicio. Las ejecuciones principales aceptan `agent_id` en el
@@ -224,16 +236,56 @@ existente.
 
 ---
 
+## Adjuntos del chat
+
+Un mensaje puede llevar archivos. La subida va aparte del stream: `POST /attachments` (multipart)
+guarda el archivo en `data/attachments/<usuario>/`, responde con su `id` y el envío lo referencia en
+`attachment_ids` de `POST /chats/{chat_id}/messages/stream`. Así el usuario puede subir antes de que
+exista el chat, quitar el adjunto (`DELETE /attachments/{id}`, sólo si aún no se envió) y el stream no
+necesita multipart. `GET /attachments/{id}` sirve el archivo y exige ser su dueño.
+
+- `GET /attachments` lista los adjuntos del usuario; `DELETE /attachments` borra todos los suyos y
+  `DELETE /attachments/{id}?force=true` permite borrar uno ya enviado. El modal **Documentos** del
+  sidebar usa esas rutas para previsualizar, adjuntar a otro chat o eliminar sin dejar huérfanos.
+- `POST /attachments/{id}/reuse` deja un adjunto guardado como pendiente para enviarlo en otro chat.
+- La subida compara el SHA-256 con los archivos ya guardados del mismo usuario y tamaño: si el
+  contenido es idéntico reutiliza la fila existente (y la deja pendiente), sin duplicar el disco.
+- Antes de enviarse, el adjunto no tiene chat (`attachments.chat_id` nulo); al enviarse se vincula y
+  queda registrado en `metadata_json.attachments` del mensaje de usuario, de donde la interfaz toma
+  el preview del historial.
+- Límites: hasta 5 archivos y 20 MB por archivo; imágenes `png/jpeg/webp/gif` y documentos de texto
+  (`txt`, `md`, `csv`, `json`, `log`, `html`, `pdf`, `docx`, código y similares).
+- Al proveedor, `ProviderMessage.images` transporta las imágenes como data URL (`data:<mime>;base64,`):
+  Ollama recibe el base64 en `images` del mensaje y los proveedores compatibles OpenAI lo reciben como
+  partes `text` + `image_url`. El resto de documentos se extrae a texto con el mismo lector que usa
+  el índice semántico y se agrega al turno del usuario dentro de `<archivo nombre="...">`.
+
+---
+
 ## Herramientas y ejecución de comandos
 
 Las herramientas del agente operan sobre el workspace del chat: toda ruta se valida contra la raíz
-(SZ-04) y las escrituras quedan registradas en `workspace_changes`. La ejecución de comandos es una
-herramienta **aparte**, `run_command`, nunca implícita en las herramientas de archivos:
+(SZ-04) y las escrituras quedan registradas en `workspace_changes` con el `chat_id` de la conversación.
+Cada registro guarda además el contenido previo del archivo (`before_content`) y una marca `kept`, lo
+que permite deshacer un archivo o todos los cambios del chat y mantener el resto como base de una
+sesión nueva. El panel de contexto agrupa esos cambios por archivo y filtra por `chat_id`, no por
+workspace completo. La ejecución de comandos es una herramienta **aparte**, `run_command`, nunca
+implícita en las herramientas de archivos:
 
 | Herramienta | Endpoint | Efecto |
 |---|---|---|
-| Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff, sin aprobación |
+| Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff; escribir, crear y mover sin aprobación |
+| `delete_file` | Servicio de herramientas | Solo con autorización explícita del usuario |
 | `run_command` desde el agente | Servicio `CommandService` | Ejecuta solo con aprobación humana |
+
+Solo `delete_file` pide autorización: el borrado es irreversible y el diff del historial no basta
+para revisarlo antes. Reutiliza el mecanismo de aprobación de `run_command`; los endpoints HTTP del
+workspace no cambian.
+
+`search_documents` consulta el índice semántico del workspace asociado al chat y está disponible
+para las ejecuciones de agentes que tienen permiso para usarla. Los turnos de chat sin agente no
+invocan herramientas. La búsqueda no incluye colecciones de memoria global ni por modelo; si el
+workspace aún no se indexó, la herramienta informa que no hay índice disponible.
 
 `run_command` recibe `command` y `cwd` (relativo a la raíz del workspace; `.` por defecto).
 
@@ -260,10 +312,14 @@ Los agentes se guardan en `agents` + `agent_configs` y son compartidos por el eq
 prompt vive en Markdown (en inglés) bajo `core/config/agents/` y la columna `prompt_path` guarda su
 ruta relativa. El prompt describe rol y límites y no lista herramientas: el catálogo
 (`services/ToolCatalog.py`, con nombre, descripción y esquema JSON) es la única fuente, y
-`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente. La migración de
+`allowed_tools` de `agent_configs` decide qué herramientas recibe cada agente y `use_mcp`, si recibe
+las de todos los servidores MCP. Las herramientas MCP se exponen como `<servidor>_<herramienta>` y
+no piden aprobación: los permisos del agente son el control de acceso. La migración de
 SZ-11 crea Plan y Build si esos nombres no existen; Plan queda limitado en el backend a lectura y
-búsqueda aunque su configuración solicite herramientas adicionales. Un subagente no puede incluir
+búsqueda aunque su configuración solicite herramientas adicionales, y no recibe herramientas MCP. Un subagente no puede incluir
 `propose_agent`, `create_agent`, `update_agent`, `delete_agent` ni `delegate_task`, ni el comodín `*`.
+Antes de empezar, Plan y Build consultan `list_agents` y delegan en el subagente que mejor encaje;
+esperan su resultado, lo muestran y no repiten el trabajo delegado. Si ninguno encaja, lo hacen ellos.
 
 | Operación | Endpoints | Aprobación |
 |---|---|---|
@@ -278,16 +334,20 @@ búsqueda aunque su configuración solicite herramientas adicionales. Un subagen
 
 La propuesta usa el proveedor/modelo elegido y devuelve una configuración editable (nombre,
 descripción, especialidad, system prompt y herramientas); el usuario la revisa y la guarda con el
-CRUD directo. Las operaciones del chat siguen el patrón de `run_command`: crean una fila en
-`agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` y se
-consumen en la siguiente llamada idéntica. El detalle de la API está en
+CRUD directo. Un agente principal entrevista al usuario sobre los permisos necesarios, recomienda el
+mínimo privilegio y muestra el borrador con `propose_agent` antes de usar `create_agent`. Las
+operaciones del chat siguen el patrón de `run_command`: crean una fila en
+`agent_authorization_requests`, se resuelven con `POST /agent-authorizations/{id}/decision` (con
+`agent` opcional para aprobar una configuración editada) y se consumen en la siguiente llamada
+idéntica. El detalle de la API está en
 [`backend/docs/agents.md`](../backend/docs/agents.md).
 
 Cada `agent_run` conserva agente, chat, tarea, resultado/error, estado, fechas y un `parent_run_id`
 opcional; la duración se calcula a partir de las fechas. Un agente principal puede delegar como
 máximo tres veces por ejecución; cada subagente recibe solo tarea y contexto explícito y no puede
-delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool`;
-las solicitudes de comando y administración guardan el `agent_run_id` asociado.
+delegar recursivamente. Las llamadas y resultados de herramientas se guardan como mensajes `tool` con
+su nombre, estado, argumentos y resultado; las solicitudes de comando y administración guardan el
+`agent_run_id` asociado. Cada subagente conserva además su `thinking` acumulado.
 
 ---
 
@@ -299,8 +359,8 @@ define URLs por su cuenta: se importa el objeto de configuración del lado corre
 | Dato | Único lugar de definición | Único lugar de lectura |
 |---|---|---|
 | URL y puerto de la API, secretos | `backend/.env` | `backend/core/config/` |
-| Accesos de agentes (tools y MCP permitidos) | Tablas `agent_configs` (`allowed_tools`, `allowed_mcp`) | `backend/services/AgentService.py` |
-| Catálogo de herramientas y servidores MCP | `backend/services/ToolCatalog.py` y `backend/core/config/config.json` (`mcp`) | `backend/services/ToolCatalog.py`, `backend/core/config/` |
+| Accesos de agentes (tools y uso de MCP) | Tablas `agent_configs` (`allowed_tools`, `use_mcp`) | `backend/services/AgentService.py` |
+| Catálogo de herramientas y servidores MCP | `backend/services/ToolCatalog.py` y `backend/core/config/config.json` (`mcp`) | `backend/services/ToolCatalog.py`, `backend/services/McpClientService.py`, `backend/core/config/` |
 | URL del backend en el cliente | `frontend/.env` (`VITE_API_URL`) | `frontend/src/lib/config.ts` |
 
 Reglas:
@@ -341,11 +401,13 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `users` | Cuenta de inicio de sesión; almacena `password_hash`, nunca la contraseña en texto plano. |
 | `user_sessions` | Sesiones revocables por usuario; almacena únicamente el hash SHA-256 del token, vencimiento y fecha de revocación. |
 | `user_settings` | Configuración del cliente por usuario. |
-| `providers` | Proveedores externos pertenecen a un usuario; solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
+| `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen y NVIDIA con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
-| `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. |
-| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. |
-| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error e inicio/fin. La duración se deriva de las fechas. |
+| `workspace_index_files` | Manifiesto de indexación por workspace, archivo y modelo (`file_size`, `modified_at_ns`); evita reembeber archivos sin cambios. |
+| `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. El borrado es lógico: `deleted_at` lo oculta del listado sin eliminar sus mensajes. |
+| `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. Los adjuntos del turno se listan en `metadata_json.attachments`. |
+| `attachments` | Archivo subido por el usuario: nombre, mime, tamaño y ruta en disco. `chat_id` es nulo hasta que viaja en un mensaje y se reutiliza al adjuntarlo a otro chat; el archivo sólo es accesible para su dueño y se deduplica por contenido. |
+| `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error, razonamiento (`thinking`) e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |
 | `authorization_requests` | Comando exacto, directorio y decisión asociados al chat, llamada de herramienta y ejecución; `consumed_at` marca la aprobación ya usada. |
@@ -369,7 +431,7 @@ del backend.
 1. **Separación estricta**: Controllers no acceden a DB directamente; usan services.
 2. **Config centralizada**: `core/config/config.json` para servidores MCP, proveedores e indexación, con el formato de MCP documentado en `backend/docs/mcp.md`. Un servidor MCP puede definirse a mano en ese archivo o desde la pestaña MCP de la aplicación: ambas vías escriben el mismo JSON.
 3. **Prompts en Markdown**: Agents y sub-agents en `.md` dentro de `core/config/agents/`, escritos en inglés. El prompt describe rol y límites; nunca lista herramientas, porque se inyectan desde la configuración del agente.
-4. **Permisos de agentes**: `allowed_tools` vive en `agent_configs` y se edita por API (`PUT /agents/{id}/permissions`), no en `config.json`. El catálogo de herramientas (nombre, descripción, esquema) vive en `services/ToolCatalog.py`.
+4. **Permisos de agentes**: `allowed_tools` y `use_mcp` viven en `agent_configs` y se editan por API (`PUT /agents/{id}/permissions`), no en `config.json`. `use_mcp` es un booleano: true da acceso a todos los servidores MCP configurados y false a ninguno. El catálogo de herramientas (nombre, descripción, esquema) vive en `services/ToolCatalog.py`; los servidores MCP disponibles se leen de `config.json`.
 5. **Variables sensibles**: Solo en `.env`, nunca en `config.json` ni código.
 6. **Services puros**: Sin dependencias de framework HTTP; testables aisladamente.
 7. **Frontend sin lógica de negocio**: solo renderiza estado y envía acciones a la API.
@@ -381,21 +443,22 @@ del backend.
 
 ---
 
-## Próximos Pasos
+## Estado
 
-Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
+El MVP está implementado de punta a punta. Detalle y criterios por issue en [`issues.md`](issues.md);
+entrega y comparación con el diseño original en [`Documento-Final.md`](Documento-Final.md).
 
 | Área | Estado |
 |---|---|
 | Estructura, configuración centralizada y entornos | Hecho |
-| Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
-| Esquema de base de datos y migraciones Alembic | Hecho |
-| Autenticación, workspaces y rutas seguras | Hecho (backend) |
-| Proveedores Ollama y cloud | Hecho (backend); la interfaz llega con SZ-18 y SZ-19 |
-| Chats, historial y streaming SSE | Hecho (backend); el consumo del stream llega con SZ-15 |
-| Herramientas de archivos del workspace | Hecho (backend); el panel de diffs llega con SZ-16 |
-| Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
-| Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
-| MCP | Definición, persistencia, API CRUD y modal de configuración hechos (SZ-12); conexión y consultas desde SzClient pendientes (SZ-24) |
-| RAG con ChromaDB | Hecho (backend, SZ-13): manifiesto incremental SQLite, extractores de documentos y búsqueda vectorial |
-| Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |
+| Base del frontend, AppShell, chat, panel de contexto, configuración y agentes | Hecho (SZ-14..SZ-19) |
+| Esquema de base de datos y migraciones Alembic | Hecho (SZ-03) |
+| Autenticación, workspaces y rutas seguras | Hecho (SZ-04) |
+| Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (SZ-05, SZ-18); Ollama continúa siendo local y compartido |
+| Chats, historial, streaming SSE y adjuntos | Hecho (SZ-06, SZ-07, SZ-15, #50) |
+| Herramientas de archivos del workspace y panel con diffs | Hecho (SZ-08, SZ-16) |
+| Comandos con aprobación (`run_command`) | Hecho (SZ-09, SZ-17) |
+| Agentes y orquestación Plan / Build | Hecho (SZ-10, SZ-11, SZ-19, SZ-24) |
+| MCP | Hecho (SZ-12, SZ-24): conexión local stdio y remota Streamable HTTP, catálogo, estados y `use_mcp` por agente |
+| RAG con ChromaDB | Hecho (SZ-13): manifiesto incremental SQLite, extractores y búsqueda semántica en el workspace |
+| Pruebas automatizadas y CI | Hecho (SZ-20..SZ-22): 193 tests de backend, 40 de frontend y CI con lint, tipos, tests y build |

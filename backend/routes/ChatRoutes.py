@@ -1,3 +1,7 @@
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
 from controllers.ChatController import (
     create_chat,
     delete_chat,
@@ -12,8 +16,6 @@ from controllers.ChatController import (
 from core.db.database import get_db
 from core.db.models import User
 from core.security.auth import get_current_user
-from fastapi import APIRouter, Depends, Request, Response, status
-from fastapi.responses import StreamingResponse
 from models.ChatModel import (
     AgentRunResponse,
     ChatCreateRequest,
@@ -23,7 +25,6 @@ from models.ChatModel import (
     ChatUpdateRequest,
     MessageResponse,
 )
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/chats", tags=["chat"])
 

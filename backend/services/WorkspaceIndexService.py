@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import math
 from functools import lru_cache
@@ -8,6 +7,7 @@ from zipfile import BadZipFile
 
 import chromadb
 from bs4 import BeautifulSoup
+from chromadb.errors import NotFoundError
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
@@ -22,12 +22,11 @@ from providers.registry import build_provider_registry
 from services.WorkspaceService import (
     MAX_WORKSPACE_FILE_BYTES,
     WorkspaceFileError,
-    get_workspace,
-    resolve_workspace_path,
     _file_exclusions,
     _is_excluded,
+    get_workspace,
+    resolve_workspace_path,
 )
-
 
 CHUNK_SIZE = 2000
 CHUNK_OVERLAP = 200
@@ -60,12 +59,12 @@ def _client(settings: Settings) -> Any:
     return _client_at(str(settings.resolved_path(settings.chroma_dir)))
 
 
-def _read_document(path: Path) -> str:
+def read_document(path: Path) -> str:
     suffix = path.suffix.casefold()
     if suffix == ".pdf":
         return "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
     if suffix == ".docx":
-        document = Document(path)
+        document = Document(str(path))
         paragraphs = [paragraph.text for paragraph in document.paragraphs]
         paragraphs.extend(
             cell.text
@@ -93,10 +92,10 @@ def _chunks(text: str) -> list[str]:
     ]
 
 
-def _embed(
+async def _embed(
     provider: ModelProvider, model: str, texts: list[str]
 ) -> list[list[float]]:
-    embeddings = asyncio.run(provider.embed(model, texts))
+    embeddings = await provider.embed(model, texts)
     if len(embeddings) != len(texts) or any(
         not vector
         or any(
@@ -140,7 +139,7 @@ def _existing_ids(collection: Any, file_path: str) -> list[str]:
     return collection.get(where={"path": file_path}, include=[])["ids"]
 
 
-def index_workspace(
+async def index_workspace(
     db: Session,
     workspace_id: str,
     user_id: int,
@@ -189,7 +188,7 @@ def index_workspace(
                 db.delete(previous)
             continue
         try:
-            text = _read_document(path)
+            text = read_document(path)
         except UnicodeDecodeError:
             skipped += 1
             if previous:
@@ -211,14 +210,14 @@ def index_workspace(
         embeddings: list[list[float]] = []
         for start in range(0, len(document_chunks), EMBED_BATCH_SIZE):
             batch = document_chunks[start : start + EMBED_BATCH_SIZE]
-            embeddings.extend(_embed(provider, model, batch))
+            embeddings.extend(await _embed(provider, model, batch))
 
         old_ids = set(_existing_ids(collection, relative_path))
         ids = [
             hashlib.sha256(
                 (
                     f"{workspace.id}:{model_id}:{relative_path}:{index}:{chunk}"
-                ).encode("utf-8")
+                ).encode()
             ).hexdigest()
             for index, chunk in enumerate(document_chunks)
         ]
@@ -278,7 +277,7 @@ def _query_collection(
 ) -> list[dict[str, object]]:
     try:
         collection = chroma.get_collection(name=name)
-    except chromadb.errors.NotFoundError:
+    except NotFoundError:
         return []
     result = collection.query(
         query_embeddings=[embedding],
@@ -295,12 +294,26 @@ def _query_collection(
             "content": document,
             "distance": distance,
         }
-        for document, metadata, distance in zip(documents, metadatas, distances)
+        for document, metadata, distance in zip(documents, metadatas, distances, strict=True)
         if document is not None and metadata is not None and distance is not None
     ]
 
 
-def search_workspace(
+def workspace_has_index(
+    workspace_id: str, model_id: str, settings: Settings | None = None
+) -> bool:
+    """Indica si el workspace tiene fragmentos indexados para ese modelo."""
+    chroma = _client(settings or get_settings())
+    try:
+        collection = chroma.get_collection(
+            name=_collection_name("workspace", model_id, workspace_id)
+        )
+    except NotFoundError:
+        return False
+    return collection.count() > 0
+
+
+async def search_workspace(
     db: Session,
     workspace_id: str,
     user_id: int,
@@ -308,20 +321,25 @@ def search_workspace(
     model_id: str,
     limit: int,
     settings: Settings | None = None,
+    include_shared: bool = True,
 ) -> list[dict[str, object]]:
     if not query.strip():
         raise WorkspaceFileError("La búsqueda no puede estar vacía.")
     workspace = get_workspace(db, workspace_id)
     provider, model = build_provider_registry(db, user_id).resolve(model_id)
-    embedding = _embed(provider, model, [query])[0]
+    embedding = (await _embed(provider, model, [query]))[0]
 
     chroma = _client(settings or get_settings())
+    names = [_collection_name("workspace", model_id, workspace.id)]
+    if include_shared:
+        names.extend(
+            [
+                _collection_name("global", model_id),
+                _collection_name("memory", model_id),
+            ]
+        )
     results: list[dict[str, object]] = []
-    for name in (
-        _collection_name("workspace", model_id, workspace.id),
-        _collection_name("global", model_id),
-        _collection_name("memory", model_id),
-    ):
+    for name in names:
         results.extend(_query_collection(chroma, name, embedding, limit))
-    results.sort(key=lambda result: float(result["distance"]))
+    results.sort(key=lambda result: float(str(result["distance"])))
     return results[:limit]

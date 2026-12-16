@@ -16,13 +16,32 @@ dependencies = [
     "pydantic-settings>=2.16.3",
     "uvicorn[standard]>=0.32",
     "python-dotenv>=1.2.4",
+    "mcp>=1.30,<2",
+    "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]
 dev = [
+    "pyright>=1.1.414",
     "pytest>=8.3",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+# B008: FastAPI declara dependencias con Depends()/Query() en los defaults.
+ignore = ["B008"]
+
+[tool.pyright]
+include = ["Main.py", "routes", "controllers", "services", "providers", "core", "models", "utils"]
+exclude = ["**/.venv", "tests", "data"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"

@@ -1,5 +1,5 @@
 import { apiJson, apiRequest } from './client'
-import type { McpServerDefinition } from '../types/Mcp'
+import type { McpServerDefinition, McpServerTestResult } from '../types/Mcp'
 
 export async function listMcpServers(): Promise<McpServerDefinition[]> {
   return apiJson<McpServerDefinition[]>('/mcp/servers')
@@ -27,4 +27,14 @@ export async function updateMcpServer(
 
 export async function deleteMcpServer(name: string): Promise<void> {
   await apiRequest(`/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' })
+}
+
+export async function testMcpServer(
+  name: string,
+  server: Record<string, unknown>,
+): Promise<McpServerTestResult> {
+  return apiJson<McpServerTestResult>('/mcp/servers/test', {
+    method: 'POST',
+    body: JSON.stringify({ name, server }),
+  })
 }
