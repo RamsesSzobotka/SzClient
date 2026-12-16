@@ -143,14 +143,16 @@ function ProviderSettings() {
         <div className="grid gap-2 rounded-[var(--radio)] border border-line bg-bg p-4">
           <p className="text-sm text-danger">{providersError}</p>
           <button
-            className="w-fit text-xs text-accent hover:text-text"
+            aria-label="Reintentar"
+            className="grid h-7 w-7 place-items-center rounded-[var(--radio-s)] text-accent transition-colors hover:bg-surface-hover hover:text-text"
             onClick={() => {
               setProvidersLoading(true)
               void refreshProviders()
             }}
+            title="Reintentar"
             type="button"
           >
-            Reintentar
+            <RefreshIcon />
           </button>
         </div>
       ) : (
@@ -217,14 +219,16 @@ function ProviderSettings() {
                           <div className="grid gap-2">
                             <p className="text-xs text-danger">{modelsError}</p>
                             <button
-                              className="w-fit text-xs text-accent hover:text-text"
+                              aria-label="Reintentar"
+                              className="grid h-7 w-7 place-items-center rounded-[var(--radio-s)] text-accent transition-colors hover:bg-surface-hover hover:text-text"
                               onClick={() => {
                                 setModelsLoading(true)
                                 void refreshModels()
                               }}
+                              title="Reintentar"
                               type="button"
                             >
-                              Reintentar
+                              <RefreshIcon />
                             </button>
                           </div>
                         ) : providerModels.length > 0 ? (
@@ -297,6 +301,26 @@ function ProviderSettings() {
         </div>
       )}
     </section>
+  )
+}
+
+function RefreshIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M3 21v-5h5" />
+    </svg>
   )
 }
 

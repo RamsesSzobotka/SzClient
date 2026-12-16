@@ -311,11 +311,15 @@ export default function SubagentDialog({
       </div>
       <footer className="flex shrink-0 justify-end border-t border-line px-4 py-3">
         <button
-          className="h-8 rounded-[var(--radio-s)] border border-line px-3 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text"
+          aria-label="Volver al chat"
+          className="grid h-8 w-8 place-items-center rounded-[var(--radio-s)] border border-line text-muted transition-colors hover:bg-surface-hover hover:text-text"
           onClick={onClose}
+          title="Volver al chat"
           type="button"
         >
-          Volver al chat
+          <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+          </svg>
         </button>
       </footer>
     </dialog>

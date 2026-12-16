@@ -251,11 +251,15 @@ export default function AgentSettings() {
           </p>
         </div>
         <button
-          className="rounded-[var(--radio-s)] border border-line px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text"
+          aria-label="Volver"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] border border-line text-muted transition-colors hover:bg-surface-hover hover:text-text"
           onClick={() => void returnToList()}
+          title="Volver"
           type="button"
         >
-          Volver
+          <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+          </svg>
         </button>
       </div>
 
@@ -309,12 +313,16 @@ export default function AgentSettings() {
               {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear agente'}
             </button>
             <button
-              className="rounded-[var(--radio-s)] border border-line px-3 py-2 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label="Cancelar"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] border border-line text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
               disabled={saving}
               onClick={() => void returnToList()}
+              title="Cancelar"
               type="button"
             >
-              Cancelar
+              <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" strokeWidth="2" />
+              </svg>
             </button>
           </div>
         </>

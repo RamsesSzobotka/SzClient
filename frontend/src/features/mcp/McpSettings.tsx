@@ -48,6 +48,8 @@ const DANGER_BUTTON =
   'inline-flex w-fit items-center gap-1.5 rounded-[var(--radio-s)] bg-danger px-3 py-2 text-xs font-semibold text-bg transition-colors hover:bg-danger/90 disabled:cursor-not-allowed disabled:opacity-60'
 const ICON_BUTTON =
   'grid h-7 w-7 shrink-0 place-items-center rounded-[var(--radio-s)] border border-line text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-50'
+const PRIMARY_ICON_BUTTON =
+  'grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radio-s)] bg-accent text-send-text transition-colors hover:bg-send-hover disabled:cursor-not-allowed disabled:opacity-60'
 const INPUT =
   'w-full rounded-[var(--radio-s)] border border-line bg-surface-raised px-2.5 py-1.5 text-sm text-text focus:border-accent'
 const FIELD_LABEL = 'grid gap-1 text-xs text-muted'
@@ -285,9 +287,14 @@ export default function McpSettings() {
               </p>
             </div>
             {servers.length > 0 && (
-              <button className={PRIMARY_BUTTON} onClick={startCreate} type="button">
-                <PlusIcon className="h-3.5 w-3.5" />
-                Añadir
+              <button
+                aria-label="Añadir servidor"
+                className={PRIMARY_ICON_BUTTON}
+                onClick={startCreate}
+                title="Añadir servidor"
+                type="button"
+              >
+                <PlusIcon className="h-4 w-4" />
               </button>
             )}
           </header>
@@ -559,20 +566,24 @@ export default function McpSettings() {
               {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar'}
             </button>
             <button
-              className={`${GHOST_BUTTON} hover:border-accent/60 hover:text-accent`}
+              aria-label="Probar conexión"
+              className={`${ICON_BUTTON} h-8 w-8 hover:border-accent/60 hover:text-accent`}
               disabled={saving || testing}
               onClick={() => void testConnection()}
+              title="Probar conexión"
               type="button"
             >
-              {testing ? 'Conectando…' : 'Conectar'}
+              <PlugIcon className="h-4 w-4" />
             </button>
             <button
-              className={GHOST_BUTTON}
+              aria-label="Cancelar"
+              className={`${ICON_BUTTON} h-8 w-8`}
               disabled={saving || testing}
               onClick={goBackToList}
+              title="Cancelar"
               type="button"
             >
-              Cancelar
+              <XIcon className="h-4 w-4" />
             </button>
           </div>
 
@@ -791,6 +802,40 @@ function TrashIcon({ className = 'h-4 w-4' }: { className?: string }) {
     >
       <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
+    </svg>
+  )
+}
+
+function PlugIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.8"
+      viewBox="0 0 24 24"
+    >
+      <path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+    </svg>
+  )
+}
+
+function XIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+    >
+      <path d="m6 6 12 12M18 6 6 18" />
     </svg>
   )
 }

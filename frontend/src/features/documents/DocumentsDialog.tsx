@@ -308,15 +308,21 @@ export default function DocumentsDialog({ chats, onClose }: DocumentsDialogProps
           </div>
         ) : (
           <button
-            className="rounded-[var(--radio-s)] px-2 py-1 text-[11px] text-muted transition-colors hover:bg-surface-hover hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Eliminar todos los documentos"
+            className="grid h-7 w-7 place-items-center rounded-[var(--radio-s)] text-muted transition-colors hover:bg-surface-hover hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
             disabled={loading || busy || items.length === 0}
             onClick={() => {
               setConfirmingId(null)
               setConfirmingAll(true)
             }}
+            title="Eliminar todos"
             type="button"
           >
-            Eliminar todos
+            <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M3 6h18" strokeLinecap="round" strokeWidth="1.8" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" strokeLinecap="round" strokeWidth="1.8" />
+            </svg>
           </button>
         )}
       </div>

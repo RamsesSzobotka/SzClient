@@ -178,10 +178,6 @@ dialog.dialog-panel::backdrop {
   .project-selector {
     max-width: 220px;
   }
-
-  .context-label {
-    display: none;
-  }
 }
 
 [hidden] {

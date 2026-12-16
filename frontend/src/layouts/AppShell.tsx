@@ -509,7 +509,6 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
                 <rect height="16" rx="2" strokeWidth="1.8" width="18" x="3" y="4" />
                 <path d={contextOpen ? 'M15 4v16' : 'M9 4v16'} strokeLinecap="round" strokeWidth="1.8" />
               </svg>
-              <span className="context-label">Contexto</span>
             </button>
           </div>
           <div
@@ -579,9 +578,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
                 }}
                 type="button"
               >
-                <span aria-hidden="true" className="text-sm leading-none">
-                  +
-                </span>
+                <NavigationIcon name="plus" />
                 Nuevo workspace desde carpeta
               </button>
             </div>

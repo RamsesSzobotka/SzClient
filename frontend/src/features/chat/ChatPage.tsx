@@ -372,7 +372,16 @@ function ChatMessageItem({
               onClick={() => setThinkingOpen((open) => !open)}
               type="button"
             >
-              Pensando <span aria-hidden="true">{thinkingOpen ? '▼' : '▶'}</span>
+              Pensando
+              <svg
+                aria-hidden="true"
+                className={`h-3 w-3 transition-transform ${thinkingOpen ? 'rotate-90' : ''}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path d="m9 6 6 6-6 6" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
+              </svg>
             </button>
             {thinkingOpen && (
               <div
@@ -443,13 +452,16 @@ function ChatMessageItem({
             {canRegenerate && (
               <button
                 aria-label="Regenerar respuesta"
-                className="rounded-[var(--radio-s)] px-1.5 py-1 opacity-0 transition-opacity hover:bg-surface-hover hover:text-text focus:opacity-100 group-hover:opacity-100"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-[var(--radio-s)] opacity-0 transition-opacity hover:bg-surface-hover hover:text-text focus:opacity-100 group-hover:opacity-100"
                 disabled={regenerating}
                 onClick={() => onRegenerate(message.id)}
                 title="Regenerar respuesta"
                 type="button"
               >
-                Regenerar
+                <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+                  <path d="M3 3v5h5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+                </svg>
               </button>
             )}
           </div>
@@ -1316,6 +1328,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
                 }}
                 type="button"
               >
+                <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <rect height="12" rx="2" strokeWidth="1.8" width="16" x="4" y="7" />
+                  <path d="M9 11h.01M15 11h.01M9 15h6" strokeLinecap="round" strokeWidth="1.8" />
+                </svg>
                 <span className="max-w-36 truncate">
                   {selectedModel?.model ?? (models.length ? 'Seleccionar modelo' : 'Sin modelos')}
                 </span>
@@ -1335,6 +1351,10 @@ function ChatPage({ chatId }: { chatId?: string }) {
                 }}
                 type="button"
               >
+                <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <rect height="12" rx="2" strokeWidth="1.8" width="14" x="5" y="9" />
+                  <path d="M12 9V5H9M2 14h3M19 14h3M9 14v2M15 14v2" strokeLinecap="round" strokeWidth="1.8" />
+                </svg>
                 <span className="max-w-24 truncate">{selectedAgent?.name ?? 'Sin agentes'}</span>
                 <svg aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path d="m7 10 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
