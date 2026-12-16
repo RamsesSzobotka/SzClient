@@ -170,6 +170,7 @@ Ollama local no requiere API key.
 ## Estado
 
 Backend operativo: autenticación, workspaces y rutas seguras, proveedores Ollama y cloud, chats con
-historial, streaming SSE, herramientas de archivos y orquestación Plan/Build. La definición, la
-persistencia y el CRUD de servidores MCP están implementados; faltan la conexión MCP real (SZ-24) y
-RAG (SZ-13) en [`docs/issues.md`](../docs/issues.md).
+historial y adjuntos, streaming SSE, herramientas de archivos con diffs, comandos y operaciones de
+agentes con aprobación humana, orquestación Plan/Build, conexión MCP real y RAG con ChromaDB.
+Cubierto con 193 tests (pytest), ruff y pyright en CI. Estado por issue en
+[`docs/issues.md`](../docs/issues.md).

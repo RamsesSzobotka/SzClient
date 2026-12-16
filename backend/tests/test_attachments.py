@@ -313,9 +313,9 @@ def test_list_attachments_returns_only_own_and_newest_first(client, attachments)
     user = _register(client, "alice")
     chat_id = _create_chat(client, user)
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    first = _upload(client, name="primero.txt").json()["id"]
-    second = _upload(client, name="segundo.txt").json()["id"]
-    sent = _upload(client, name="enviado.txt").json()["id"]
+    first = _upload(client, name="primero.txt", data=b"uno").json()["id"]
+    second = _upload(client, name="segundo.txt", data=b"dos").json()["id"]
+    sent = _upload(client, name="enviado.txt", data=b"tres").json()["id"]
     _set_created_at(client, first, base)
     _set_created_at(client, second, base + timedelta(minutes=1))
     _set_created_at(client, sent, base + timedelta(minutes=2))
