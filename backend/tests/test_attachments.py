@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -312,7 +312,7 @@ def _set_created_at(client, attachment_id: str, created_at: datetime) -> None:
 def test_list_attachments_returns_only_own_and_newest_first(client, attachments) -> None:
     user = _register(client, "alice")
     chat_id = _create_chat(client, user)
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     first = _upload(client, name="primero.txt", data=b"uno").json()["id"]
     second = _upload(client, name="segundo.txt", data=b"dos").json()["id"]
     sent = _upload(client, name="enviado.txt", data=b"tres").json()["id"]
