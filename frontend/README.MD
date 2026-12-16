@@ -12,9 +12,9 @@ las acciones del usuario a su API. No contiene lógica de negocio ni accede a da
 | Lenguaje | TypeScript |
 | Estilos | Tailwind CSS |
 | Rutas | React Router |
-| Estado de servidor | TanStack Query |
-| Estado global | Zustand (solo si hace falta) |
-| Tipos de API | `openapi-typescript` desde `/openapi.json` |
+| Estado | Hooks de React (TanStack Query y Zustand quedaron pendientes) |
+| Tipos de API | Mantenidos manualmente en `src/types/` |
+| Tests | Vitest + Testing Library |
 | Streaming | SSE (`text/event-stream`) con eventos `thinking`, `token`, `tool`, `aprobacion`, `uso`, `aviso`, `fin`, `error` |
 | Markdown | `react-markdown` + `remark-gfm` (HTML crudo deshabilitado) |
 
@@ -39,7 +39,7 @@ importa de otra; lo compartido sube a `components/`, `hooks/` o `lib/`.
 ## Flujo de datos
 
 ```
-Componente → hook (TanStack Query) → src/api/<recurso>.ts → client.ts → API del backend
+Componente → hook de React → src/api/<recurso>.ts → client.ts → API del backend
 ```
 
 Los componentes nunca llaman a `fetch` directamente. La URL del backend se configura con
@@ -104,8 +104,8 @@ Runner y convenciones de tests: [`docs/testing.md`](./docs/testing.md).
 
 ## Estado
 
-Proyecto inicializado con Vite, React, TypeScript y Tailwind CSS. Incluye el shell navegable para
-`/chat`, conversaciones persistentes con streaming SSE, Markdown seguro, regeneración y parada de
-respuestas, uso de contexto y selectores de modelo y agente principal (Plan por defecto). El historial
-se conserva al cambiar de agente. La integración del panel de contexto, aprobaciones y workspaces
-corresponde a SZ-16..SZ-18.
+Interfaz completa: shell navegable para `/chat`, conversaciones persistentes con streaming SSE,
+Markdown seguro, regeneración y parada de respuestas, adjuntos y gestor de documentos, panel de
+contexto con diffs (deshacer/mantener), tarjetas de aprobación, selector de proyecto por chat, y
+modal de configuración con General, Agentes, Modelos/proveedores y MCP. Cubierta con 40 tests
+(Vitest) y CI con lint, tipos y build. Detalle por issue en [`docs/issues.md`](../docs/issues.md).

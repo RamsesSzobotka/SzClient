@@ -16,10 +16,10 @@ definidas en `docs/architecture.md`, tests nuevos para la lógica no trivial, fi
 | Fase | Issues | Cerradas | Pendientes |
 |---|---|---|---|
 | F0 Cimientos | SZ-01..SZ-03 | 3 | 0 |
-| F1 Backend | SZ-04..SZ-13, SZ-24 | 10 | 1 |
-| F2 Frontend | SZ-14..SZ-19 | 1 | 5 |
-| F3 Calidad | SZ-20..SZ-23 | 0 | 4 |
-| **Total** | **24** | **14** | **10** |
+| F1 Backend | SZ-04..SZ-13, SZ-24 | 11 | 0 |
+| F2 Frontend | SZ-14..SZ-19 | 6 | 0 |
+| F3 Calidad | SZ-20..SZ-23 | 3 | 1 |
+| **Total** | **24** | **23** | **1** |
 
 Cada issue cerrada indica su PR; las no marcadas siguen pendientes.
 
@@ -221,7 +221,7 @@ secreto; el backend recarga solo cuando el archivo cambia.
 **Depende de:** SZ-02
 
 ### [SZ-24](https://github.com/RamsesSzobotka/SzClient/issues/24) · MCP: conexión real y herramientas para los agentes
-**Estado:** en revisión · PR #46
+**Estado:** cerrado · PR #46
 
 **Objetivo:** conectarse a los servidores MCP y exponer sus herramientas al agente.
 **Alcance:** cliente MCP con transporte stdio para servidores `local` y Streamable HTTP para
@@ -267,6 +267,8 @@ agentes se administran en Configuración; no hay URLs hardcodeadas.
 **Depende de:** SZ-01
 
 ### [SZ-15](https://github.com/RamsesSzobotka/SzClient/issues/15) · Chat
+**Estado:** cerrado · PR #41
+
 **Objetivo:** la pantalla principal conversacional.
 **Alcance:** lista de mensajes con Markdown real; bloque Pensando con flecha `▶`/`▼`; burbujas de
 carga animadas; composer en dos filas (modelo a la izquierda, uso de contexto a la derecha); envío y
@@ -277,7 +279,7 @@ HTML del modelo nunca se inyecta; el porcentaje de contexto se actualiza con el 
 **Depende de:** SZ-06, SZ-07, SZ-14
 
 ### [SZ-16](https://github.com/RamsesSzobotka/SzClient/issues/16) · Panel de contexto y diffs
-**Estado:** en revisión · PR #44
+**Estado:** cerrado · PR #44
 
 **Objetivo:** visualizar el estado del proyecto.
 **Alcance:** secciones Proyecto, Archivos cambiados, MCP/Herramientas y Subagentes; tarjetas con
@@ -287,6 +289,8 @@ abre en modal con el contenido real del cambio.
 **Depende de:** SZ-08, SZ-12, SZ-14
 
 ### [SZ-17](https://github.com/RamsesSzobotka/SzClient/issues/17) · Aprobación de comandos en la interfaz
+**Estado:** cerrado · PR #42
+
 **Objetivo:** resolver la autorización desde el chat.
 **Alcance:** tarjeta sobre el composer con comando, directorio, nota de alcance y botones Aprobar y
 Denegar; llega por el evento `aprobacion`; confirmación por toast al resolver.
@@ -295,6 +299,8 @@ completo y es seleccionable; tras decidir, la tarjeta desaparece.
 **Depende de:** SZ-09, SZ-15
 
 ### [SZ-18](https://github.com/RamsesSzobotka/SzClient/issues/18) · Configuración y workspaces
+**Estado:** cerrado · PR #43
+
 **Objetivo:** configuración y asociación de proyectos a conversaciones.
 **Alcance:** modal de configuración fijo de dos paneles (General, Agentes, Modelos y proveedores,
 MCP); selector de proyecto en el chat que asigna el proyecto a esa conversación; selector de carpeta
@@ -306,6 +312,8 @@ nueva.
 **Depende de:** SZ-04, SZ-05, SZ-14
 
 ### [SZ-19](https://github.com/RamsesSzobotka/SzClient/issues/19) · Administración de agentes y modelos
+**Estado:** cerrado · PR #45
+
 **Objetivo:** administrar agentes y elegir modelo.
 **Alcance:** listado y editor de agentes dentro de Configuración; creación por descripción en
 lenguaje natural con confirmación antes de guardar; selector de modelos agrupados en local y cloud
@@ -319,6 +327,8 @@ seleccionado en el composer se mantiene al cambiar de chat.
 ## Fase 3 — Calidad y cierre
 
 ### [SZ-20](https://github.com/RamsesSzobotka/SzClient/issues/20) · Tests del backend
+**Estado:** cerrado · PR #47
+
 **Objetivo:** suite pytest que cubra lo crítico.
 **Alcance:** tests de API, workspaces y rutas seguras, herramientas, aprobación de comandos,
 historial, streaming y cliente de modelos; reutilizar la lista de casos del proyecto anterior como
@@ -328,6 +338,8 @@ aprobación, permisos por agente); la suite corre con `uv run pytest` en verde.
 **Depende de:** SZ-11, SZ-13
 
 ### [SZ-21](https://github.com/RamsesSzobotka/SzClient/issues/21) · Tests del frontend
+**Estado:** cerrado · PR #48
+
 **Objetivo:** cubrir la interfaz crítica.
 **Alcance:** definir primero el runner (Vitest + Testing Library o equivalente) y escribir tests de
 componentes con lógica: composer, bloque Pensando, panel de contexto, modal de configuración y
@@ -337,6 +349,8 @@ cubiertos.
 **Depende de:** SZ-15, SZ-16, SZ-17 — requiere decidir el runner.
 
 ### [SZ-22](https://github.com/RamsesSzobotka/SzClient/issues/22) · Calidad continua
+**Estado:** cerrado · PR #49
+
 **Objetivo:** que nada roto llegue a `main`.
 **Alcance:** GitHub Actions con lint (ruff), typecheck (mypy o pyright, tsc), tests y build del
 frontend.
@@ -344,6 +358,8 @@ frontend.
 **Depende de:** SZ-20, SZ-21
 
 ### [SZ-23](https://github.com/RamsesSzobotka/SzClient/issues/23) · Documentación del MVP
+**Estado:** en revisión · PR pendiente (dev → main): entrega en [`Documento-Final.md`](Documento-Final.md)
+
 **Objetivo:** que el proyecto quede explicado y navegable.
 **Alcance:** `docs/` general actualizado, `backend/docs/` y `frontend/docs/` con lo específico, READMEs
 al día con comandos reales, y `docs/Ai-Development-log.md` completo.

@@ -17,7 +17,7 @@ SzClient/
 │   ├── alembic.ini         # Configuración de Alembic (migraciones en core/db/migrations/)
 │   ├── pyproject.toml      # Dependencias y configuración de herramientas (uv)
 │   ├── tests/              # Tests del backend (pytest)
-│   ├── docs/               # Documentación exclusiva del backend (mcp.md)
+│   ├── docs/               # Documentación exclusiva del backend (mcp.md, agents.md)
 │   ├── models/             # Schemas Pydantic de entrada y salida de la API
 │   ├── providers/          # Proveedores externos (ver README en providers/)
 │   ├── core/               # Núcleo central del backend
@@ -60,7 +60,7 @@ SzClient/
 │   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── public/             # Assets estáticos
-│   ├── docs/               # Documentación exclusiva del frontend (ui-spec.md)
+│   ├── docs/               # Documentación exclusiva del frontend (ui-spec.md, testing.md)
 │   └── package.json
 │
 └── docs/                   # Documentación del proyecto
@@ -68,7 +68,8 @@ SzClient/
     ├── architecture.md     # Este archivo
     ├── issues.md           # Backlog de issues y su estado
     ├── Ai-Development-log.md  # Registro de cambios realizados por IA
-    └── PROJECT_ANALYSIS.md # Análisis del proyecto anterior, material de referencia
+    ├── Documento-Final.md  # Documento de entrega del MVP
+    └── specs/              # Outcome, reglas de negocio, API y criterios de aceptación
 ```
 
 Las carpetas que aún no existen se implementarán respetando esta estructura. `backend/` es la raíz
@@ -150,7 +151,7 @@ APIs externas, y no contiene lógica de negocio.
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
 | `src/hooks/` | Hooks reutilizables entre features (aprobaciones, streaming). |
 | `src/lib/` | Funciones puras y configuración. `config.ts` es el **único** archivo que lee variables de entorno; el resto importa `config`. |
-| `src/types/` | Tipos generados desde `/openapi.json` del backend. No se editan a mano. |
+| `src/types/` | Tipos de la API mantenidos manualmente; generarlos desde `/openapi.json` queda pendiente. |
 
 **Stack del frontend:** Vite, React, TypeScript, Tailwind CSS y React Router (ruta `/chat`; la
 configuración se presenta en un modal). El estado se gestiona actualmente con hooks de React; los
@@ -402,6 +403,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `user_settings` | Configuración del cliente por usuario. |
 | `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen y NVIDIA con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
+| `workspace_index_files` | Manifiesto de indexación por workspace, archivo y modelo (`file_size`, `modified_at_ns`); evita reembeber archivos sin cambios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. El borrado es lógico: `deleted_at` lo oculta del listado sin eliminar sus mensajes. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. Los adjuntos del turno se listan en `metadata_json.attachments`. |
 | `attachments` | Archivo subido por el usuario: nombre, mime, tamaño y ruta en disco. `chat_id` es nulo hasta que viaja en un mensaje y se reutiliza al adjuntarlo a otro chat; el archivo sólo es accesible para su dueño y se deduplica por contenido. |
@@ -441,21 +443,22 @@ del backend.
 
 ---
 
-## Próximos Pasos
+## Estado
 
-Detalle y criterios de cada pendiente en [`issues.md`](issues.md).
+El MVP está implementado de punta a punta. Detalle y criterios por issue en [`issues.md`](issues.md);
+entrega y comparación con el diseño original en [`Documento-Final.md`](Documento-Final.md).
 
 | Área | Estado |
 |---|---|
 | Estructura, configuración centralizada y entornos | Hecho |
-| Base del frontend y AppShell | Hecho (SZ-14); las funciones de las pantallas siguen en SZ-15..SZ-19 |
-| Esquema de base de datos y migraciones Alembic | Hecho |
-| Autenticación, workspaces y rutas seguras | Hecho (backend; configuración y selector de proyecto en frontend, SZ-18) |
-| Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (backend y alta/listado de modelos en configuración); Ollama continúa siendo local y compartido |
-| Chats, historial y streaming SSE | Hecho (backend y frontend, SZ-15) |
-| Herramientas de archivos del workspace | Hecho (backend y panel de contexto con diffs, SZ-16) |
-| Comandos con aprobación (`run_command`) | Hecho (backend); la tarjeta de aprobación llega con SZ-17 |
-| Agentes y orquestación | Agentes hechos (backend, SZ-10); orquestación pendiente (SZ-11) |
-| MCP | Hecho (SZ-24): definición y CRUD (SZ-12), conexión local stdio y remota Streamable HTTP, catálogo de herramientas, estado en la API y permiso booleano `use_mcp` por agente |
-| RAG con ChromaDB | Hecho (backend, SZ-13): manifiesto incremental SQLite, extractores de documentos y búsqueda vectorial |
-| Pruebas automatizadas y CI | Pendiente (SZ-20..SZ-22) |
+| Base del frontend, AppShell, chat, panel de contexto, configuración y agentes | Hecho (SZ-14..SZ-19) |
+| Esquema de base de datos y migraciones Alembic | Hecho (SZ-03) |
+| Autenticación, workspaces y rutas seguras | Hecho (SZ-04) |
+| Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (SZ-05, SZ-18); Ollama continúa siendo local y compartido |
+| Chats, historial, streaming SSE y adjuntos | Hecho (SZ-06, SZ-07, SZ-15, #50) |
+| Herramientas de archivos del workspace y panel con diffs | Hecho (SZ-08, SZ-16) |
+| Comandos con aprobación (`run_command`) | Hecho (SZ-09, SZ-17) |
+| Agentes y orquestación Plan / Build | Hecho (SZ-10, SZ-11, SZ-19, SZ-24) |
+| MCP | Hecho (SZ-12, SZ-24): conexión local stdio y remota Streamable HTTP, catálogo, estados y `use_mcp` por agente |
+| RAG con ChromaDB | Hecho (SZ-13): manifiesto incremental SQLite, extractores y búsqueda semántica en el workspace |
+| Pruebas automatizadas y CI | Hecho (SZ-20..SZ-22): 193 tests de backend, 40 de frontend y CI con lint, tipos, tests y build |
