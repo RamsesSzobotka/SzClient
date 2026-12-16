@@ -189,12 +189,6 @@ SzClient/
 
 ### 🎯 Próximos Objetivos (Post-MVP)
 
-#### 📁 Subida de archivos
-- Arrastrar y soltar archivos en el chat para adjuntarlos al contexto
-- Vista previa de imágenes, PDFs y código en la burbuja del usuario
-- Procesamiento automático: indexación inmediata en ChromaDB del workspace asociado
-- Límite de tamaño configurable por proveedor/modelo (`num_ctx`)
-
 #### 🎤 Mensajes de voz
 - Grabación de audio desde el composer (botón de micrófono)
 - Transcripción automática (Whisper local o API cloud) antes de enviar
