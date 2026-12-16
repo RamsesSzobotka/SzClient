@@ -586,35 +586,48 @@ export default memo(function ContextPanel({
         <Empty>Sin subagentes en esta conversación.</Empty>
       ) : (
         <ul className="grid max-h-52 gap-1.5 overflow-y-auto pr-1">
-          {childRuns.map((run) => (
-            <li key={run.id}>
-              <button
-                className="grid w-full gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
-                onClick={() => setSelectedRun(run)}
-                type="button"
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs text-text">{run.agent_name}</span>
-                  <span
-                    className={`flex shrink-0 items-center gap-1.5 text-[10px] ${
-                      RUN_STATUS_CLASSES[run.status] ?? 'text-muted'
-                    }`}
-                  >
-                    {run.status === 'running' && (
-                      <span className="h-2.5 w-2.5 animate-pulse rounded-[2px] bg-warn" />
-                    )}
-                    {RUN_STATUS_LABELS[run.status] ?? run.status}
+          {childRuns.map((run) => {
+            const hasBackgroundTool = (liveTools[run.id] ?? []).some(
+              (tool) => tool.status === 'background',
+            )
+            return (
+              <li key={run.id}>
+                <button
+                  className="grid w-full gap-1 rounded-[var(--radio-s)] border border-line bg-bg px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                  onClick={() => setSelectedRun(run)}
+                  type="button"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs text-text">{run.agent_name}</span>
+                    <span
+                      className={`flex shrink-0 items-center gap-1.5 text-[10px] ${
+                        RUN_STATUS_CLASSES[run.status] ?? 'text-muted'
+                      }`}
+                    >
+                      {run.status === 'running' && (
+                        <span className="h-2.5 w-2.5 animate-pulse rounded-[2px] bg-warn" />
+                      )}
+                      {hasBackgroundTool && (
+                        <span
+                          aria-label="Herramienta en segundo plano"
+                          className="h-2.5 w-2.5 animate-pulse rounded-[2px] bg-info"
+                          role="status"
+                          title="Herramienta en segundo plano"
+                        />
+                      )}
+                      {RUN_STATUS_LABELS[run.status] ?? run.status}
+                    </span>
                   </span>
-                </span>
-                <span className="block truncate text-[11px] text-muted" title={run.task}>
-                  {run.task}
-                </span>
-                <span className="font-mono text-[10px] text-muted">
-                  {formatDuration(run.duration_ms)}
-                </span>
-              </button>
-            </li>
-          ))}
+                  <span className="block truncate text-[11px] text-muted" title={run.task}>
+                    {run.task}
+                  </span>
+                  <span className="font-mono text-[10px] text-muted">
+                    {formatDuration(run.duration_ms)}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       ),
     },

@@ -44,6 +44,7 @@ escribe un color literal.
 | `--accent-strong` | `#5bcbb7` | Estado activo |
 | `--user` | `#315e73` | Burbuja del usuario |
 | `--danger` | `#f08d8d` | Errores y acciones destructivas |
+| `--info` | `#60a5fa` | Comandos en segundo plano |
 | `--warn` | `#facc15` | Avisos |
 | `--warn-2` | `#eeb77d` | Aviso secundario |
 

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class CommandRunRequest(BaseModel):
     command: str = Field(min_length=1, max_length=4000)
     cwd: str = Field(default="", max_length=4096)
+    background: bool = False
 
     @field_validator("command")
     @classmethod
@@ -25,7 +26,7 @@ class CommandRunRequest(BaseModel):
 
 
 class CommandRunResponse(BaseModel):
-    status: Literal["pending_approval", "executed", "denied"]
+    status: Literal["pending_approval", "executed", "denied", "background"]
     authorization_id: str
     command: str
     cwd: str
@@ -33,6 +34,8 @@ class CommandRunResponse(BaseModel):
     exit_code: int | None = None
     duration_ms: int | None = None
     denial_reason: str | None = None
+    process_id: str | None = None
+    pid: int | None = None
 
 
 class AuthorizationDecisionRequest(BaseModel):

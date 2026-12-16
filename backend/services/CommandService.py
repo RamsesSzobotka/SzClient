@@ -20,6 +20,7 @@ from models.CommandModel import (
     CommandRunRequest,
     CommandRunResponse,
 )
+from services import CommandProcessService
 from services.ChatService import get_user_chat
 from services.WorkspaceService import (
     delete_workspace_file,
@@ -121,6 +122,8 @@ def _record_tool_message(
     output: str | None = None,
     exit_code: int | None = None,
     duration_ms: int | None = None,
+    process_id: str | None = None,
+    pid: int | None = None,
 ) -> None:
     tool_name = FILE_DELETE_TOOL if request.kind == FILE_DELETE_TOOL else TOOL_NAME
     if status == "pending_approval":
@@ -137,23 +140,28 @@ def _record_tool_message(
         )
     else:
         content = output or ""
+    metadata: dict[str, object] = {
+        "tool": tool_name,
+        "authorization_id": request.id,
+        "tool_call_id": request.tool_call_id,
+        "agent_run_id": request.agent_run_id,
+        "command": request.command,
+        "cwd": request.cwd,
+        "result": status,
+        "exit_code": exit_code,
+        "duration_ms": duration_ms,
+    }
+    if process_id is not None:
+        metadata["process_id"] = process_id
+    if pid is not None:
+        metadata["pid"] = pid
     db.add(
         Message(
             chat_id=chat.id,
             role="tool",
             content=content,
             status="completed",
-            metadata_json={
-                "tool": tool_name,
-                "authorization_id": request.id,
-                "tool_call_id": request.tool_call_id,
-                "agent_run_id": request.agent_run_id,
-                "command": request.command,
-                "cwd": request.cwd,
-                "result": status,
-                "exit_code": exit_code,
-                "duration_ms": duration_ms,
-            },
+            metadata_json=metadata,
         )
     )
     chat.updated_at = utc_now()
@@ -161,8 +169,43 @@ def _record_tool_message(
 
 
 def _execute(
-    db: Session, chat: Chat, request: AuthorizationRequest, cwd: str
+    db: Session,
+    chat: Chat,
+    request: AuthorizationRequest,
+    cwd: str,
+    background: bool = False,
 ) -> CommandRunResponse:
+    if background:
+        try:
+            started_process = CommandProcessService.start(
+                chat.id, request.command, cwd, MAX_COMMAND_OUTPUT_CHARS
+            )
+        except OSError as error:
+            raise CommandExecutionError("No se pudo ejecutar el comando.") from error
+        output = (
+            "Comando iniciado en segundo plano "
+            f"(id: {started_process.process_id}, pid: {started_process.pid}). "
+            "Usa command_status para consultar la salida y stop_command para detenerlo."
+        )
+        _record_tool_message(
+            db,
+            chat,
+            request,
+            "background",
+            output=output,
+            process_id=started_process.process_id,
+            pid=started_process.pid,
+        )
+        return CommandRunResponse(
+            status="background",
+            authorization_id=request.id,
+            command=request.command,
+            cwd=request.cwd,
+            output=output,
+            process_id=started_process.process_id,
+            pid=started_process.pid,
+        )
+
     started = time.monotonic()
     try:
         completed = subprocess.run(
@@ -288,12 +331,58 @@ def run_command(
                 return _pending_response(latest)
             if latest.consumed_at is None and _consume_approval(db, latest.id):
                 db.refresh(latest)
-                return _execute(db, chat, latest, str(target))
+                return _execute(
+                    db, chat, latest, str(target), background=payload.background
+                )
 
     request = _create_authorization(
         db, chat, payload.command, payload.cwd, "command", agent_run_id
     )
     return _pending_response(request)
+
+
+def _process_payload(
+    status: CommandProcessService.BackgroundProcessStatus,
+) -> dict[str, object]:
+    return {
+        "process_id": status.process_id,
+        "pid": status.pid,
+        "command": status.command,
+        "cwd": status.cwd,
+        "state": status.state,
+        "exit_code": status.exit_code,
+        "output": status.output,
+    }
+
+
+def command_status(
+    db: Session,
+    user: User,
+    chat_id: str,
+    process_id: str,
+) -> dict[str, object]:
+    get_user_chat(db, chat_id, user.id)
+    status = CommandProcessService.get_status(
+        chat_id, process_id, MAX_COMMAND_OUTPUT_CHARS
+    )
+    if status is None:
+        raise CommandNotFoundError("No se encontró el proceso indicado.")
+    return _process_payload(status)
+
+
+def stop_command(
+    db: Session,
+    user: User,
+    chat_id: str,
+    process_id: str,
+) -> dict[str, object]:
+    get_user_chat(db, chat_id, user.id)
+    status = CommandProcessService.stop(
+        chat_id, process_id, MAX_COMMAND_OUTPUT_CHARS
+    )
+    if status is None:
+        raise CommandNotFoundError("No se encontró el proceso indicado.")
+    return _process_payload(status)
 
 
 def request_file_deletion(

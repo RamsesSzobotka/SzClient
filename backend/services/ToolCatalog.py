@@ -179,7 +179,8 @@ TOOLS: dict[str, ToolSpec] = {
             name="run_command",
             description=(
                 "Run a shell command inside the workspace. Every run needs the "
-                "user's approval before it executes."
+                "user's approval before it executes. With background=true it "
+                "starts the command and returns immediately with a process id."
             ),
             parameters=_object(
                 {
@@ -194,10 +195,56 @@ TOOLS: dict[str, ToolSpec] = {
                             "Working directory relative to the workspace root."
                         ),
                     },
+                    "background": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": (
+                            "Start the command in the background without waiting "
+                            "for it to finish."
+                        ),
+                    },
                 },
                 ["command"],
             ),
             requires_approval=True,
+        ),
+        ToolSpec(
+            name="command_status",
+            description=(
+                "Read the state, exit code, and captured output of a command "
+                "started in the background with run_command."
+            ),
+            parameters=_object(
+                {
+                    "process_id": {
+                        "type": "string",
+                        "description": (
+                            "Process id returned by run_command with "
+                            "background=true."
+                        ),
+                    },
+                },
+                ["process_id"],
+            ),
+        ),
+        ToolSpec(
+            name="stop_command",
+            description=(
+                "Stop a command started in the background with run_command and "
+                "its child processes."
+            ),
+            parameters=_object(
+                {
+                    "process_id": {
+                        "type": "string",
+                        "description": (
+                            "Process id returned by run_command with "
+                            "background=true."
+                        ),
+                    },
+                },
+                ["process_id"],
+            ),
         ),
         ToolSpec(
             name="propose_agent",

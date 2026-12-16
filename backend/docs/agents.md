@@ -40,7 +40,12 @@ delegaciones por ejecución principal. Antes de empezar una tarea, ambos agentes
 `list_agents` y, si un subagente encaja mejor, le delegan esa parte, esperan el resultado y lo
 muestran citando al agente; si ninguno encaja, lo hacen ellos mismos. La herramienta `run_command` emite
 `aprobacion` y espera la decisión del dueño del chat; el comando no se ejecuta mientras permanezca
-pendiente. Los mensajes
+pendiente. `run_command` acepta `background=true` (misma aprobación obligatoria): lanza el comando
+sin esperar, devuelve `status: "background"` con `process_id` y `pid`, y captura la salida en un
+archivo temporal. `command_status` consulta estado, código de salida y salida truncada de un
+proceso del chat; `stop_command` lo detiene junto con su árbol de procesos. Los procesos se
+registran en memoria en `services/CommandProcessService.py`, aislados por `chat_id`, y se limpian al
+eliminar el chat o detener el backend. Los mensajes
 `tool` y las solicitudes de autorización guardan el `agent_run_id`; los mensajes `tool` incluyen
 además el nombre de la herramienta, su estado, los argumentos recibidos y el resultado en `content`.
 
@@ -64,7 +69,8 @@ inglés, esquema JSON de parámetros, si requiere aprobación y si es de adminis
 migración ni un seed.
 
 Herramientas del workspace: `list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`,
-`create_directory`, `search_files`, `search_in_files`, `run_command`.
+`create_directory`, `search_files`, `search_in_files`, `run_command`, `command_status`,
+`stop_command`.
 
 Herramientas generales y de ejecución: `list_agents`, `get_agent`, `delegate_task`,
 `list_executions`, `get_execution_result`.

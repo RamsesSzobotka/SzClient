@@ -63,6 +63,7 @@ type ApprovalRequest =
       authorizationId: string
       command: string
       cwd: string
+      background: boolean
     }
   | {
       kind: 'delete_file'
@@ -110,6 +111,7 @@ function readApprovalRequest(data: Record<string, unknown>): ApprovalRequest | n
       authorizationId: data.authorization_id,
       command: data.command,
       cwd: data.cwd,
+      background: data.background === true,
     }
   }
 
@@ -138,7 +140,11 @@ function readApprovalRequest(data: Record<string, unknown>): ApprovalRequest | n
 }
 
 function approvalTitle(approval: ApprovalRequest): string {
-  if (approval.kind === 'command') return '¿Autorizar este comando?'
+  if (approval.kind === 'command') {
+    return approval.background
+      ? '¿Autorizar este comando en segundo plano?'
+      : '¿Autorizar este comando?'
+  }
   if (approval.kind === 'delete_file') return '¿Autorizar la eliminación de esta ruta?'
 
   const actionTitles: Record<AgentApprovalAction, string> = {
@@ -1166,6 +1172,11 @@ function ChatPage({ chatId }: { chatId?: string }) {
                   <p className="font-mono text-[11px] text-muted">
                     Directorio: {approval.cwd}
                   </p>
+                  {approval.background && (
+                    <p className="text-xs text-info">
+                      Se ejecutará en segundo plano y seguirá corriendo después de responder.
+                    </p>
+                  )}
                   <p className="text-xs text-warn">
                     La aprobación aplica solo a este comando exacto.
                   </p>

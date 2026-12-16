@@ -276,7 +276,8 @@ implícita en las herramientas de archivos:
 |---|---|---|
 | Archivos (`list_files`, `read_file`, `write_file`, ...) | `/workspaces/{id}/...` | Cambios con diff; escribir, crear y mover sin aprobación |
 | `delete_file` | Servicio de herramientas | Solo con autorización explícita del usuario |
-| `run_command` desde el agente | Servicio `CommandService` | Ejecuta solo con aprobación humana |
+| `run_command` desde el agente | Servicio `CommandService` | Ejecuta solo con aprobación humana; con `background=true` lanza el proceso y responde de inmediato |
+| `command_status`, `stop_command` | Servicio `CommandService` | Consultan o detienen un proceso en segundo plano del chat |
 
 Solo `delete_file` pide autorización: el borrado es irreversible y el diff del historial no basta
 para revisarlo antes. Reutiliza el mecanismo de aprobación de `run_command`; los endpoints HTTP del
@@ -287,7 +288,8 @@ para las ejecuciones de agentes que tienen permiso para usarla. Los turnos de ch
 invocan herramientas. La búsqueda no incluye colecciones de memoria global ni por modelo; si el
 workspace aún no se indexó, la herramienta informa que no hay índice disponible.
 
-`run_command` recibe `command` y `cwd` (relativo a la raíz del workspace; `.` por defecto).
+`run_command` recibe `command`, `cwd` (relativo a la raíz del workspace; `.` por defecto) y
+`background` (booleano, `false` por defecto).
 
 1. Sin aprobación previa devuelve `pending_approval` y crea una fila en `authorization_requests`; el
    comando **no** se ejecuta. Repetir la misma llamada devuelve la solicitud pendiente existente.
@@ -303,6 +305,16 @@ workspace aún no se indexó, la herramienta informa que no hay índice disponib
 El `cwd` se limita a la raíz del workspace, pero el comando se ejecuta con el shell del sistema: no
 es un sandbox. El control de riesgo es la aprobación humana. La salida se trunca a 20 000 caracteres
 y cada ejecución tiene un límite de 120 segundos.
+
+Con `background=true` la aprobación sigue siendo obligatoria, pero el comando se lanza con
+`subprocess.Popen` sin esperar y devuelve `status: "background"` con `process_id` y `pid`. El
+registro de procesos vive en memoria en `CommandProcessService`, aislado por `chat_id`, con
+identificadores aleatorios no reutilizables; la salida se captura en un archivo temporal fuera del
+workspace. `command_status` devuelve estado (`running`/`exited`), código de salida y salida
+truncada; `stop_command` detiene el proceso y su árbol (`taskkill /T /F` en Windows, grupo de
+procesos en POSIX). El estado `background` viaja en el evento SSE `tool` y en `metadata_json.result`
+del mensaje `tool`; la interfaz lo muestra con un indicador azul. Al eliminar un chat o detener el
+backend se detienen sus procesos y se limpian los temporales.
 
 ---
 

@@ -42,6 +42,13 @@ export function ToolRow({ tool }: { tool: TimelineTool }) {
           role="status"
         />
       )}
+      {tool.status === 'background' && (
+        <span
+          aria-label="Herramienta en segundo plano"
+          className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-[2px] bg-info"
+          role="status"
+        />
+      )}
     </div>
   )
 }

@@ -18,6 +18,7 @@ from routes.McpRoutes import router as mcp_router
 from routes.ModelRoutes import router as model_router
 from routes.ProviderRoutes import router as provider_router
 from routes.WorkspaceRoutes import router as workspace_router
+from services import CommandProcessService
 from services.ChatService import interrupt_stale_streaming_messages
 from services.McpClientService import mcp_manager
 
@@ -46,6 +47,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await mcp_manager.stop()
+        CommandProcessService.stop_all()
 
 
 app = FastAPI(title="SzClient API", version="0.1.0", lifespan=lifespan)

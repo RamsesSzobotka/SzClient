@@ -15,7 +15,7 @@ from core.db.models import AgentRun, Attachment, Chat, Message, User, utc_now
 from models.ChatModel import ChatRegenerateRequest, ChatStreamRequest
 from providers.base import ProviderError, ProviderMessage
 from providers.registry import build_provider_registry
-from services import AttachmentService
+from services import AttachmentService, CommandProcessService
 from services.ToolCatalog import TOOLS
 from services.WorkspaceService import get_workspace
 
@@ -113,6 +113,7 @@ def delete_chat(db: Session, chat_id: str, user_id: int) -> None:
     chat = get_user_chat(db, chat_id, user_id)
     chat.deleted_at = utc_now()
     db.commit()
+    CommandProcessService.stop_chat(chat_id)
 
 
 def list_chat_messages(
@@ -1639,11 +1640,16 @@ async def _execute_agent_tool(
     if name == "run_command":
         command = arguments.get("command")
         cwd = arguments.get("cwd", ".")
-        if not isinstance(command, str) or not isinstance(cwd, str):
+        background = arguments.get("background", False)
+        if (
+            not isinstance(command, str)
+            or not isinstance(cwd, str)
+            or not isinstance(background, bool)
+        ):
             raise AgentRunService.AgentRunValidationError(
-                "El comando y su directorio deben ser texto."
+                "El comando y su directorio deben ser texto y background booleano."
             )
-        payload = CommandRunRequest(command=command, cwd=cwd)
+        payload = CommandRunRequest(command=command, cwd=cwd, background=background)
         response = await run_in_threadpool(
             CommandService.run_command, db, user, chat.id, payload, run.id
         )
@@ -1656,6 +1662,7 @@ async def _execute_agent_tool(
                     "run_id": run.id,
                     "command": response.command,
                     "cwd": response.cwd,
+                    "background": background,
                 },
             )
             await _wait_for_authorization(
@@ -1666,6 +1673,22 @@ async def _execute_agent_tool(
             )
         outcome["result"] = response.model_dump(mode="json")
         outcome["status"] = response.status
+        return
+    if name in {"command_status", "stop_command"}:
+        process_id = arguments.get("process_id")
+        if not isinstance(process_id, str) or not process_id.strip():
+            raise AgentRunService.AgentRunValidationError(
+                "El identificador del proceso debe ser texto."
+            )
+        handler = (
+            CommandService.command_status
+            if name == "command_status"
+            else CommandService.stop_command
+        )
+        outcome["result"] = await run_in_threadpool(
+            handler, db, user, chat.id, process_id.strip()
+        )
+        outcome["status"] = "completed"
         return
     if name == "delete_file":
         path = arguments.get("path")

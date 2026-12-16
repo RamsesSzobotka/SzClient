@@ -28,6 +28,7 @@ const RUN_STATUS_CLASSES: Record<string, string> = {
 }
 
 const TOOL_STATUS_LABELS: Record<string, string> = {
+  background: 'En segundo plano',
   completed: 'Completado',
   denied: 'Denegado',
   error: 'Error',
@@ -92,8 +93,19 @@ function ToolRow({ tool }: { tool: ToolActivity }) {
               role="status"
             />
           )}
+          {tool.status === 'background' && (
+            <span
+              aria-label="Herramienta en segundo plano"
+              className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-[2px] bg-info"
+              role="status"
+            />
+          )}
         </span>
-        <span className="shrink-0 text-[10px] text-muted">
+        <span
+          className={`shrink-0 text-[10px] ${
+            tool.status === 'background' ? 'text-info' : 'text-muted'
+          }`}
+        >
           {tool.status === 'running'
             ? 'Ejecutando'
             : TOOL_STATUS_LABELS[tool.status] ?? tool.status}
