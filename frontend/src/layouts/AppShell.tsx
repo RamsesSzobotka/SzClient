@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { deleteChat, listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
@@ -99,6 +107,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const [documentsOpen, setDocumentsOpen] = useState(false)
   const [contextVersion, setContextVersion] = useState(0)
   const [liveTools, setLiveTools] = useState<LiveToolActivityMap>({})
+  const contextRefreshTimerRef = useRef<number | null>(null)
 
   const chatId = location.pathname.startsWith('/chat/')
     ? location.pathname.slice('/chat/'.length).split('/')[0]
@@ -218,14 +227,37 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
 
   const closeNewWorkspace = useCallback(() => setNewWorkspaceOpen(false), [])
   const closeDocuments = useCallback(() => setDocumentsOpen(false), [])
-  const notifyContextRefresh = useCallback(
-    () => setContextVersion((version) => version + 1),
+  // Coalesce las peticiones de refresco: un tool emite varios eventos por segundo.
+  const notifyContextRefresh = useCallback(() => {
+    if (contextRefreshTimerRef.current !== null) return
+    contextRefreshTimerRef.current = window.setTimeout(() => {
+      contextRefreshTimerRef.current = null
+      setContextVersion((version) => version + 1)
+    }, 350)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (contextRefreshTimerRef.current !== null) {
+        window.clearTimeout(contextRefreshTimerRef.current)
+      }
+    },
     [],
   )
   const recordLiveTool = useCallback(
     (activity: LiveToolActivity) =>
       setLiveTools((current) => upsertLiveTool(current, activity)),
     [],
+  )
+  const outletContext = useMemo(
+    () => ({
+      refreshChats,
+      workspaceId: newChatWorkspaceId,
+      notifyContextRefresh,
+      liveTools,
+      recordLiveTool,
+    }),
+    [refreshChats, newChatWorkspaceId, notifyContextRefresh, liveTools, recordLiveTool],
   )
 
   async function handleWorkspaceCreated(workspace: Workspace) {
@@ -586,13 +618,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet
-            context={{
-              refreshChats,
-              workspaceId: newChatWorkspaceId,
-              notifyContextRefresh,
-              liveTools,
-              recordLiveTool,
-            }}
+            context={outletContext}
           />
         </div>
       </div>

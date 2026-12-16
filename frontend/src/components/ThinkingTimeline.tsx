@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
 export interface TimelineTool {
   id: string
@@ -55,25 +55,28 @@ export default function ThinkingTimeline({
   tools: TimelineTool[]
   renderTool?: (tool: TimelineTool) => ReactNode
 }) {
-  const positioned = tools
-    .filter((tool) => tool.thinkingOffset !== undefined)
-    .sort((a, b) => (a.thinkingOffset ?? 0) - (b.thinkingOffset ?? 0))
-  const parts: Array<{ key: string; text?: string; tool?: TimelineTool }> = []
-  let cursor = 0
+  const parts = useMemo(() => {
+    const positioned = tools
+      .filter((tool) => tool.thinkingOffset !== undefined)
+      .sort((a, b) => (a.thinkingOffset ?? 0) - (b.thinkingOffset ?? 0))
+    const items: Array<{ key: string; text?: string; tool?: TimelineTool }> = []
+    let cursor = 0
 
-  positioned.forEach((tool, index) => {
-    const offset = Math.min(Math.max(tool.thinkingOffset ?? 0, 0), thinking.length)
-    const text = thinking.slice(cursor, offset)
-    if (text) parts.push({ key: `text-${index}`, text })
-    parts.push({ key: tool.id, tool })
-    cursor = offset
-  })
+    positioned.forEach((tool, index) => {
+      const offset = Math.min(Math.max(tool.thinkingOffset ?? 0, 0), thinking.length)
+      const text = thinking.slice(cursor, offset)
+      if (text) items.push({ key: `text-${index}`, text })
+      items.push({ key: tool.id, tool })
+      cursor = offset
+    })
 
-  const rest = thinking.slice(cursor)
-  if (rest) parts.push({ key: 'text-rest', text: rest })
-  for (const tool of tools) {
-    if (tool.thinkingOffset === undefined) parts.push({ key: tool.id, tool })
-  }
+    const rest = thinking.slice(cursor)
+    if (rest) items.push({ key: 'text-rest', text: rest })
+    for (const tool of tools) {
+      if (tool.thinkingOffset === undefined) items.push({ key: tool.id, tool })
+    }
+    return items
+  }, [thinking, tools])
 
   return (
     <div className="grid gap-1">

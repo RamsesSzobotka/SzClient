@@ -9,7 +9,12 @@ export function useStickToBottom<T extends HTMLElement>(signal: unknown) {
 
   useEffect(() => {
     const el = ref.current
-    if (el && stuckRef.current) el.scrollTop = el.scrollHeight
+    if (!el || !stuckRef.current) return
+    // Coalesce varios cambios por frame: el streaming actualiza el estado muy seguido.
+    const frame = window.requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight
+    })
+    return () => window.cancelAnimationFrame(frame)
   }, [signal])
 
   function onScroll() {

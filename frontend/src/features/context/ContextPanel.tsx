@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { listAgentRuns, type AgentRun } from '../../api/chat'
 import { listMcpServers } from '../../api/mcp'
@@ -87,6 +87,8 @@ function aggregateChanges(changes: WorkspaceChange[]): FileChange[] {
   }
   return entries
 }
+
+const EMPTY_CHANGES: WorkspaceChange[] = []
 
 
 const ICON_PATHS = {
@@ -207,7 +209,7 @@ interface ContextPanelProps {
   liveTools: LiveToolActivityMap
 }
 
-export default function ContextPanel({
+export default memo(function ContextPanel({
   chatId,
   workspace,
   refreshToken,
@@ -237,10 +239,13 @@ export default function ContextPanel({
 
   const changesKey =
     workspace && chatId ? `${workspace.id}:${chatId}:${refreshToken}:${reload}` : null
-  const changes = loadedChanges?.key === changesKey ? loadedChanges.items : []
+  const changes = useMemo(
+    () => (loadedChanges?.key === changesKey ? loadedChanges.items : EMPTY_CHANGES),
+    [loadedChanges, changesKey],
+  )
   const changesError = loadedChanges?.key === changesKey ? loadedChanges.error : null
   const changesLoading = changesKey !== null && loadedChanges?.key !== changesKey
-  const fileChanges = aggregateChanges(changes)
+  const fileChanges = useMemo(() => aggregateChanges(changes), [changes])
   const runsKey = chatId ? `${chatId}:${refreshToken}:${reload}` : null
   const runs = loadedRuns?.key === runsKey ? loadedRuns.items : []
   const runsError = loadedRuns?.key === runsKey ? loadedRuns.error : null
@@ -663,4 +668,4 @@ export default function ContextPanel({
       )}
     </aside>
   )
-}
+})

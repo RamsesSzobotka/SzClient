@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -196,6 +196,14 @@ interface ToolActivity {
   thinkingOffset?: number
 }
 
+// Referencia estable para mensajes sin herramientas: evita romper el memo del mensaje.
+const NO_TOOLS: ToolActivity[] = []
+
+function fallbackAgentId(agents: AgentSummary[]): string {
+  const mains = agents.filter((agent) => agent.agent_type === 'main' && agent.enabled)
+  return mains.find((agent) => agent.name.toLowerCase() === 'plan')?.id ?? mains[0]?.id ?? ''
+}
+
 function readPersistedTool(message: ChatMessage): ToolActivity | null {
   const metadata = message.metadata_json
   const id = metadata.tool_call_id
@@ -324,7 +332,7 @@ function AttachmentChip({
   )
 }
 
-function ChatMessageItem({
+const ChatMessageItem = memo(function ChatMessageItem({
   message,
   tools,
   isLast,
@@ -469,7 +477,7 @@ function ChatMessageItem({
       </div>
     </article>
   )
-}
+})
 
 function ChatPage({ chatId }: { chatId?: string }) {
   const navigate = useNavigate()
@@ -506,13 +514,15 @@ function ChatPage({ chatId }: { chatId?: string }) {
   const pendingMessageCounterRef = useRef(0)
   const thinkingLengthRef = useRef<Record<string, number>>({})
   const agentDraftRequestRef = useRef(0)
+  const agentsRef = useRef<AgentSummary[]>([])
+  const pendingStreamRef = useRef<{ messageId: string; content: string; thinking: string } | null>(
+    null,
+  )
+  const streamFrameRef = useRef<number | null>(null)
+  const regenerateHandlerRef = useRef<(messageId: string) => void>(() => undefined)
 
   const messagesLoading = Boolean(chatId && loadedMessagesChatId !== chatId)
   const mainAgents = agents.filter((agent) => agent.agent_type === 'main' && agent.enabled)
-  const defaultAgentId =
-    mainAgents.find((agent) => agent.name.toLowerCase() === 'plan')?.id ??
-    mainAgents[0]?.id ??
-    ''
   const modelGroups = useMemo(() => {
     const groups = new Map<
       string,
@@ -538,8 +548,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
   }, [models])
   const selectedModel = models.find((model) => model.id === selectedModelId)
   const selectedAgent = mainAgents.find((agent) => agent.id === selectedAgentId)
-  const visibleMessages = messages.filter(
-    (message) => message.role === 'user' || message.role === 'assistant',
+  const visibleMessages = useMemo(
+    () => messages.filter((message) => message.role === 'user' || message.role === 'assistant'),
+    [messages],
   )
   const toolsByAssistant = useMemo(() => {
     const assistantByRun = new Map<string, string>()
@@ -594,6 +605,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
     void listAgents()
       .then((availableAgents) => {
         if (!active) return
+        agentsRef.current = availableAgents
         setAgents(availableAgents)
         const enabledMainAgents = availableAgents.filter(
           (agent) => agent.agent_type === 'main' && agent.enabled,
@@ -642,7 +654,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
           .find((message) => message.role === 'assistant')
         setUsageModelId(previousAgentId?.model ?? null)
         setSelectedAgentId(
-          previousAgentId ? readAgentId(previousAgentId) ?? defaultAgentId : defaultAgentId,
+          previousAgentId
+            ? readAgentId(previousAgentId) ?? fallbackAgentId(agentsRef.current)
+            : fallbackAgentId(agentsRef.current),
         )
       })
       .catch((error: unknown) => {
@@ -658,7 +672,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
     return () => {
       active = false
     }
-  }, [chatId, defaultAgentId])
+  }, [chatId])
 
   useEffect(() => {
     const incoming = (
@@ -704,7 +718,7 @@ function ChatPage({ chatId }: { chatId?: string }) {
         .find((message) => message.role === 'assistant')
       if (previousAssistant) {
         setUsageModelId(previousAssistant.model)
-        setSelectedAgentId(readAgentId(previousAssistant) ?? defaultAgentId)
+        setSelectedAgentId(readAgentId(previousAssistant) ?? fallbackAgentId(agentsRef.current))
       } else {
         setUsageModelId(null)
       }
@@ -743,6 +757,54 @@ function ChatPage({ chatId }: { chatId?: string }) {
       })
   }
 
+  // Agrupa tokens y pensamiento en un frame para no renderizar por carácter.
+  const flushStreamChunks = useCallback(() => {
+    streamFrameRef.current = null
+    const pending = pendingStreamRef.current
+    if (!pending) return
+    pendingStreamRef.current = null
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === pending.messageId
+          ? {
+              ...message,
+              content: message.content + pending.content,
+              thinking: pending.thinking
+                ? (message.thinking ?? '') + pending.thinking
+                : message.thinking,
+            }
+          : message,
+      ),
+    )
+  }, [])
+
+  const queueStreamChunk = useCallback(
+    (messageId: string, chunk: { content?: string; thinking?: string }) => {
+      const previous = pendingStreamRef.current
+      if (previous && previous.messageId !== messageId) flushStreamChunks()
+      const current = pendingStreamRef.current
+      const pending = current && current.messageId === messageId ? current : null
+      pendingStreamRef.current = {
+        messageId,
+        content: (pending?.content ?? '') + (chunk.content ?? ''),
+        thinking: (pending?.thinking ?? '') + (chunk.thinking ?? ''),
+      }
+      if (streamFrameRef.current === null) {
+        streamFrameRef.current = window.requestAnimationFrame(flushStreamChunks)
+      }
+    },
+    [flushStreamChunks],
+  )
+
+  useEffect(() => {
+    regenerateHandlerRef.current = (messageId) => void regenerate(messageId)
+  })
+
+  const handleRegenerate = useCallback(
+    (messageId: string) => regenerateHandlerRef.current(messageId),
+    [],
+  )
+
   function handleStreamEvent(messageId: string, event: ChatStreamEvent) {
     if (event.event === 'agent_run') {
       notifyContextRefresh()
@@ -770,21 +832,9 @@ function ChatPage({ chatId }: { chatId?: string }) {
       }
     }
     if (event.event === 'token' && typeof event.data.content === 'string') {
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === messageId
-            ? { ...message, content: message.content + event.data.content }
-            : message,
-        ),
-      )
+      queueStreamChunk(messageId, { content: event.data.content })
     } else if (event.event === 'thinking' && typeof event.data.content === 'string') {
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === messageId
-            ? { ...message, thinking: (message.thinking ?? '') + event.data.content }
-            : message,
-        ),
-      )
+      queueStreamChunk(messageId, { thinking: event.data.content })
       thinkingLengthRef.current[messageId] =
         (thinkingLengthRef.current[messageId] ?? 0) + event.data.content.length
     } else if (event.event === 'uso') {
@@ -862,6 +912,11 @@ function ChatPage({ chatId }: { chatId?: string }) {
     const controller = new AbortController()
     abortControllerRef.current = controller
     thinkingLengthRef.current[messageId] = 0
+    pendingStreamRef.current = null
+    if (streamFrameRef.current !== null) {
+      window.cancelAnimationFrame(streamFrameRef.current)
+      streamFrameRef.current = null
+    }
     setActiveRootRunId(null)
     setIsStreaming(true)
     try {
@@ -872,6 +927,11 @@ function ChatPage({ chatId }: { chatId?: string }) {
       }
     } finally {
       abortControllerRef.current = null
+      if (streamFrameRef.current !== null) {
+        window.cancelAnimationFrame(streamFrameRef.current)
+        streamFrameRef.current = null
+      }
+      flushStreamChunks()
       setIsStreaming(false)
       setApproval(null)
       setResolvingApproval(false)
@@ -1077,12 +1137,12 @@ function ChatPage({ chatId }: { chatId?: string }) {
               isLast={index === visibleMessages.length - 1}
               key={message.id}
               message={message}
-              onRegenerate={(messageId) => void regenerate(messageId)}
+              onRegenerate={handleRegenerate}
               regenerating={regenerating}
               tools={
                 message.status === 'streaming'
                   ? activeTools
-                  : toolsByAssistant.get(message.id) ?? []
+                  : toolsByAssistant.get(message.id) ?? NO_TOOLS
               }
             />
           ))

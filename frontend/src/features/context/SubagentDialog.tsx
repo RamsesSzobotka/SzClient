@@ -166,13 +166,9 @@ export default function SubagentDialog({
 
     async function load() {
       try {
-        const [nextRun, loadedMessages] = await Promise.all([
-          getAgentRun(chatId, run.id),
-          listMessages(chatId),
-        ])
+        const nextRun = await getAgentRun(chatId, run.id)
         if (!active) return
         setCurrentRun(nextRun)
-        setMessages(loadedMessages)
         setLoadError(null)
       } catch (error) {
         if (active) {
@@ -193,6 +189,24 @@ export default function SubagentDialog({
       window.clearInterval(timer)
     }
   }, [chatId, run.id, currentRun.status])
+
+  // Los mensajes persistidos solo cambian al empezar y al terminar la ejecución:
+  // no se vuelve a descargar la conversación completa en cada sondeo.
+  useEffect(() => {
+    let active = true
+    void listMessages(chatId)
+      .then((loadedMessages) => {
+        if (active) setMessages(loadedMessages)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(errorMessage(error, 'No se pudo cargar la ejecución.'))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [chatId, currentRun.status])
 
   const { ref: transcriptRef, onScroll: handleTranscriptScroll } =
     useStickToBottom<HTMLDivElement>(currentRun)
