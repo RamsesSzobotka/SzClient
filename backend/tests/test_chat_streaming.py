@@ -16,7 +16,9 @@ from providers.base import (
 from providers.registry import ProviderRegistry, SkippedProvider
 from services.ChatService import (
     _bounded_history,
+    _clean_title,
     _effective_agent_tools,
+    _generate_title,
     interrupt_stale_streaming_messages,
     stream_chat,
 )
@@ -566,6 +568,35 @@ def test_bounded_history_keeps_tool_calls_with_all_results_or_drops_them() -> No
     assert all(not message.tool_calls for message in truncated)
     assert all(message.role != "tool" for message in truncated)
     assert truncated[-1].content == "pregunta final"
+
+
+def test_clean_title_drops_label_quotes_and_extra_lines() -> None:
+    assert _clean_title('Título: "Explicación de GraphQL".') == "Explicación de GraphQL"
+    assert _clean_title("Título: Acceso a Engram\n\nExplicación") == "Acceso a Engram"
+    assert _clean_title("   ") is None
+
+
+def test_clean_title_cuts_on_a_word_boundary() -> None:
+    title = _clean_title("una " * 40)
+
+    assert title is not None
+    assert len(title) <= 60
+    assert title == ("una " * 40)[: len(title)]
+
+
+def test_generate_title_sends_the_message_in_a_single_user_turn(monkeypatch) -> None:
+    provider = RecordingProvider()
+    monkeypatch.setattr(
+        "services.ChatService.build_provider_registry",
+        lambda db, user_id: ProviderRegistry([provider]),
+    )
+
+    asyncio.run(_generate_title(None, 1, "Explícame sobre GraphQL", "fake:model"))
+
+    messages = provider.calls[0]
+    assert len(messages) == 1
+    assert messages[0].role == "user"
+    assert "Explícame sobre GraphQL" in messages[0].content
 
 
 def test_recent_tool_output_reaches_the_provider(client, monkeypatch) -> None:

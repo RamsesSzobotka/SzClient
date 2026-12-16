@@ -491,15 +491,28 @@ def interrupt_stale_streaming_messages(db: Session) -> int:
 
 
 TITLE_PROMPT = (
-    "Nombra este chat a partir del mensaje del usuario. Responde solo con un "
-    "título en el idioma del mensaje, de máximo 6 palabras, sin comillas ni punto final."
+    "Escribe un título de 2 a 6 palabras para el chat que empieza con el mensaje "
+    "del usuario. Devuelve solo el título, en el idioma del mensaje, sin comillas "
+    "ni punto final. No respondas al mensaje ni lo expliques.\n\n"
+    'Mensaje: "Explícame sobre GraphQL" -> Título: Explicación de GraphQL\n'
+    'Mensaje: "hola" -> Título: Saludo inicial\n'
+    'Mensaje: "tienes acceso a engram?" -> Título: Acceso a Engram\n\n'
 )
 TITLE_MAX_CHARS = 60
+_TITLE_LABELS = ("título:", "titulo:", "title:")
 
 
 def _clean_title(raw: str) -> str | None:
-    title = " ".join(raw.strip().strip("\"'").split())
-    return title[:TITLE_MAX_CHARS].strip() or None
+    line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
+    title = line.strip("\"'`*# ")
+    for label in _TITLE_LABELS:
+        if title.lower().startswith(label):
+            title = title[len(label) :].strip("\"'`* ")
+            break
+    if len(title) > TITLE_MAX_CHARS:
+        # Corta en palabra completa para no dejar títulos a medias.
+        title = title[:TITLE_MAX_CHARS].rsplit(" ", 1)[0] or title[:TITLE_MAX_CHARS]
+    return title.strip("\"'`*# .,:;-") or None
 
 
 async def _generate_title(
@@ -513,8 +526,12 @@ async def _generate_title(
         async for chunk in provider.generate_stream(
             model,
             [
-                ProviderMessage(role="system", content=TITLE_PROMPT),
-                ProviderMessage(role="user", content=content[:2000]),
+                # Una sola instrucción de usuario: con system+user algunos modelos
+                # contestan al mensaje en lugar de titularlo.
+                ProviderMessage(
+                    role="user",
+                    content=f'{TITLE_PROMPT}Mensaje: "{content[:2000]}"\nTítulo:',
+                ),
             ],
         ):
             if chunk.kind == "token":
