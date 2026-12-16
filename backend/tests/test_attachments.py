@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -291,3 +292,87 @@ def test_stream_rejects_attachments_of_another_user_and_already_sent_ones(
     )
     assert reused.status_code == 422
     assert client.delete(f"/attachments/{own}").status_code == 409
+
+
+def _stored_path(client, attachment_id: str) -> Path:
+    with client.app.state.testing_session() as db:
+        attachment = db.get(Attachment, attachment_id)
+        assert attachment is not None
+        return Path(attachment.path)
+
+
+def _set_created_at(client, attachment_id: str, created_at: datetime) -> None:
+    with client.app.state.testing_session() as db:
+        attachment = db.get(Attachment, attachment_id)
+        assert attachment is not None
+        attachment.created_at = created_at
+        db.commit()
+
+
+def test_list_attachments_returns_only_own_and_newest_first(client, attachments) -> None:
+    user = _register(client, "alice")
+    chat_id = _create_chat(client, user)
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    first = _upload(client, name="primero.txt").json()["id"]
+    second = _upload(client, name="segundo.txt").json()["id"]
+    sent = _upload(client, name="enviado.txt").json()["id"]
+    _set_created_at(client, first, base)
+    _set_created_at(client, second, base + timedelta(minutes=1))
+    _set_created_at(client, sent, base + timedelta(minutes=2))
+    with client.app.state.testing_session() as db:
+        stored = db.get(Attachment, sent)
+        assert stored is not None
+        stored.chat_id = chat_id
+        db.commit()
+
+    response = client.get("/attachments")
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["filename"] for item in body] == ["enviado.txt", "segundo.txt", "primero.txt"]
+    assert all("path" not in item for item in body)
+
+    _register(client, "bob")
+    assert client.get("/attachments").json() == []
+    _upload(client, name="de-bob.txt")
+    assert [item["filename"] for item in client.get("/attachments").json()] == ["de-bob.txt"]
+
+
+def test_force_delete_removes_a_sent_attachment(client, attachments) -> None:
+    user = _register(client)
+    chat_id = _create_chat(client, user)
+    attachment_id = _upload(client).json()["id"]
+    path = _stored_path(client, attachment_id)
+    with client.app.state.testing_session() as db:
+        stored = db.get(Attachment, attachment_id)
+        assert stored is not None
+        stored.chat_id = chat_id
+        db.commit()
+
+    assert client.delete(f"/attachments/{attachment_id}").status_code == 409
+
+    response = client.delete(f"/attachments/{attachment_id}", params={"force": "true"})
+    assert response.status_code == 204
+    assert not path.exists()
+    with client.app.state.testing_session() as db:
+        assert db.get(Attachment, attachment_id) is None
+
+
+def test_delete_all_attachments_removes_only_the_callers_files(client, attachments) -> None:
+    _register(client, "alice")
+    alice_ids = [_upload(client, name=f"alice{i}.txt").json()["id"] for i in range(2)]
+    alice_paths = [_stored_path(client, attachment_id) for attachment_id in alice_ids]
+
+    _register(client, "bob")
+    bob_id = _upload(client, name="bob.txt").json()["id"]
+    bob_path = _stored_path(client, bob_id)
+
+    assert client.delete("/attachments").status_code == 204
+
+    assert not bob_path.exists()
+    with client.app.state.testing_session() as db:
+        assert db.get(Attachment, bob_id) is None
+        for attachment_id in alice_ids:
+            assert db.get(Attachment, attachment_id) is not None
+    assert all(path.exists() for path in alice_paths)
+    assert client.get("/attachments").json() == []
+

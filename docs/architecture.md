@@ -145,7 +145,7 @@ APIs externas, y no contiene lógica de negocio.
 | Carpeta | Responsabilidad |
 |---------|-----------------|
 | `src/api/` | Cliente HTTP único (`client.ts`) y un módulo por recurso: `agents.ts`, `workspaces.ts`, `models.ts`, `chat.ts`, `attachments.ts`, `mcp.ts`. |
-| `src/features/` | Una carpeta por dominio (`chat/`, `context/`, `agents/`, `workspaces/`, `models/`, `mcp/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
+| `src/features/` | Una carpeta por dominio (`chat/`, `context/`, `agents/`, `workspaces/`, `models/`, `mcp/`, `documents/`). Cada feature agrupa sus componentes; consume API desde `src/api/` y usa tipos de `src/types/`. |
 | `src/components/` | UI genérica y reutilizable (botones, modales, estados vacíos). Sin llamadas a la API. |
 | `src/layouts/` | Estructura visual compartida entre pantallas (`AppShell`: navegación + área de contenido). |
 | `src/hooks/` | Hooks reutilizables entre features (aprobaciones, streaming). |
@@ -243,6 +243,12 @@ guarda el archivo en `data/attachments/<usuario>/`, responde con su `id` y el en
 exista el chat, quitar el adjunto (`DELETE /attachments/{id}`, sólo si aún no se envió) y el stream no
 necesita multipart. `GET /attachments/{id}` sirve el archivo y exige ser su dueño.
 
+- `GET /attachments` lista los adjuntos del usuario; `DELETE /attachments` borra todos los suyos y
+  `DELETE /attachments/{id}?force=true` permite borrar uno ya enviado. El modal **Documentos** del
+  sidebar usa esas rutas para previsualizar, adjuntar a otro chat o eliminar sin dejar huérfanos.
+- `POST /attachments/{id}/reuse` deja un adjunto guardado como pendiente para enviarlo en otro chat.
+- La subida compara el SHA-256 con los archivos ya guardados del mismo usuario y tamaño: si el
+  contenido es idéntico reutiliza la fila existente (y la deja pendiente), sin duplicar el disco.
 - Antes de enviarse, el adjunto no tiene chat (`attachments.chat_id` nulo); al enviarse se vincula y
   queda registrado en `metadata_json.attachments` del mensaje de usuario, de donde la interfaz toma
   el preview del historial.
@@ -398,7 +404,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. El borrado es lógico: `deleted_at` lo oculta del listado sin eliminar sus mensajes. |
 | `messages` | Historial ordenado por chat; cada respuesta puede guardar proveedor/modelo, `thinking` y estado `interrupted`. Las llamadas y resultados de herramientas quedan en mensajes `tool`. Los adjuntos del turno se listan en `metadata_json.attachments`. |
-| `attachments` | Archivo subido por el usuario: nombre, mime, tamaño y ruta en disco. `chat_id` es nulo hasta que viaja en un mensaje; el archivo sólo es accesible para su dueño. |
+| `attachments` | Archivo subido por el usuario: nombre, mime, tamaño y ruta en disco. `chat_id` es nulo hasta que viaja en un mensaje y se reutiliza al adjuntarlo a otro chat; el archivo sólo es accesible para su dueño y se deduplica por contenido. |
 | `agent_runs` | Ejecuciones Plan/Build y subagentes; conserva agente, chat, padre opcional, estado, tarea, resultado/error, razonamiento (`thinking`) e inicio/fin. La duración se deriva de las fechas. |
 | `workspace_changes` | Diff y acción por ruta, workspace y chat opcional. |
 | `agents`, `agent_configs` | Agentes compartidos por el equipo y permisos por agente: `allowed_tools` se valida contra el catálogo de herramientas registradas y `prompt_path` apunta al system prompt en Markdown. Solo los agentes principales administran subagentes. |

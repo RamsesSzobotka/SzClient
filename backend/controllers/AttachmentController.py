@@ -26,6 +26,13 @@ async def upload_attachment(
     return AttachmentResponse.model_validate(attachment)
 
 
+def list_attachments(db: Session, user_id: int) -> list[AttachmentResponse]:
+    return [
+        AttachmentResponse.model_validate(attachment)
+        for attachment in AttachmentService.list_attachments(db, user_id)
+    ]
+
+
 def get_attachment(db: Session, user_id: int, attachment_id: str) -> Attachment:
     try:
         return AttachmentService.get_attachment(db, attachment_id, user_id)
@@ -33,11 +40,29 @@ def get_attachment(db: Session, user_id: int, attachment_id: str) -> Attachment:
         raise _http_error(error) from error
 
 
-def delete_attachment(db: Session, user_id: int, attachment_id: str) -> None:
+def reuse_attachment(
+    db: Session, user_id: int, attachment_id: str
+) -> AttachmentResponse:
     try:
-        AttachmentService.delete_attachment(db, attachment_id, user_id)
+        attachment = AttachmentService.reuse_attachment(db, attachment_id, user_id)
+    except AttachmentService.AttachmentNotFoundError as error:
+        raise _http_error(error) from error
+    return AttachmentResponse.model_validate(attachment)
+
+
+def delete_attachment(
+    db: Session, user_id: int, attachment_id: str, *, allow_sent: bool = False
+) -> None:
+    try:
+        AttachmentService.delete_attachment(
+            db, attachment_id, user_id, allow_sent=allow_sent
+        )
     except (
         AttachmentService.AttachmentNotFoundError,
         AttachmentService.AttachmentConflictError,
     ) as error:
         raise _http_error(error) from error
+
+
+def delete_all_attachments(db: Session, user_id: int) -> None:
+    AttachmentService.delete_all_attachments(db, user_id)

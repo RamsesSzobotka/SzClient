@@ -1,6 +1,7 @@
 """Adjuntos del chat: almacenamiento en disco y contenido para los modelos."""
 
 import base64
+import hashlib
 import mimetypes
 import re
 from collections.abc import Sequence
@@ -132,6 +133,40 @@ def _check_kind(filename: str, mime_type: str) -> None:
     )
 
 
+def _file_digest(path: Path) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _find_duplicate(
+    db: Session, user_id: int, size: int, digest: str
+) -> Attachment | None:
+    """Busca el mismo contenido ya guardado; evita duplicar archivos en disco."""
+    candidates = db.scalars(
+        select(Attachment).where(
+            Attachment.user_id == user_id,
+            Attachment.size_bytes == size,
+        )
+    )
+    matches = [
+        attachment
+        for attachment in candidates
+        if _file_digest(Path(attachment.path)) == digest
+    ]
+    if not matches:
+        return None
+    return next(
+        (attachment for attachment in matches if attachment.chat_id is None),
+        matches[0],
+    )
+
+
 async def save_attachment(
     db: Session, user_id: int, upload: UploadFile
 ) -> Attachment:
@@ -148,6 +183,7 @@ async def save_attachment(
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / f"{uuid4().hex}-{filename}"
     size = 0
+    digest = hashlib.sha256()
     try:
         with target.open("wb") as handle:
             while chunk := await upload.read(1024 * 1024):
@@ -156,12 +192,23 @@ async def save_attachment(
                     raise AttachmentValidationError(
                         f"«{filename}» supera el límite de 20 MB."
                     )
+                digest.update(chunk)
                 handle.write(chunk)
         if size == 0:
             raise AttachmentValidationError(f"«{filename}» está vacío.")
     except BaseException:
         target.unlink(missing_ok=True)
         raise
+
+    duplicate = _find_duplicate(db, user_id, size, digest.hexdigest())
+    if duplicate is not None:
+        target.unlink(missing_ok=True)
+        # Reutilizarlo como pendiente permite adjuntarlo a otro chat sin duplicar el archivo.
+        if duplicate.chat_id is not None:
+            duplicate.chat_id = None
+            db.commit()
+            db.refresh(duplicate)
+        return duplicate
 
     attachment = Attachment(
         user_id=user_id,
@@ -188,13 +235,47 @@ def get_attachment(db: Session, attachment_id: str, user_id: int) -> Attachment:
     return attachment
 
 
-def delete_attachment(db: Session, attachment_id: str, user_id: int) -> None:
+def list_attachments(db: Session, user_id: int) -> list[Attachment]:
+    return list(
+        db.scalars(
+            select(Attachment)
+            .where(Attachment.user_id == user_id)
+            .order_by(Attachment.created_at.desc(), Attachment.id.desc())
+        )
+    )
+
+
+def delete_attachment(
+    db: Session, attachment_id: str, user_id: int, *, allow_sent: bool = False
+) -> None:
     attachment = get_attachment(db, attachment_id, user_id)
-    if attachment.chat_id is not None:
+    if attachment.chat_id is not None and not allow_sent:
         raise AttachmentConflictError("El archivo ya se envió con un mensaje.")
     Path(attachment.path).unlink(missing_ok=True)
     db.delete(attachment)
     db.commit()
+
+
+def reuse_attachment(db: Session, attachment_id: str, user_id: int) -> Attachment:
+    """Deja un adjunto guardado listo para enviarse en otro chat."""
+    attachment = get_attachment(db, attachment_id, user_id)
+    if attachment.chat_id is not None:
+        attachment.chat_id = None
+        db.commit()
+        db.refresh(attachment)
+    return attachment
+
+
+def delete_all_attachments(db: Session, user_id: int) -> int:
+    """Borra los archivos y las filas del usuario; devuelve cuántos eliminó."""
+    attachments = list(
+        db.scalars(select(Attachment).where(Attachment.user_id == user_id))
+    )
+    for attachment in attachments:
+        Path(attachment.path).unlink(missing_ok=True)
+        db.delete(attachment)
+    db.commit()
+    return len(attachments)
 
 
 def resolve_pending(

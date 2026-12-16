@@ -127,9 +127,12 @@ Cuerpo del asistente: `line-height 1.62`, ancho `--ancho-lectura`. Burbuja: `1.5
 
 - Marca `✦ SzAI` en `--accent`, margen derecho para el botón colapsar.
 - Botón colapsar absoluto arriba-derecha (28px).
-- **Nuevo chat**: ancho completo, 40px, radio 6px, fondo `rgba(141,225,208,.08)`, borde `.32`, texto
-  `--accent`, peso 650, `:active` escala .98.
-- El historial aparece debajo de **Nuevo chat**, ocupa el espacio restante de la barra y tiene
+- **Nuevo chat**: ancho completo, 40px, radio 6px, fondo transparente, sin borde, texto `--accent`,
+  peso 650, icono y texto alineados a la izquierda, `:active` escala .98 y hover `--surface-hover`.
+- **Documentos**: debajo de **Nuevo chat**, mismo alto y estilo base sin borde, icono de documento y
+  texto alineados a la izquierda; en hover aclara el fondo y sube el texto a `--text`. Abre el modal
+  de documentos. Con la sidebar colapsada ambos botones muestran sólo el icono centrado.
+- El historial aparece debajo de **Documentos**, ocupa el espacio restante de la barra y tiene
   scroll propio. Ítems de 38px, radio 4px, 13px `--muted`, punto de 6px. Activo:
   `--surface-raised`, texto `--text`, punto relleno con glow menta.
 - Cada ítem muestra un icono de papelera de 24px al pasar el ratón o al enfocarlo. Al pulsarlo, la
@@ -388,6 +391,14 @@ bloque de pensamiento se muestra la respuesta en Markdown (o el error en texto p
 **Pensando** abren por defecto. Mientras la ejecución sigue en curso se actualiza cada 2s y muestra el
 cuadro animado. El cuerpo sigue el contenido nuevo solo si el usuario está al fondo, igual que el chat.
 `Esc` o el botón **Volver al chat** lo cierran sin abandonar la conversación.
+
+### 5.8.2 Modal de documentos
+
+`<dialog>` nativo de hasta 680px de ancho y 80vh de alto, radio 10px, cabecera fija y lista con
+scroll propio. Muestra miniatura para imágenes y icono por extensión (PDF, Word, hoja, código o
+archivo genérico) para el resto, con nombre, tamaño y fecha. Cada fila permite adjuntar a un chat
+o a un chat nuevo (selector en línea con scroll que incluye **Nuevo chat**), eliminar con
+confirmación y, en la cabecera, **Eliminar todos**. Los estados y errores se muestran en español; no hay errores crudos.
 
 ### 5.9 Toasts, menú y avisos
 

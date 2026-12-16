@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useOutletContext } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -461,6 +461,7 @@ function ChatMessageItem({
 
 function ChatPage({ chatId }: { chatId?: string }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const { refreshChats, workspaceId, notifyContextRefresh, liveTools, recordLiveTool } =
     useOutletContext<ChatOutletContext>()
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -646,6 +647,27 @@ function ChatPage({ chatId }: { chatId?: string }) {
       active = false
     }
   }, [chatId, defaultAgentId])
+
+  useEffect(() => {
+    const incoming = (
+      location.state as { pendingAttachment?: AttachmentSummary } | null
+    )?.pendingAttachment
+    if (!incoming) return
+
+    if (attachments.some((attachment) => attachment.id === incoming.id)) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+      return
+    }
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      setToast({
+        kind: 'warning',
+        message: `Puedes adjuntar hasta ${MAX_ATTACHMENTS} archivos por mensaje.`,
+      })
+    } else {
+      setAttachments((current) => [...current, { ...incoming, previewUrl: null }])
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+  }, [attachments, location.pathname, location.search, location.state, navigate])
 
   const { ref: messagesScrollRef, onScroll: handleMessagesScroll } =
     useStickToBottom<HTMLElement>(messages)
@@ -861,8 +883,11 @@ function ChatPage({ chatId }: { chatId?: string }) {
     }
     setUploadingAttachments(true)
     try {
+      const seen = new Set(attachments.map((attachment) => attachment.id))
       for (const file of Array.from(files).slice(0, available)) {
         const uploaded = await uploadAttachment(file)
+        if (seen.has(uploaded.id)) continue
+        seen.add(uploaded.id)
         setAttachments((current) => [
           ...current,
           {

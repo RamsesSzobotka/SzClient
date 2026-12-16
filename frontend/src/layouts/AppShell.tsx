@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { deleteChat, listChats, updateChatWorkspace, type ChatSummary } from '../api/chat'
 import { listWorkspaces, type Workspace } from '../api/workspaces'
 import ContextPanel from '../features/context/ContextPanel'
+import DocumentsDialog from '../features/documents/DocumentsDialog'
 import NewWorkspaceDialog from '../features/workspaces/NewWorkspaceDialog'
 import {
   upsertLiveTool,
@@ -18,9 +19,16 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' | 'trash' | 'check' | 'x' }) {
+function NavigationIcon({ name }: { name: 'plus' | 'settings' | 'logout' | 'trash' | 'check' | 'x' | 'documents' }) {
   const paths = {
     plus: <path d="M12 5v14M5 12h14" />,
+    documents: (
+      <>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+        <path d="M14 2v6h6" />
+        <path d="M8 13h8M8 17h5" />
+      </>
+    ),
     trash: (
       <>
         <path d="M3 6h18" />
@@ -88,6 +96,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   const [projectError, setProjectError] = useState<string | null>(null)
   const [projectSaving, setProjectSaving] = useState(false)
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
+  const [documentsOpen, setDocumentsOpen] = useState(false)
   const [contextVersion, setContextVersion] = useState(0)
   const [liveTools, setLiveTools] = useState<LiveToolActivityMap>({})
 
@@ -208,6 +217,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
   }
 
   const closeNewWorkspace = useCallback(() => setNewWorkspaceOpen(false), [])
+  const closeDocuments = useCallback(() => setDocumentsOpen(false), [])
   const notifyContextRefresh = useCallback(
     () => setContextVersion((version) => version + 1),
     [],
@@ -278,16 +288,36 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
         </div>
 
         <div className="shrink-0 p-3">
-          <button
-            aria-label="Nuevo chat"
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-[var(--radio)] border border-accent/30 bg-accent/10 px-2 text-sm font-semibold text-accent transition-colors hover:bg-accent/15 active:scale-[.98]"
-            onClick={startNewChat}
-            title={sidebarCollapsed ? 'Nuevo chat' : undefined}
-            type="button"
-          >
-            <NavigationIcon name="plus" />
-            {!sidebarCollapsed && <span>Nuevo chat</span>}
-          </button>
+          <div className="grid gap-1">
+            <button
+              aria-label="Nuevo chat"
+              className={`flex h-10 w-full items-center gap-3 rounded-[var(--radio)] px-3 text-sm font-semibold text-accent transition-colors hover:bg-surface-hover active:scale-[.98] ${
+                sidebarCollapsed ? 'justify-center px-0' : ''
+              }`}
+              onClick={startNewChat}
+              title={sidebarCollapsed ? 'Nuevo chat' : undefined}
+              type="button"
+            >
+              <NavigationIcon name="plus" />
+              {!sidebarCollapsed && <span>Nuevo chat</span>}
+            </button>
+            <button
+              aria-haspopup="dialog"
+              aria-label="Documentos"
+              className={`flex h-[38px] w-full items-center gap-3 rounded-[var(--radio-s)] px-3 text-[13px] text-muted transition-colors hover:bg-surface-hover hover:text-text ${
+                sidebarCollapsed ? 'justify-center px-0' : ''
+              }`}
+              onClick={() => {
+                setDocumentsOpen(true)
+                void refreshChats()
+              }}
+              title={sidebarCollapsed ? 'Documentos' : undefined}
+              type="button"
+            >
+              <NavigationIcon name="documents" />
+              {!sidebarCollapsed && <span>Documentos</span>}
+            </button>
+          </div>
         </div>
 
         {!sidebarCollapsed && (
@@ -354,7 +384,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
                     )
                   }
                   return (
-                    <div className="group relative" key={chat.id}>
+                    <div className="group relative min-w-0 overflow-hidden" key={chat.id}>
                       <button
                         aria-current={active ? 'page' : undefined}
                         className={`flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[var(--radio-s)] px-2 pr-8 text-left text-[13px] transition-colors ${
@@ -580,6 +610,7 @@ function AppShell({ onOpenSettings, newChatWorkspaceId, setNewChatWorkspaceId }:
           workspace={currentWorkspace}
         />
       )}
+      {documentsOpen && <DocumentsDialog chats={chats} onClose={closeDocuments} />}
       {newWorkspaceOpen && (
         <NewWorkspaceDialog
           initialPath={currentWorkspace?.path}
