@@ -23,6 +23,12 @@ const cloudProviders: {
     name: 'NVIDIA',
     description: 'Conecta NVIDIA para cargar los modelos disponibles en tu cuenta.',
   },
+  {
+    type: 'ollama_cloud',
+    name: 'Ollama Cloud',
+    description:
+      'Conecta Ollama Cloud con tu API key para cargar los modelos en la nube.',
+  },
 ]
 
 function getErrorMessage(error: unknown): string {
@@ -43,6 +49,7 @@ function ProviderSettings() {
   const [apiKeys, setApiKeys] = useState<Record<CloudProviderType, string>>({
     opencode_zen: '',
     nvidia: '',
+    ollama_cloud: '',
   })
   const [submittingProvider, setSubmittingProvider] =
     useState<CloudProviderType | null>(null)

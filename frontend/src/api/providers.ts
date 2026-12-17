@@ -1,6 +1,6 @@
 import { apiJson } from './client'
 
-export type CloudProviderType = 'opencode_zen' | 'nvidia'
+export type CloudProviderType = 'opencode_zen' | 'nvidia' | 'ollama_cloud'
 
 export interface Provider {
   id: string

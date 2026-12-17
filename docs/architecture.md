@@ -413,7 +413,7 @@ migraciones desde `backend/core/db/migrations/`. La base predeterminada está en
 | `users` | Cuenta de inicio de sesión; almacena `password_hash`, nunca la contraseña en texto plano. |
 | `user_sessions` | Sesiones revocables por usuario; almacena únicamente el hash SHA-256 del token, vencimiento y fecha de revocación. |
 | `user_settings` | Configuración del cliente por usuario. |
-| `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen y NVIDIA con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
+| `providers` | Proveedores externos pertenecen a un usuario; el alta cloud permite OpenCode Zen, NVIDIA y Ollama Cloud con endpoints definidos por el backend. Solo Ollama local puede tener propietario nulo y hay como máximo un registro compartido. `api_key_encrypted` contiene el valor cifrado. |
 | `workspaces`, `workspace_state` | Recursos compartidos del equipo y su workspace activo; no se asocian a usuarios. |
 | `workspace_index_files` | Manifiesto de indexación por workspace, archivo y modelo (`file_size`, `modified_at_ns`); evita reembeber archivos sin cambios. |
 | `chats` | Pertenece a un usuario; puede conservar el workspace asociado. No fija proveedor ni modelo. El borrado es lógico: `deleted_at` lo oculta del listado sin eliminar sus mensajes. |
@@ -466,7 +466,7 @@ entrega y comparación con el diseño original en [`Documento-Final.md`](Documen
 | Base del frontend, AppShell, chat, panel de contexto, configuración y agentes | Hecho (SZ-14..SZ-19) |
 | Esquema de base de datos y migraciones Alembic | Hecho (SZ-03) |
 | Autenticación, workspaces y rutas seguras | Hecho (SZ-04) |
-| Proveedores Ollama, OpenCode Zen y NVIDIA | Hecho (SZ-05, SZ-18); Ollama continúa siendo local y compartido |
+| Proveedores Ollama, OpenCode Zen, NVIDIA y Ollama Cloud | Hecho (SZ-05, SZ-18); Ollama continúa siendo local y compartido |
 | Chats, historial, streaming SSE y adjuntos | Hecho (SZ-06, SZ-07, SZ-15, #50) |
 | Herramientas de archivos del workspace y panel con diffs | Hecho (SZ-08, SZ-16) |
 | Comandos con aprobación (`run_command`) | Hecho (SZ-09, SZ-17) |

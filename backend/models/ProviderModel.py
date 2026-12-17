@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 ProviderStatus = Literal["ready", "incomplete", "disabled"]
-CloudProviderType = Literal["opencode_zen", "nvidia"]
+CloudProviderType = Literal["opencode_zen", "nvidia", "ollama_cloud"]
 
 
 def _normalize_name(value: str) -> str:

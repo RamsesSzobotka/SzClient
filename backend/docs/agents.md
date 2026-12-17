@@ -22,9 +22,12 @@ borra al eliminar el agente.
 
 La migración `6f3a2c9d1e74` registra los agentes principales Plan y Build si esos nombres no existen.
 La migración `8a7b6c5d4e3f` registra el agente principal Orchestrator.
+La migración `9b8c7d6e5f4a` registra el agente principal Light.
 Plan queda limitado en el backend a lectura, búsqueda y delegación, incluso si su configuración
 incluyera herramientas de escritura; Build usa las herramientas de su configuración (sin delegación);
-Orchestrator usa sus herramientas configuradas con delegación como modo principal. Para iniciar
+Orchestrator usa sus herramientas configuradas con delegación como modo principal. Light es un
+builder con prompt reducido, sin MCP (`use_mcp` en false) ni herramientas de delegación, pero con
+herramientas de workspace y de administración de subagentes. Para iniciar
 una ejecución, `POST /chats/{chat_id}/messages/stream` acepta `agent_id` además de `content`, `model`
 y las opciones del proveedor. Sin `agent_id`, el chat conserva el flujo de texto existente.
 
@@ -42,7 +45,8 @@ delegaciones por ejecución principal.
 
 - **Plan**: consulta `list_agents` y delega si un subagente encaja; si no, lo hace él mismo (solo lectura).
 - **Build**: **no delega**; ejecuta todo directamente. Puede crear y gestionar subagentes, pero no les asigna tareas.
-- **Orchestrator**: **modo delegación primero**. Antes de cada tarea, consulta `list_agents`; si un subagente encaja, le delega con `delegate_task` y presenta su resultado; solo ejecuta directamente cuando ningún subagente habilitado encaja. La herramienta `run_command` emite
+- **Orchestrator**: **modo delegación primero**. Antes de cada tarea, consulta `list_agents`; si un subagente encaja, le delega con `delegate_task` y presenta su resultado; solo ejecuta directamente cuando ningún subagente habilitado encaja.
+- **Light**: **builder directo** con prompt reducido. No usa MCP ni delega tareas; ejecuta los cambios directamente y puede proponer y gestionar subagentes con aprobación del usuario. La herramienta `run_command` emite
 `aprobacion` y espera la decisión del dueño del chat; el comando no se ejecuta mientras permanezca
 pendiente. `run_command` acepta `background=true` (misma aprobación obligatoria): lanza el comando
 sin esperar, devuelve `status: "background"` con `process_id` y `pid`, y captura la salida en un

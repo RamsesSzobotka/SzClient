@@ -16,6 +16,9 @@ SUPPORTED_CLOUD_PROVIDERS = {
     "nvidia": {
         "name": "NVIDIA",
     },
+    "ollama_cloud": {
+        "name": "Ollama Cloud",
+    },
 }
 
 
@@ -107,11 +110,12 @@ def create_provider(
     if not api_key:
         raise ProviderValidationError("La API key es obligatoria.")
     settings = get_settings()
-    base_url = (
-        settings.opencode_zen_base_url
-        if provider_type == "opencode_zen"
-        else settings.nvidia_base_url
-    )
+    base_urls = {
+        "opencode_zen": settings.opencode_zen_base_url,
+        "nvidia": settings.nvidia_base_url,
+        "ollama_cloud": settings.ollama_cloud_base_url,
+    }
+    base_url = base_urls[provider_type]
     provider = Provider(
         owner_user_id=user_id,
         name=configuration["name"],

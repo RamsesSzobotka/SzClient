@@ -47,7 +47,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
                 text("SELECT name FROM agents WHERE agent_type = 'main'")
             )
         )
-        assert {"Plan", "Build", "Orchestrator"}.issubset(main_agents)
+        assert {"Plan", "Build", "Orchestrator", "Light"}.issubset(main_agents)
         plan_tools = connection.scalar(
             text(
                 "SELECT agent_configs.allowed_tools FROM agent_configs "
@@ -64,7 +64,7 @@ def test_initial_migration_creates_and_reverts_schema(tmp_path: Path) -> None:
             ).all()
         )
     assert "list_agents" in json.loads(plan_tools)
-    assert use_mcp == {"Plan": 0, "Build": 1, "Orchestrator": 0}
+    assert use_mcp == {"Plan": 0, "Build": 1, "Orchestrator": 0, "Light": 0}
     config_columns = {
         column["name"] for column in inspector.get_columns("agent_configs")
     }
